@@ -43,4 +43,4 @@ src/
             │       └── ai_client/      # FastAPI AI 서버와 통신하는 WebClient/FeignClient 구현체
 ```
 # RULE
-dev branch로 먼저 pr
+dev branch로 먼저 PR
