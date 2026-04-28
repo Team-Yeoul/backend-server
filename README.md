@@ -42,3 +42,5 @@ src/
             │       ├── repository/     # application/port/out 에 정의된 인터페이스의 실제 구현체
             │       └── ai_client/      # FastAPI AI 서버와 통신하는 WebClient/FeignClient 구현체
 ```
+# RULE
+dev branch로 먼저 pr
