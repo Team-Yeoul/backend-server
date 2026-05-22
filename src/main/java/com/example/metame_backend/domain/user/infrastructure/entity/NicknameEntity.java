@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.user.infrastructure.entity;
 
+import com.example.metame_backend.domain.user.domain.Nickname;
 import com.example.metame_backend.domain.user.domain.NicknameType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -10,7 +11,9 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "nicknames")
+@Table(name = "nicknames", indexes = {
+        @Index(name = "idx_nicknames_user_id", columnList = "user_id")
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
@@ -42,4 +45,33 @@ public class NicknameEntity {
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /**
+     * Entity를 도메인 모델로 변환한다.
+     */
+    public Nickname toDomain() {
+        return Nickname.builder()
+                .nicknameId(nicknameId)
+                .userId(userId)
+                .nicknameType(nicknameType)
+                .nickname(nickname)
+                .reason(reason)
+                .createdBy(createdBy)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    /**
+     * 도메인 모델로부터 Entity를 생성한다.
+     */
+    public static NicknameEntity fromDomain(Nickname nickname) {
+        return NicknameEntity.builder()
+                .nicknameId(nickname.getNicknameId())
+                .userId(nickname.getUserId())
+                .nicknameType(nickname.getNicknameType())
+                .nickname(nickname.getNickname())
+                .reason(nickname.getReason())
+                .createdBy(nickname.getCreatedBy())
+                .build();
+    }
 }

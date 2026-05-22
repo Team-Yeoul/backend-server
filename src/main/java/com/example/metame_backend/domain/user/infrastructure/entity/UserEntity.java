@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.entity;
 
 import com.example.metame_backend.domain.user.domain.SubscriptionTier;
+import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
@@ -54,5 +55,34 @@ public class UserEntity {
 
     public void updatePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    /**
+     * Entity를 도메인 모델로 변환한다.
+     */
+    public User toDomain() {
+        return User.builder()
+                .userId(userId)
+                .email(email)
+                .passwordHash(passwordHash)
+                .role(role)
+                .birthDate(birthDate)
+                .subscriptionTier(subscriptionTier)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    /**
+     * 도메인 모델로부터 Entity를 생성한다.
+     */
+    public static UserEntity fromDomain(User user) {
+        return UserEntity.builder()
+                .userId(user.getUserId())
+                .email(user.getEmail())
+                .passwordHash(user.getPasswordHash())
+                .role(user.getRole())
+                .birthDate(user.getBirthDate())
+                .subscriptionTier(user.getSubscriptionTier())
+                .build();
     }
 }

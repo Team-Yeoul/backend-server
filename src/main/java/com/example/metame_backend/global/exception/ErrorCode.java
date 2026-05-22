@@ -25,6 +25,7 @@ public enum ErrorCode {
     // User
     USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다."),
     USER_BIRTH_DATE_REQUIRED(400, "생년월일이 필요합니다."),
+    USER_UNDERAGE(403, "만 14세 미만은 보호자 동의가 필요합니다. (개인정보보호법 제22조)"),
     ONBOARDING_ALREADY_SUBMITTED(409, "온보딩은 한 번만 제출할 수 있습니다."),
     ONBOARDING_NOT_FOUND(404, "온보딩을 완료하지 않은 사용자입니다."),
 

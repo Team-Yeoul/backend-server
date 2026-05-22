@@ -25,6 +25,7 @@ public record OnboardingRequest(
     public UserProfileEntity toEntity(UUID userId) {
         return UserProfileEntity.builder()
                 .userId(userId)
+                .userFirstSentence(myOneSentence)
                 .selfStrength(selfStrength)
                 .othersFeedback(othersFeedback)
                 .favoriteThing(favoriteThing)

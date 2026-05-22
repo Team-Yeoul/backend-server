@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
+import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
 import com.example.metame_backend.domain.user.presentation.dto.request.*;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.dto.MessageResponse;
@@ -20,6 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 public class AuthController {
 
     private final AuthUseCase authUseCase;
+    private final UserUseCase userUseCase;
 
     @PostMapping("/signup")
     public ResponseEntity<AuthResponse> signUp(@Valid @RequestBody SignUpRequest request) {
@@ -33,7 +35,7 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/refresh")
+    @PostMapping("/token/refresh")
     public ResponseEntity<AuthResponse> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
         AuthResponse response = authUseCase.refreshToken(request);
         return ResponseEntity.ok(response);
@@ -59,6 +61,13 @@ public class AuthController {
             String token = bearerToken.substring(7);
             authUseCase.logout(token, userDetails.getUserId());
         }
+        return ResponseEntity.ok(MessageResponse.success());
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<MessageResponse> withdrawAccount(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        userUseCase.deleteMyAccount(userDetails.getUserId());
         return ResponseEntity.ok(MessageResponse.success());
     }
 }

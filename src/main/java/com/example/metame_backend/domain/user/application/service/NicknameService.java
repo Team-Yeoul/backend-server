@@ -1,10 +1,10 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.NicknameUseCase;
+import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.NicknameType;
 import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaNicknameRepository;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserRepository;
 import com.example.metame_backend.domain.user.presentation.dto.base.NicknameDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.CreateNicknameRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.NicknameListResponse;
@@ -29,8 +29,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class NicknameService implements NicknameUseCase {
 
-    private final JpaNicknameRepository nicknameRepository;
-    private final JpaUserRepository userRepository;
+    private final NicknameRepositoryPort nicknameRepository;
+    private final UserRepositoryPort userRepository;
 
     @Override
     @Transactional

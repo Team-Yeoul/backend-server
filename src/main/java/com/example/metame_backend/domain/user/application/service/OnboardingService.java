@@ -1,12 +1,13 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.OnboardingUseCase;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaAccuracyLogRepository;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserProfileRepository;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserRepository;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.OnboardingResultResponse;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -26,9 +27,10 @@ public class OnboardingService implements OnboardingUseCase {
 
     private static final int INITIAL_ACCURACY_PERCENT = 12;
 
-    private final JpaUserRepository userRepository;
-    private final JpaUserProfileRepository userProfileRepository;
-    private final JpaAccuracyLogRepository accuracyLogRepository;
+    private final UserRepositoryPort userRepository;
+    private final UserProfileRepositoryPort userProfileRepository;
+    private final AccuracyLogRepositoryPort accuracyLogRepository;
+    private final AIGenerationPort aiGenerationPort;
 
     @Override
     @Transactional
@@ -41,8 +43,12 @@ public class OnboardingService implements OnboardingUseCase {
             throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
         }
 
-        // AI 첫 문장 생성 (TODO: 실제 LLM 연동 — ai_client 패키지)
-        String aiFirstSentence = generateAiFirstSentence(request);
+        // AI 첫 문장 생성 (AIGenerationPort를 통한 DIP 준수)
+        String aiFirstSentence = aiGenerationPort.generateFirstSentence(
+                request.selfStrength(),
+                request.othersFeedback(),
+                request.favoriteThing()
+        );
 
         // 프로필 저장
         UserProfileEntity profile = request.toEntity(userId);
@@ -75,10 +81,5 @@ public class OnboardingService implements OnboardingUseCase {
         int accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
 
         return OnboardingResultResponse.of(accuracy, profile.getAiFirstSentence());
-    }
-
-    private String generateAiFirstSentence(OnboardingRequest request) {
-        // TODO: 실제 LLM API 호출로 대체
-        return "나는 " + request.favoriteThing() + "을(를) 통해 성장하는 사람입니다";
     }
 }

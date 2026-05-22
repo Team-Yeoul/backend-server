@@ -1,8 +1,8 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
+import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserRepository;
 import com.example.metame_backend.domain.user.presentation.dto.request.*;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 @Transactional(readOnly = true)
 public class AuthService implements AuthUseCase {
 
-    private final JpaUserRepository userRepository;
+    private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;

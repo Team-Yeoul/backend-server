@@ -1,12 +1,14 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
+import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaAccuracyLogRepository;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserProfileRepository;
-import com.example.metame_backend.domain.user.infrastructure.repository.JpaUserRepository;
 import com.example.metame_backend.domain.user.presentation.dto.base.AccuracyLogDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserDto;
@@ -28,9 +30,10 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class UserService implements UserUseCase {
 
-    private final JpaUserRepository userRepository;
-    private final JpaUserProfileRepository userProfileRepository;
-    private final JpaAccuracyLogRepository accuracyLogRepository;
+    private final UserRepositoryPort userRepository;
+    private final UserProfileRepositoryPort userProfileRepository;
+    private final AccuracyLogRepositoryPort accuracyLogRepository;
+    private final NotificationSettingsRepositoryPort notificationSettingsRepository;
 
     @Override
     public UserProfileResponse getMyProfile(UUID userId) {
@@ -94,17 +97,35 @@ public class UserService implements UserUseCase {
     @Override
     public NotificationSettingDto getNotificationSettings(UUID userId) {
         findUserById(userId);
-        return NotificationSettingDto.defaultSettings();
+        UserNotificationSettingsEntity settings = notificationSettingsRepository
+                .findById(userId)
+                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
+        return new NotificationSettingDto(
+                settings.isDailyQuestionEnabled(),
+                settings.isReportEnabled(),
+                settings.isMarketingEnabled()
+        );
     }
 
     @Override
     @Transactional
     public NotificationSettingDto updateNotificationSettings(UUID userId, NotificationSettingDto request) {
         findUserById(userId);
+        UserNotificationSettingsEntity settings = notificationSettingsRepository
+                .findById(userId)
+                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
+
+        settings.update(
+                request.dailyQuestionEnabled() != null ? request.dailyQuestionEnabled() : settings.isDailyQuestionEnabled(),
+                request.reportEnabled() != null ? request.reportEnabled() : settings.isReportEnabled(),
+                request.marketingEnabled() != null ? request.marketingEnabled() : settings.isMarketingEnabled()
+        );
+        notificationSettingsRepository.save(settings);
+
         return new NotificationSettingDto(
-                request.dailyQuestionEnabled(),
-                request.reportEnabled(),
-                request.marketingEnabled()
+                settings.isDailyQuestionEnabled(),
+                settings.isReportEnabled(),
+                settings.isMarketingEnabled()
         );
     }
 
