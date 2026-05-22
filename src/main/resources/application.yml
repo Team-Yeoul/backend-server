@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: MetaMe_Backend
+
+  datasource:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: ${METAME_DB_URL}
+    username: ${METAME_DB_USERNAME}
+    password: ${METAME_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      idle-timeout: 30000
+
+  data:
+    redis:
+      url: ${METAME_REDIS_URL}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    open-in-view: false
+
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+jwt:
+  secret: ${JWT_SECRET:default-secret-key-for-dev-only-change-in-production-must-be-256-bits}
+  access-token-expiration: 3600000      # 1 hour
+  refresh-token-expiration: 604800000   # 7 days
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# AI Provider Configuration
+# provider: stub (기본값, 개발용) | claude | openai
+ai:
+  provider: ${AI_PROVIDER:stub}
+  claude:
+    api-key: ${CLAUDE_API_KEY:}
+    model: ${CLAUDE_MODEL:claude-sonnet-4-20250514}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:gpt-4o-mini}

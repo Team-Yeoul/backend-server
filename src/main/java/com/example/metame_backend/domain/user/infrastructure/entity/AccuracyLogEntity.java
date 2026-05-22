@@ -1,0 +1,77 @@
+package com.example.metame_backend.domain.user.infrastructure.entity;
+
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.ScoreBasis;
+import jakarta.persistence.*;
+import lombok.*;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Entity
+@Table(name = "accuracy_logs", indexes = {
+        @Index(name = "idx_accuracy_logs_user_id", columnList = "user_id")
+})
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
+@Builder
+@EntityListeners(AuditingEntityListener.class)
+public class AccuracyLogEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(name = "log_id", updatable = false, nullable = false)
+    private UUID logId;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "accuracy_percent", nullable = false)
+    private Integer accuracyPercent;
+
+    @Column(name = "xp_delta", nullable = false)
+    private Double xpDelta;
+
+    @Column(name = "mae_delta", nullable = false)
+    private Double maeDelta;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "score_basis", nullable = false)
+    private ScoreBasis scoreBasis;
+
+    @CreatedDate
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    /**
+     * Entity를 도메인 모델로 변환한다.
+     */
+    public AccuracyLog toDomain() {
+        return AccuracyLog.builder()
+                .logId(logId)
+                .userId(userId)
+                .accuracyPercent(accuracyPercent)
+                .xpDelta(xpDelta)
+                .maeDelta(maeDelta)
+                .scoreBasis(scoreBasis)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    /**
+     * 도메인 모델로부터 Entity를 생성한다.
+     */
+    public static AccuracyLogEntity fromDomain(AccuracyLog log) {
+        return AccuracyLogEntity.builder()
+                .logId(log.getLogId())
+                .userId(log.getUserId())
+                .accuracyPercent(log.getAccuracyPercent())
+                .xpDelta(log.getXpDelta())
+                .maeDelta(log.getMaeDelta())
+                .scoreBasis(log.getScoreBasis())
+                .build();
+    }
+}

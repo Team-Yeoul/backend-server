@@ -1,0 +1,71 @@
+package com.example.metame_backend.domain.user.presentation.controller;
+
+import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
+import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
+import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
+import com.example.metame_backend.domain.user.presentation.dto.response.*;
+import com.example.metame_backend.global.dto.MessageResponse;
+import com.example.metame_backend.global.security.CustomUserDetails;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/v1/users/me")
+@RequiredArgsConstructor
+public class UserController {
+
+    private final UserUseCase userUseCase;
+
+    @GetMapping("/profile")
+    public ResponseEntity<UserProfileResponse> getMyProfile(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(userUseCase.getMyProfile(userDetails.getUserId()));
+    }
+
+    @GetMapping("/account")
+    public ResponseEntity<AccountResponse> getMyAccount(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(userUseCase.getMyAccount(userDetails.getUserId()));
+    }
+
+    @PatchMapping("/account")
+    public ResponseEntity<AccountResponse> updateMyAccount(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody UpdateAccountRequest request) {
+        return ResponseEntity.ok(userUseCase.updateMyAccount(userDetails.getUserId(), request));
+    }
+
+    @DeleteMapping("/account")
+    public ResponseEntity<MessageResponse> deleteMyAccount(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        userUseCase.deleteMyAccount(userDetails.getUserId());
+        return ResponseEntity.ok(MessageResponse.success());
+    }
+
+    @GetMapping("/terms")
+    public ResponseEntity<TermsResponse> getTerms() {
+        return ResponseEntity.ok(userUseCase.getTerms());
+    }
+
+    @GetMapping("/accuracy")
+    public ResponseEntity<CurrentAccuracyResponse> getMyAccuracy(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(userUseCase.getMyAccuracy(userDetails.getUserId()));
+    }
+
+    @GetMapping("/notification-settings")
+    public ResponseEntity<NotificationSettingDto> getNotificationSettings(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(userUseCase.getNotificationSettings(userDetails.getUserId()));
+    }
+
+    @PatchMapping("/notification-settings")
+    public ResponseEntity<NotificationSettingDto> updateNotificationSettings(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody NotificationSettingDto request) {
+        return ResponseEntity.ok(userUseCase.updateNotificationSettings(userDetails.getUserId(), request));
+    }
+}
