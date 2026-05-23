@@ -1,0 +1,13 @@
+.git
+.gradle
+.idea
+.vscode
+build
+out
+.DS_Store
+.env
+*.iml
+a.txt
+erd.txt
+metame-api.json
+*.csv
