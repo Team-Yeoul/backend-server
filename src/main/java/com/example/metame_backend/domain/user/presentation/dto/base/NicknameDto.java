@@ -5,10 +5,6 @@ import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEnti
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/**
- * API 스키마: Nickname (User_Aggregate/Base)
- * 별명 DTO
- */
 public record NicknameDto(
         UUID nicknameId,
         UUID userId,

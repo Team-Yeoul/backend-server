@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
@@ -33,6 +34,7 @@ public class UserService implements UserUseCase {
     private final UserRepositoryPort userRepository;
     private final UserProfileRepositoryPort userProfileRepository;
     private final AccuracyLogRepositoryPort accuracyLogRepository;
+    private final NicknameRepositoryPort nicknameRepository;
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
 
     @Override
@@ -52,8 +54,7 @@ public class UserService implements UserUseCase {
 
     @Override
     public AccountResponse getMyAccount(UUID userId) {
-        UserEntity user = findUserById(userId);
-        return AccountResponse.of(UserDto.from(user));
+        return AccountResponse.of(UserDto.from(findUserById(userId)));
     }
 
     @Override
@@ -61,13 +62,13 @@ public class UserService implements UserUseCase {
     public AccountResponse updateMyAccount(UUID userId, UpdateAccountRequest request) {
         UserEntity user = findUserById(userId);
 
-        if (request.email() != null && !request.email().isBlank()) {
-            if (userRepository.existsByEmail(request.email())) {
-                throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
-            }
-            user.updateEmail(request.email());
+        // 다른 사용자가 이미 사용 중인 이메일인지만 확인 (자신의 현재 이메일은 허용)
+        if (!user.getEmail().equalsIgnoreCase(request.email())
+                && userRepository.existsByEmail(request.email())) {
+            throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
         }
 
+        user.updateEmail(request.email());
         return AccountResponse.of(UserDto.from(user));
     }
 
@@ -75,7 +76,14 @@ public class UserService implements UserUseCase {
     @Transactional
     public void deleteMyAccount(UUID userId) {
         UserEntity user = findUserById(userId);
+
+        // 연관 데이터 먼저 삭제 후 계정 삭제
+        userProfileRepository.deleteByUserId(userId);
+        accuracyLogRepository.deleteByUserId(userId);
+        nicknameRepository.deleteByUserId(userId);
+        notificationSettingsRepository.deleteById(userId);
         userRepository.delete(user);
+
         log.info("User account deleted: userId={}", userId);
     }
 

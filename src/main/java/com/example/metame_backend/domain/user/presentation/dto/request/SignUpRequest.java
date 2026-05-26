@@ -8,11 +8,8 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
-/**
- * API 스키마: SignUpRequest (User_Aggregate/Request)
- */
 public record SignUpRequest(
-        @NotBlank @Email
+        @NotBlank @Email @Size(max = 254)
         String email,
 
         @NotBlank @Size(min = 8, max = 64)

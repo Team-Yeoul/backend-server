@@ -38,10 +38,12 @@ public class NicknameService implements NicknameUseCase {
         if (!userRepository.existsById(targetUserId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
-
         if (request.nicknameType() == NicknameType.AI) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "AI 유형 별명 생성은 서버 내부에서만 가능합니다.");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "AI 유형 별명 생성은 서버 내부에서만 가능합니다.");
+        }
+        // SELF 별명은 본인만 작성 가능
+        if (request.nicknameType() == NicknameType.SELF && !targetUserId.equals(createdByUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "SELF 유형 별명은 본인만 작성할 수 있습니다.");
         }
 
         NicknameEntity nickname = request.toEntity(targetUserId, createdByUserId);
@@ -49,20 +51,17 @@ public class NicknameService implements NicknameUseCase {
 
         log.info("Nickname created: nicknameId={}, targetUser={}, type={}",
                 saved.getNicknameId(), targetUserId, request.nicknameType());
-
         return NicknameResponse.of(NicknameDto.from(saved));
     }
 
     @Override
     public NicknameListResponse getNicknames(UUID userId, NicknameType type, int page, int size) {
-        PageRequest pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        int safePage = Math.max(page - 1, 0);
+        PageRequest pageable = PageRequest.of(safePage, size, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        Page<NicknameEntity> nicknamePage;
-        if (type != null) {
-            nicknamePage = nicknameRepository.findByUserIdAndNicknameType(userId, type, pageable);
-        } else {
-            nicknamePage = nicknameRepository.findByUserId(userId, pageable);
-        }
+        Page<NicknameEntity> nicknamePage = (type != null)
+                ? nicknameRepository.findByUserIdAndNicknameType(userId, type, pageable)
+                : nicknameRepository.findByUserId(userId, pageable);
 
         List<NicknameDto> dtoList = nicknamePage.getContent().stream()
                 .map(NicknameDto::from)

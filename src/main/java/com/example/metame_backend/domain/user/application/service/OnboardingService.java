@@ -38,24 +38,20 @@ public class OnboardingService implements OnboardingUseCase {
         if (!userRepository.existsById(userId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
-
         if (userProfileRepository.existsByUserId(userId)) {
             throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
         }
 
-        // AI 첫 문장 생성 (AIGenerationPort를 통한 DIP 준수)
         String aiFirstSentence = aiGenerationPort.generateFirstSentence(
                 request.selfStrength(),
                 request.othersFeedback(),
                 request.favoriteThing()
         );
 
-        // 프로필 저장
         UserProfileEntity profile = request.toEntity(userId);
         profile.updateAiFirstSentence(aiFirstSentence);
         userProfileRepository.save(profile);
 
-        // 초기 정확도 로그 생성
         AccuracyLogEntity accuracyLog = AccuracyLogEntity.builder()
                 .userId(userId)
                 .accuracyPercent(INITIAL_ACCURACY_PERCENT)
@@ -66,7 +62,6 @@ public class OnboardingService implements OnboardingUseCase {
         accuracyLogRepository.save(accuracyLog);
 
         log.info("Onboarding submitted: userId={}", userId);
-
         return OnboardingResultResponse.of(INITIAL_ACCURACY_PERCENT, aiFirstSentence);
     }
 
@@ -79,7 +74,6 @@ public class OnboardingService implements OnboardingUseCase {
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
 
         int accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
-
         return OnboardingResultResponse.of(accuracy, profile.getAiFirstSentence());
     }
 }

@@ -12,9 +12,6 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.UUID;
 
-/**
- * JPA 기반 별명 저장소.
- */
 public interface JpaNicknameRepository extends JpaRepository<NicknameEntity, UUID>, NicknameRepositoryPort {
 
     @Override

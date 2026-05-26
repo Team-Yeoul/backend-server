@@ -6,10 +6,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/**
- * API 스키마: User (User_Aggregate/Base)
- * 유저 계정 기본 정보 DTO
- */
 public record UserDto(
         UUID userId,
         String email,

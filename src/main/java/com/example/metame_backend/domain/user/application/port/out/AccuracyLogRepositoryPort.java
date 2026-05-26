@@ -6,9 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * 정확도 로그 저장소 아웃바운드 포트.
- */
 public interface AccuracyLogRepositoryPort {
 
     Optional<AccuracyLogEntity> findTopByUserIdOrderByCreatedAtDesc(UUID userId);

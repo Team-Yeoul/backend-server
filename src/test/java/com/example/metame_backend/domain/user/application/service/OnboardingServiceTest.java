@@ -70,7 +70,6 @@ class OnboardingServiceTest {
         @Test
         @DisplayName("정상적인 온보딩 제출 시 프로필과 정확도 로그가 생성된다")
         void submitOnboarding_Success() {
-            // given
             String aiFirstSentence = "나는 문제 해결을 즐기며 코딩을 통해 성장하는 사람이다.";
 
             given(userRepository.existsById(testUserId)).willReturn(true);
@@ -85,23 +84,19 @@ class OnboardingServiceTest {
             given(accuracyLogRepository.save(any(AccuracyLogEntity.class)))
                     .willAnswer(invocation -> invocation.getArgument(0));
 
-            // when
             OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
 
-            // then
-            assertThat(response).isNotNull();
             assertThat(response.accuracyPercent()).isEqualTo(12);
             assertThat(response.aiFirstSentence()).isEqualTo(aiFirstSentence);
 
-            // 프로필 저장 검증
             ArgumentCaptor<UserProfileEntity> profileCaptor = ArgumentCaptor.forClass(UserProfileEntity.class);
             verify(userProfileRepository).save(profileCaptor.capture());
             UserProfileEntity savedProfile = profileCaptor.getValue();
             assertThat(savedProfile.getUserId()).isEqualTo(testUserId);
             assertThat(savedProfile.getSelfStrength()).isEqualTo(testRequest.selfStrength());
             assertThat(savedProfile.getUserFirstSentence()).isEqualTo(testRequest.myOneSentence());
+            assertThat(savedProfile.getAiFirstSentence()).isEqualTo(aiFirstSentence);
 
-            // 정확도 로그 저장 검증
             ArgumentCaptor<AccuracyLogEntity> logCaptor = ArgumentCaptor.forClass(AccuracyLogEntity.class);
             verify(accuracyLogRepository).save(logCaptor.capture());
             AccuracyLogEntity savedLog = logCaptor.getValue();
@@ -113,32 +108,24 @@ class OnboardingServiceTest {
         @Test
         @DisplayName("존재하지 않는 사용자의 온보딩 제출 시 예외가 발생한다")
         void submitOnboarding_UserNotFound_ThrowsException() {
-            // given
             given(userRepository.existsById(testUserId)).willReturn(false);
 
-            // when & then
             assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, testRequest))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.USER_NOT_FOUND));
         }
 
         @Test
         @DisplayName("이미 온보딩을 완료한 사용자가 다시 제출 시 예외가 발생한다")
         void submitOnboarding_AlreadySubmitted_ThrowsException() {
-            // given
             given(userRepository.existsById(testUserId)).willReturn(true);
             given(userProfileRepository.existsByUserId(testUserId)).willReturn(true);
 
-            // when & then
             assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, testRequest))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.ONBOARDING_ALREADY_SUBMITTED));
         }
     }
 
@@ -149,7 +136,6 @@ class OnboardingServiceTest {
         @Test
         @DisplayName("온보딩 결과 조회 시 프로필과 최신 정확도를 반환한다")
         void getOnboardingResult_Success() {
-            // given
             UserProfileEntity profile = UserProfileEntity.builder()
                     .profileId(UUID.randomUUID())
                     .userId(testUserId)
@@ -172,10 +158,8 @@ class OnboardingServiceTest {
             given(accuracyLogRepository.findTopByUserIdOrderByCreatedAtDesc(testUserId))
                     .willReturn(Optional.of(latestLog));
 
-            // when
             OnboardingResultResponse response = onboardingService.getOnboardingResult(testUserId);
 
-            // then
             assertThat(response.accuracyPercent()).isEqualTo(45);
             assertThat(response.aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
         }
@@ -183,16 +167,12 @@ class OnboardingServiceTest {
         @Test
         @DisplayName("온보딩을 완료하지 않은 사용자 조회 시 예외가 발생한다")
         void getOnboardingResult_NotFound_ThrowsException() {
-            // given
             given(userProfileRepository.findByUserId(testUserId)).willReturn(Optional.empty());
 
-            // when & then
             assertThatThrownBy(() -> onboardingService.getOnboardingResult(testUserId))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.ONBOARDING_NOT_FOUND);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.ONBOARDING_NOT_FOUND));
         }
     }
 }
