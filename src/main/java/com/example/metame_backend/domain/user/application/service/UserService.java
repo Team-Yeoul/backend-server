@@ -18,12 +18,15 @@ import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAcc
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
+import com.example.metame_backend.global.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -36,6 +39,8 @@ public class UserService implements UserUseCase {
     private final AccuracyLogRepositoryPort accuracyLogRepository;
     private final NicknameRepositoryPort nicknameRepository;
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
+    private final StringRedisTemplate redisTemplate;
+    private final JwtProvider jwtProvider;
 
     @Override
     public UserProfileResponse getMyProfile(UUID userId) {
@@ -74,10 +79,22 @@ public class UserService implements UserUseCase {
 
     @Override
     @Transactional
-    public void deleteMyAccount(UUID userId) {
+    public void deleteMyAccount(UUID userId, String accessToken) {
         UserEntity user = findUserById(userId);
 
-        // 연관 데이터 먼저 삭제 후 계정 삭제
+        // Redis: RT 삭제 + AT 블랙리스트 등록
+        try {
+            redisTemplate.delete("RT:" + userId);
+            if (accessToken != null) {
+                long remaining = jwtProvider.getRemainingExpiration(accessToken);
+                if (remaining > 0) {
+                    redisTemplate.opsForValue().set("BL:" + accessToken, "deleted", remaining, TimeUnit.MILLISECONDS);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Redis unavailable during account deletion, proceeding anyway: {}", e.getMessage());
+        }
+
         userProfileRepository.deleteByUserId(userId);
         accuracyLogRepository.deleteByUserId(userId);
         nicknameRepository.deleteByUserId(userId);

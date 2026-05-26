@@ -6,6 +6,7 @@ import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAcc
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
 import com.example.metame_backend.global.dto.MessageResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -40,8 +41,12 @@ public class UserController {
 
     @DeleteMapping("/account")
     public ResponseEntity<MessageResponse> deleteMyAccount(
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        userUseCase.deleteMyAccount(userDetails.getUserId());
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        String accessToken = (authHeader != null && authHeader.startsWith("Bearer "))
+                ? authHeader.substring(7) : null;
+        userUseCase.deleteMyAccount(userDetails.getUserId(), accessToken);
         return ResponseEntity.ok(MessageResponse.success());
     }
 
