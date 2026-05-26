@@ -34,11 +34,15 @@ public class AuthorizationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
 
         if (token != null && jwtProvider.validateToken(token)) {
-            // Check blacklist
-            if (Boolean.TRUE.equals(redisTemplate.hasKey("BL:" + token))) {
-                log.warn("Attempt to use blacklisted token.");
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token is blacklisted");
-                return;
+            try {
+                if (Boolean.TRUE.equals(redisTemplate.hasKey("BL:" + token))) {
+                    log.warn("Attempt to use blacklisted token.");
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token is blacklisted");
+                    return;
+                }
+            } catch (Exception e) {
+                // Redis 장애 시 블랙리스트 체크를 건너뛰고 JWT 자체 유효성만으로 처리
+                log.error("Redis unavailable during blacklist check, proceeding without it", e);
             }
 
             UUID userId = jwtProvider.getUserIdFromToken(token);

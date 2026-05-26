@@ -33,10 +33,10 @@ public class NicknameEntity {
     @Column(name = "nickname_type", nullable = false)
     private NicknameType nicknameType;
 
-    @Column(name = "nickname", nullable = false)
+    @Column(name = "nickname", nullable = false, length = 50)
     private String nickname;
 
-    @Column(name = "reason", nullable = false)
+    @Column(name = "reason", nullable = false, length = 200)
     private String reason;
 
     @Column(name = "created_by")

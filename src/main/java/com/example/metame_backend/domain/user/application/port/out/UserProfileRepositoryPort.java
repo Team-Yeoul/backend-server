@@ -5,9 +5,6 @@ import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileE
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * 사용자 프로필 저장소 아웃바운드 포트.
- */
 public interface UserProfileRepositoryPort {
 
     Optional<UserProfileEntity> findByUserId(UUID userId);

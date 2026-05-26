@@ -11,9 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * JPA 기반 정확도 로그 저장소.
- */
 public interface JpaAccuracyLogRepository extends JpaRepository<AccuracyLogEntity, UUID>, AccuracyLogRepositoryPort {
 
     @Override

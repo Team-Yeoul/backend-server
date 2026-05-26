@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.user.domain;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.With;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,8 +19,8 @@ import java.util.UUID;
 public class User {
 
     private final UUID userId;
-    private final String email;
-    private final String passwordHash;
+    @With private final String email;
+    @With private final String passwordHash;
     private final UserRole role;
     private final LocalDate birthDate;
     private final SubscriptionTier subscriptionTier;

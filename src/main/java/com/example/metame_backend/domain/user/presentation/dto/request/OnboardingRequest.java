@@ -6,9 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
-/**
- * API 스키마: OnboardingRequest (User_Aggregate/Request)
- */
 public record OnboardingRequest(
         @NotBlank @Size(min = 1, max = 200)
         String myOneSentence,

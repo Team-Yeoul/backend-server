@@ -4,10 +4,6 @@ import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileE
 
 import java.util.UUID;
 
-/**
- * API 스키마: UserProfile (User_Aggregate/Base)
- * Day0 온보딩 프로필 DTO
- */
 public record UserProfileDto(
         UUID profileId,
         UUID userId,

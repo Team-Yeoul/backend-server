@@ -10,12 +10,13 @@ import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.global.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import org.springframework.data.redis.core.StringRedisTemplate;
-
+import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -37,6 +38,12 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
         }
 
+        // 만 14세 미만 가입 차단 (개인정보보호법 제22조)
+        LocalDate birthDate = request.birthDate();
+        if (birthDate.plusYears(14).isAfter(LocalDate.now())) {
+            throw new BusinessException(ErrorCode.USER_UNDERAGE);
+        }
+
         String passwordHash = passwordEncoder.encode(request.password());
         UserEntity user = request.toEntity(passwordHash);
         UserEntity savedUser = userRepository.save(user);
@@ -44,7 +51,6 @@ public class AuthService implements AuthUseCase {
         String accessToken = jwtProvider.generateAccessToken(savedUser.getUserId(), savedUser.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(savedUser.getUserId());
 
-        // Save refresh token to Redis
         redisTemplate.opsForValue().set(
                 "RT:" + savedUser.getUserId(),
                 refreshToken,
@@ -53,11 +59,11 @@ public class AuthService implements AuthUseCase {
         );
 
         log.info("User signed up: userId={}, email={}", savedUser.getUserId(), savedUser.getEmail());
-
         return AuthResponse.of(accessToken, refreshToken, savedUser.getUserId(), savedUser.getRole().name());
     }
 
     @Override
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         UserEntity user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
@@ -69,7 +75,6 @@ public class AuthService implements AuthUseCase {
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
-        // Save refresh token to Redis
         redisTemplate.opsForValue().set(
                 "RT:" + user.getUserId(),
                 refreshToken,
@@ -78,31 +83,29 @@ public class AuthService implements AuthUseCase {
         );
 
         log.info("User logged in: userId={}", user.getUserId());
-
         return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name());
     }
 
     @Override
+    @Transactional
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         if (!jwtProvider.validateToken(request.refreshToken())) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
 
         UUID userId = jwtProvider.getUserIdFromToken(request.refreshToken());
-        
-        // Validate against Redis
+
         String storedToken = redisTemplate.opsForValue().get("RT:" + userId);
         if (storedToken == null || !storedToken.equals(request.refreshToken())) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
-        
+
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
-        // Update refresh token in Redis
         redisTemplate.opsForValue().set(
                 "RT:" + user.getUserId(),
                 refreshToken,
@@ -115,51 +118,48 @@ public class AuthService implements AuthUseCase {
 
     @Override
     public void requestPasswordReset(PasswordResetRequest request) {
-        UserEntity user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-                
-        // Generate reset token and save to Redis (expires in 15 minutes)
+        // User Enumeration 방지 — 계정 존재 여부와 무관하게 동일 응답 반환
+        Optional<UserEntity> userOpt = userRepository.findByEmail(request.email());
+        if (userOpt.isEmpty()) {
+            log.info("Password reset requested for non-existent email (suppressed)");
+            return;
+        }
+
         String resetToken = UUID.randomUUID().toString();
         redisTemplate.opsForValue().set(
                 "PR:" + resetToken,
-                user.getUserId().toString(),
+                userOpt.get().getUserId().toString(),
                 15,
                 TimeUnit.MINUTES
         );
-        
-        // TODO: 실제 이메일 발송 연동
-        log.info("Password reset requested for email={}. Reset Token: {}", request.email(), resetToken);
+
+        // TODO: 실제 이메일 발송 연동 — 토큰을 절대 로그에 기록하지 말 것
+        log.info("Password reset token issued for userId={}", userOpt.get().getUserId());
     }
 
     @Override
     @Transactional
     public void confirmPasswordReset(PasswordResetConfirmRequest request) {
-        // Validate reset token from Redis
         String userIdStr = redisTemplate.opsForValue().get("PR:" + request.resetToken());
         if (userIdStr == null) {
-            throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID, "유효하지 않거나 만료된 비밀번호 재설정 토큰입니다.");
+            throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
-        
+
         UUID userId = UUID.fromString(userIdStr);
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-                
-        String passwordHash = passwordEncoder.encode(request.newPassword());
-        user.updatePasswordHash(passwordHash);
+
+        user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        
-        // Delete token after use
         redisTemplate.delete("PR:" + request.resetToken());
-        
+
         log.info("Password reset confirmed for userId={}", userId);
     }
 
     @Override
     public void logout(String accessToken, UUID userId) {
-        // Delete refresh token from Redis
         redisTemplate.delete("RT:" + userId);
 
-        // Add access token to blacklist with its remaining expiration time
         long remainingExpiration = jwtProvider.getRemainingExpiration(accessToken);
         if (remainingExpiration > 0) {
             redisTemplate.opsForValue().set(
@@ -169,7 +169,7 @@ public class AuthService implements AuthUseCase {
                     TimeUnit.MILLISECONDS
             );
         }
-        
+
         log.info("User logged out: userId={}", userId);
     }
 }
