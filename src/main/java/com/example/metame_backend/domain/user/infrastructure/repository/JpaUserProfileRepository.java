@@ -10,9 +10,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * JPA 기반 사용자 프로필 저장소.
- */
 public interface JpaUserProfileRepository extends JpaRepository<UserProfileEntity, UUID>, UserProfileRepositoryPort {
 
     @Override

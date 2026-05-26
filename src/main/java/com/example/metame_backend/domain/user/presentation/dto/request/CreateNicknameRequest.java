@@ -8,9 +8,6 @@ import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
-/**
- * API 스키마: CreateNicknameRequest (User_Aggregate/Request)
- */
 public record CreateNicknameRequest(
         @NotNull
         NicknameType nicknameType,

@@ -5,10 +5,6 @@ import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogE
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/**
- * API 스키마: AccuracyLog (User_Aggregate/Base)
- * 정확도 로그 DTO
- */
 public record AccuracyLogDto(
         UUID logId,
         UUID userId,

@@ -80,7 +80,6 @@ class AuthServiceTest {
         @Test
         @DisplayName("정상적인 회원가입 시 AuthResponse를 반환한다")
         void signUp_Success() {
-            // given
             SignUpRequest request = new SignUpRequest(
                     "new@example.com",
                     "password123",
@@ -95,11 +94,8 @@ class AuthServiceTest {
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            // when
             AuthResponse response = authService.signUp(request);
 
-            // then
-            assertThat(response).isNotNull();
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.refreshToken()).isEqualTo("refreshToken");
             verify(userRepository).save(any(UserEntity.class));
@@ -108,7 +104,6 @@ class AuthServiceTest {
         @Test
         @DisplayName("이미 존재하는 이메일로 가입 시 예외가 발생한다")
         void signUp_DuplicateEmail_ThrowsException() {
-            // given
             SignUpRequest request = new SignUpRequest(
                     "existing@example.com",
                     "password123",
@@ -117,13 +112,27 @@ class AuthServiceTest {
 
             given(userRepository.existsByEmail(request.email())).willReturn(true);
 
-            // when & then
             assertThatThrownBy(() -> authService.signUp(request))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS));
+        }
+
+        @Test
+        @DisplayName("만 14세 미만 사용자 가입 시 예외가 발생한다")
+        void signUp_Underage_ThrowsException() {
+            SignUpRequest request = new SignUpRequest(
+                    "young@example.com",
+                    "password123",
+                    LocalDate.now().minusYears(13)
+            );
+
+            given(userRepository.existsByEmail(request.email())).willReturn(false);
+
+            assertThatThrownBy(() -> authService.signUp(request))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.USER_UNDERAGE));
         }
     }
 
@@ -134,7 +143,6 @@ class AuthServiceTest {
         @Test
         @DisplayName("올바른 자격 증명으로 로그인 시 토큰을 반환한다")
         void login_Success() {
-            // given
             LoginRequest request = new LoginRequest("test@example.com", "password123");
 
             given(userRepository.findByEmail(request.email())).willReturn(Optional.of(testUser));
@@ -145,10 +153,8 @@ class AuthServiceTest {
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            // when
             AuthResponse response = authService.login(request);
 
-            // then
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.refreshToken()).isEqualTo("refreshToken");
             assertThat(response.userId()).isEqualTo(testUserId);
@@ -157,36 +163,28 @@ class AuthServiceTest {
         @Test
         @DisplayName("존재하지 않는 이메일로 로그인 시 예외가 발생한다")
         void login_UserNotFound_ThrowsException() {
-            // given
             LoginRequest request = new LoginRequest("notfound@example.com", "password123");
 
             given(userRepository.findByEmail(request.email())).willReturn(Optional.empty());
 
-            // when & then
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
         }
 
         @Test
         @DisplayName("잘못된 비밀번호로 로그인 시 예외가 발생한다")
         void login_WrongPassword_ThrowsException() {
-            // given
             LoginRequest request = new LoginRequest("test@example.com", "wrongPassword");
 
             given(userRepository.findByEmail(request.email())).willReturn(Optional.of(testUser));
             given(passwordEncoder.matches(request.password(), testUser.getPasswordHash())).willReturn(false);
 
-            // when & then
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS);
-                    });
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
         }
     }
 
@@ -197,15 +195,12 @@ class AuthServiceTest {
         @Test
         @DisplayName("로그아웃 시 Redis에서 리프레시 토큰이 삭제되고 액세스 토큰이 블랙리스트에 추가된다")
         void logout_Success() {
-            // given
             String accessToken = "accessToken";
             given(jwtProvider.getRemainingExpiration(accessToken)).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            // when
             authService.logout(accessToken, testUserId);
 
-            // then
             verify(redisTemplate).delete("RT:" + testUserId);
             verify(valueOperations).set(eq("BL:" + accessToken), eq("logout"), anyLong(), any());
         }

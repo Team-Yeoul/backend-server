@@ -7,9 +7,6 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.UUID;
 
-/**
- * 별명 저장소 아웃바운드 포트.
- */
 public interface NicknameRepositoryPort {
 
     Page<NicknameEntity> findByUserId(UUID userId, Pageable pageable);
