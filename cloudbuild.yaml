@@ -1,0 +1,40 @@
+steps:
+  # 1. Docker 이미지 빌드
+  - name: gcr.io/cloud-builders/docker
+    id: Build
+    args:
+      - build
+      - -t
+      - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
+      - -t
+      - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:latest
+      - .
+
+  # 2. Artifact Registry 푸시
+  - name: gcr.io/cloud-builders/docker
+    id: Push
+    waitFor: [Build]
+    args:
+      - push
+      - --all-tags
+      - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server
+
+  # 3. Cloud Run 배포 (기존 환경변수 유지, 이미지만 업데이트)
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: Deploy
+    waitFor: [Push]
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - backend-server
+      - --image=asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
+      - --region=asia-northeast1
+      - --platform=managed
+
+images:
+  - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
+  - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
