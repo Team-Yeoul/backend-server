@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
+import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
 import com.example.metame_backend.domain.user.presentation.dto.request.*;
@@ -30,6 +31,7 @@ public class AuthService implements AuthUseCase {
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
+    private final EmailPort emailPort;
 
     @Override
     @Transactional
@@ -133,7 +135,7 @@ public class AuthService implements AuthUseCase {
                 TimeUnit.MINUTES
         );
 
-        // TODO: 실제 이메일 발송 연동 — 토큰을 절대 로그에 기록하지 말 것
+        emailPort.sendPasswordResetEmail(request.email(), resetToken);
         log.info("Password reset token issued for userId={}", userOpt.get().getUserId());
     }
 
