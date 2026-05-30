@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
@@ -56,6 +57,9 @@ class AuthServiceTest {
 
     @Mock
     private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private EmailPort emailPort;
 
     private UUID testUserId;
     private UserEntity testUser;
