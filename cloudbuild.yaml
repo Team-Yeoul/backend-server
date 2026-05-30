@@ -1,9 +1,19 @@
 steps:
-  # 1. Docker 이미지 빌드
+  # 0. 이전 이미지 pull (캐시용 — 실패해도 계속 진행)
+  - name: gcr.io/cloud-builders/docker
+    id: Pull
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:latest || true
+
+  # 1. Docker 이미지 빌드 (캐시 활용)
   - name: gcr.io/cloud-builders/docker
     id: Build
+    waitFor: [Pull]
     args:
       - build
+      - --cache-from=asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:latest
       - -t
       - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
       - -t
@@ -19,7 +29,7 @@ steps:
       - --all-tags
       - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server
 
-  # 3. Cloud Run 배포 (기존 환경변수 유지, 이미지만 업데이트)
+  # 3. Cloud Run 배포
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: Deploy
     waitFor: [Push]
@@ -31,6 +41,7 @@ steps:
       - --image=asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
       - --region=asia-northeast1
       - --platform=managed
+      - --cpu-boost
 
 images:
   - asia-northeast1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/backend-server:$COMMIT_SHA
