@@ -1,18 +1,23 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
-import com.example.metame_backend.domain.user.presentation.dto.request.*;
+import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.dto.MessageResponse;
+import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
+import com.example.metame_backend.global.security.CustomUserDetails;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.StringUtils;
-import com.example.metame_backend.global.security.CustomUserDetails;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/v1/auth")
@@ -34,8 +39,12 @@ public class AuthController {
     }
 
     @PostMapping("/token/refresh")
-    public ResponseEntity<AuthResponse> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
-        AuthResponse response = authUseCase.refreshToken(request);
+    public ResponseEntity<AuthResponse> refreshToken(HttpServletRequest request) {
+        String bearer = request.getHeader("Authorization");
+        if (!StringUtils.hasText(bearer) || !bearer.startsWith("Bearer ")) {
+            throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
+        AuthResponse response = authUseCase.refreshToken(bearer.substring(7));
         return ResponseEntity.ok(response);
     }
 

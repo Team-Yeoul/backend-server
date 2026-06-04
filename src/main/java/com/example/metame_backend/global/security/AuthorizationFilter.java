@@ -33,7 +33,7 @@ public class AuthorizationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String token = resolveToken(request);
 
-        if (token != null && jwtProvider.validateToken(token)) {
+        if (token != null && jwtProvider.validateToken(token) && jwtProvider.isAccessToken(token)) {
             try {
                 if (Boolean.TRUE.equals(redisTemplate.hasKey("BL:" + token))) {
                     log.warn("Attempt to use blacklisted token.");
