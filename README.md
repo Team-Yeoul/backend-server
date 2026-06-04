@@ -37,7 +37,7 @@ MetaMe는 3가지 "거울"을 통해 자기 인식을 돕는다.
 
 **계획된 도메인** (일부는 미구현):
 - `user` — 인증, 온보딩, 닉네임, 정확도 로그 **(구현 완료)**
-- `diary` — 데일리 기록, 꼬리 질문, 메타인지 트리거
+- `diary` — 데일리 기록, 꼬리 질문, 메타인지 트리거, 메타인지 베팅 **(구현 완료)**
 - `objective` — 객관화 미러, 미러 몬스터
 - `dictionary` — 몬스터 도감
 - `report` — 주간/월간 리포트, 퀘스트
@@ -110,44 +110,54 @@ src/main/java/com/example/metame_backend/
 │       └── PageInfo.java
 │
 └── domain/
-    └── user/
+    ├── user/
+    │   ├── presentation/controller/   # AuthController, UserController, OnboardingController, NicknameController
+    │   ├── application/
+    │   │   ├── port/in/               # AuthUseCase, OnboardingUseCase, NicknameUseCase, UserUseCase
+    │   │   ├── port/out/              # UserRepositoryPort, AIGenerationPort 등
+    │   │   └── service/               # AuthService, OnboardingService, NicknameService, UserService
+    │   ├── domain/                    # User, UserProfile, AccuracyLog, Nickname 등
+    │   └── infrastructure/
+    │       ├── entity/                # UserEntity, UserProfileEntity 등
+    │       ├── repository/            # JpaUserRepository 등
+    │       └── ai_client/             # StubAIGenerationClient, ClaudeAIGenerationClient, OpenAIGenerationClient
+    │
+    └── diary/                         # 데일리 기록, 메타인지 트리거, 베팅 (구현 완료)
         ├── presentation/
         │   ├── controller/
-        │   │   ├── AuthController.java       # POST /v1/auth/**
-        │   │   ├── UserController.java       # GET/PATCH /v1/users/me
-        │   │   ├── OnboardingController.java # POST/GET /v1/users/me/onboarding
-        │   │   └── NicknameController.java   # POST/GET /v1/users/{id}/nicknames
+        │   │   ├── DailyRecordController.java    # POST/GET/PATCH/DELETE /v1/daily-records
+        │   │   ├── DailyQuestionController.java  # GET /v1/daily-questions/today, tail-questions
+        │   │   ├── MetacogTriggerController.java # POST/PATCH/GET /v1/metacog-triggers
+        │   │   └── MetacogBettingController.java # POST/PATCH /v1/metacog-bettings
         │   └── dto/
-        │       ├── request/   # SignUpRequest, LoginRequest, OnboardingRequest 등
-        │       └── response/  # AuthResponse, OnboardingResultResponse 등
+        │       ├── request/    # CreateDailyRecordRequest, CreateMetacogTriggerRequest 등
+        │       ├── response/   # DailyRecordDetailResponse, MetacogTriggerDetailResponse 등
+        │       └── base/       # DailyRecordDto, DailyQuestionDto, MetacogTriggerDto 등
         │
         ├── application/
         │   ├── port/
-        │   │   ├── in/   # AuthUseCase, OnboardingUseCase, NicknameUseCase, UserUseCase
-        │   │   └── out/  # UserRepositoryPort, AIGenerationPort, AccuracyLogRepositoryPort 등
+        │   │   ├── in/   # DailyRecordUseCase, DailyQuestionUseCase, MetacogTriggerUseCase, MetacogBettingUseCase
+        │   │   └── out/  # DailyRecordRepositoryPort, DiaryAIPort 등
         │   └── service/
-        │       ├── AuthService.java        # 회원가입/로그인/토큰/비밀번호 재설정
-        │       ├── OnboardingService.java  # 온보딩 제출 → AI 문장 생성 → 정확도 초기화
-        │       ├── NicknameService.java    # 3거울 별명 CRUD
-        │       └── UserService.java        # 프로필 조회/수정, 탈퇴
+        │       ├── DailyRecordService.java    # 기록 생성/조회/수정/삭제, AI 질문 생성
+        │       ├── DailyQuestionService.java  # 오늘의 질문 미리보기, 꼬리 질문 생성/답변
+        │       ├── MetacogTriggerService.java # 트리거 생성/결과 입력/리포트 + AI 인사이트
+        │       └── MetacogBettingService.java # 베팅 생성/결과 정산
         │
         ├── domain/
-        │   ├── User.java           # isAdult(), isAdmin(), isPremiumOrHigher()
-        │   ├── UserProfile.java    # hasDivergence(), isOnboardingComplete()
-        │   ├── AccuracyLog.java    # meetsThreshold(), canUnlockNickname(), hasPositiveGrowth()
-        │   ├── Nickname.java       # isAiGenerated(), isSelfAssigned(), isFromOthers()
-        │   ├── NicknameType.java   # SELF | AI | OTHERS
-        │   ├── UserRole.java       # USER | ADMIN
-        │   ├── SubscriptionTier.java # FREE | PREMIUM | SUPER
-        │   └── ScoreBasis.java     # 정확도 점수 산출 근거 열거
+        │   ├── DailyRecord.java, DailyQuestion.java, TailQuestion.java
+        │   ├── MetacogTrigger.java  # hasActualResult(), getAverageMae()
+        │   ├── MetacogBetting.java  # isSuccess(), calculateRewardCoin()
+        │   ├── QuestionType.java    # TIME_CONTEXT | GROWTH_CONTEXT | DISCOVERY_CONTEXT
+        │   ├── MetacogDomain.java   # STUDY | WORK | HOBBY | RELATION
+        │   └── AnswerType.java      # TEXT | TAG
         │
         └── infrastructure/
-            ├── entity/             # JPA 엔티티 (UserEntity, UserProfileEntity 등)
-            ├── repository/         # JpaUserRepository 등 (Spring Data JPA)
+            ├── entity/        # DailyRecordEntity, DailyQuestionEntity, MetacogTriggerEntity 등
+            ├── repository/    # JpaDailyRecordRepository 등
             └── ai_client/
-                ├── StubAIGenerationClient.java   # 개발용 더미 (기본값)
-                ├── ClaudeAIGenerationClient.java # Anthropic Claude API
-                └── OpenAIGenerationClient.java   # OpenAI GPT API
+                ├── StubDiaryAIClient.java   # 개발용 더미 (기본값, ai.provider=stub)
+                └── ClaudeDiaryAIClient.java # Anthropic Claude API (ai.provider=claude)
 ```
 
 ---
@@ -232,6 +242,19 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 | `GET` | `/v1/users/me/onboarding` | 온보딩 결과 조회 |
 | `POST` | `/v1/users/{userId}/nicknames` | 별명 생성 (SELF 또는 OTHERS 타입만) |
 | `GET` | `/v1/users/{userId}/nicknames` | 별명 목록 조회 (타입 필터 + 페이징) |
+| `GET` | `/v1/daily-questions/today` | 오늘의 AI 질문 조회 |
+| `POST` | `/v1/daily-questions/{questionId}/tail-questions` | 꼬리 질문 생성 |
+| `PATCH` | `/v1/daily-questions/{questionId}/tail-questions/{tailId}` | 꼬리 질문 답변 제출 |
+| `POST` | `/v1/daily-records` | 오늘의 데일리 기록 생성 (하루 1건) |
+| `GET` | `/v1/daily-records` | 데일리 기록 목록 조회 (페이징) |
+| `GET` | `/v1/daily-records/{recordId}` | 데일리 기록 상세 조회 |
+| `PATCH` | `/v1/daily-records/{recordId}` | 데일리 기록 수정 |
+| `DELETE` | `/v1/daily-records/{recordId}` | 데일리 기록 삭제 |
+| `POST` | `/v1/metacog-triggers` | 메타인지 트리거 생성 (사전 예측 입력) |
+| `PATCH` | `/v1/metacog-triggers/{triggerId}/result` | 메타인지 트리거 결과 입력 (MAE 산출) |
+| `GET` | `/v1/metacog-triggers/{triggerId}/report` | 메타인지 트리거 리포트 + AI 인사이트 조회 |
+| `POST` | `/v1/metacog-bettings` | 메타인지 베팅 생성 |
+| `PATCH` | `/v1/metacog-bettings/{bettingId}/result` | 메타인지 베팅 결과 정산 |
 
 ### 어드민 전용
 
@@ -286,6 +309,33 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 - `nickname` — 별명 텍스트
 - `reason` — 별명 이유
 - `createdBy` — 작성자 UUID (AI 생성 시 null)
+
+### DailyRecord (데일리 기록)
+- `recordId` (UUID PK), `userId`, `createdAt`
+- 하루 1건 원칙 — 동일 날짜 중복 생성 시 `DIARY_RECORD_ALREADY_EXISTS(409)` 반환
+
+### DailyQuestion (오늘의 질문)
+- `questionType`: `TIME_CONTEXT` | `GROWTH_CONTEXT` | `DISCOVERY_CONTEXT` — AI 질문 생성 3축
+- `answerType`: `TEXT` | `TAG`
+- `depthScore`: 1(태그만) ~ 4(사고 과정 포함) — XP 산출 기반 기록 깊이 점수
+- `isMyselfMoment` / `myselfMomentDesc` — 나다움 발견 여부 및 서술
+
+### TailQuestion (꼬리 질문)
+- `parentQuestionId` — 파생된 원본 질문 ID
+- `userAnswer` — 생성 직후 null, PATCH 후 답변 저장
+
+### MetacogTrigger (메타인지 트리거)
+- `domain`: `STUDY` | `WORK` | `HOBBY` | `RELATION`
+- 사전 예측: `predictedScore`, `predictedTimeMin`, `predictedSatisfaction`
+- 사후 실제: `actualScore`, `actualTimeMin`, `actualSatisfaction`
+- MAE(편차): `maeScore`, `maeTime`, `maeSatisfaction` — 결과 제출 시 자동 계산
+
+### MetacogBetting (메타인지 베팅)
+- `triggerId` — 연결된 트리거
+- `bettingCoin` — 베팅 코인 (1~100,000)
+- `errorMargin` — AI 판정 오차율
+- `isBankrupt` — 오차 10% 초과 시 true (파산)
+- `rewardCoin` — 성공 시 최대 2배 정산
 
 ---
 

@@ -1,0 +1,142 @@
+package com.example.metame_backend.domain.diary.application.service;
+
+import com.example.metame_backend.domain.diary.application.port.in.DailyRecordUseCase;
+import com.example.metame_backend.domain.diary.application.port.out.DailyQuestionRepositoryPort;
+import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
+import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
+import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
+import com.example.metame_backend.domain.diary.domain.AnswerType;
+import com.example.metame_backend.domain.diary.domain.DailyQuestion;
+import com.example.metame_backend.domain.diary.domain.QuestionType;
+import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
+import com.example.metame_backend.domain.diary.infrastructure.entity.DailyRecordEntity;
+import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogTriggerEntity;
+import com.example.metame_backend.domain.diary.presentation.dto.request.CreateDailyRecordRequest;
+import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateDailyRecordRequest;
+import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRecordDetailResponse;
+import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRecordListResponse;
+import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class DailyRecordService implements DailyRecordUseCase {
+
+    private final DailyRecordRepositoryPort dailyRecordRepository;
+    private final DailyQuestionRepositoryPort dailyQuestionRepository;
+    private final MetacogTriggerRepositoryPort metacogTriggerRepository;
+    private final DiaryAIPort diaryAIPort;
+
+    private static final QuestionType[] QUESTION_TYPES = QuestionType.values();
+
+    @Override
+    @Transactional
+    public DailyRecordDetailResponse createDailyRecord(UUID userId, CreateDailyRecordRequest request) {
+        if (dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, LocalDate.now())) {
+            throw new BusinessException(ErrorCode.DIARY_RECORD_ALREADY_EXISTS);
+        }
+
+        DailyRecordEntity record = DailyRecordEntity.builder()
+                .userId(userId)
+                .build();
+        record = dailyRecordRepository.save(record);
+
+        QuestionType questionType = QUESTION_TYPES[new Random().nextInt(QUESTION_TYPES.length)];
+        String questionText = diaryAIPort.generateDailyQuestion(questionType, null);
+
+        AnswerType answerType = request.answerType() != null ? request.answerType() : AnswerType.TEXT;
+        int depthScore = DailyQuestion.calculateDepthScore(answerType, request.userAnswer());
+
+        DailyQuestionEntity question = DailyQuestionEntity.builder()
+                .recordId(record.getRecordId())
+                .questionType(questionType)
+                .questionText(questionText)
+                .answerType(answerType)
+                .userAnswer(request.userAnswer())
+                .userAnswerTags(request.userAnswerTags())
+                .emotionTag(request.emotionTag())
+                .sceneDescription(request.sceneDescription())
+                .isMyselfMoment(Boolean.TRUE.equals(request.isMyselfMoment()))
+                .myselfMomentDesc(request.myselfMomentDesc())
+                .depthScore(depthScore)
+                .build();
+        dailyQuestionRepository.save(question);
+
+        log.info("DailyRecord created: userId={}, recordId={}", userId, record.getRecordId());
+        return DailyRecordDetailResponse.of(record, List.of(question), List.of());
+    }
+
+    @Override
+    public DailyRecordListResponse listDailyRecords(UUID userId, int page, int size) {
+        Page<DailyRecordEntity> recordPage = dailyRecordRepository
+                .findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page - 1, size));
+        return DailyRecordListResponse.of(recordPage);
+    }
+
+    @Override
+    public DailyRecordDetailResponse getDailyRecord(UUID userId, UUID recordId) {
+        DailyRecordEntity record = findRecord(recordId, userId);
+        List<DailyQuestionEntity> questions = dailyQuestionRepository.findByRecordId(recordId);
+        List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
+        return DailyRecordDetailResponse.of(record, questions, triggers);
+    }
+
+    @Override
+    @Transactional
+    public DailyRecordDetailResponse updateDailyRecord(UUID userId, UUID recordId, UpdateDailyRecordRequest request) {
+        DailyRecordEntity record = findRecord(recordId, userId);
+        List<DailyQuestionEntity> questions = dailyQuestionRepository.findByRecordId(recordId);
+
+        if (!questions.isEmpty()) {
+            DailyQuestionEntity question = questions.get(0);
+            AnswerType answerType = request.answerType() != null ? request.answerType() : question.getAnswerType();
+            String userAnswer = request.userAnswer() != null ? request.userAnswer() : question.getUserAnswer();
+            int depthScore = DailyQuestion.calculateDepthScore(answerType, userAnswer);
+
+            question.updateAnswer(
+                    userAnswer,
+                    request.userAnswerTags() != null ? request.userAnswerTags() : question.getUserAnswerTags(),
+                    request.emotionTag() != null ? request.emotionTag() : question.getEmotionTag(),
+                    request.sceneDescription() != null ? request.sceneDescription() : question.getSceneDescription(),
+                    request.isMyselfMoment() != null ? request.isMyselfMoment() : question.isMyselfMoment(),
+                    request.myselfMomentDesc() != null ? request.myselfMomentDesc() : question.getMyselfMomentDesc(),
+                    answerType,
+                    depthScore
+            );
+            dailyQuestionRepository.save(question);
+        }
+
+        List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
+        return DailyRecordDetailResponse.of(record, questions, triggers);
+    }
+
+    @Override
+    @Transactional
+    public void deleteDailyRecord(UUID userId, UUID recordId) {
+        DailyRecordEntity record = findRecord(recordId, userId);
+        dailyRecordRepository.delete(record);
+        log.info("DailyRecord deleted: userId={}, recordId={}", userId, recordId);
+    }
+
+    private DailyRecordEntity findRecord(UUID recordId, UUID userId) {
+        DailyRecordEntity record = dailyRecordRepository.findById(recordId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
+        if (!record.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return record;
+    }
+}
