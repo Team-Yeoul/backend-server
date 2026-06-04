@@ -3,7 +3,6 @@ package com.example.metame_backend.domain.user.application.port.in;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
-import com.example.metame_backend.domain.user.presentation.dto.request.RefreshTokenRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 
@@ -16,7 +15,7 @@ public interface AuthUseCase {
 
     AuthResponse login(LoginRequest request);
 
-    AuthResponse refreshToken(RefreshTokenRequest request);
+    AuthResponse refreshToken(String refreshToken);
 
     void requestPasswordReset(PasswordResetRequest request);
 
