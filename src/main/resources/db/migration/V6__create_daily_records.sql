@@ -5,4 +5,4 @@ CREATE TABLE IF NOT EXISTS daily_records (
 );
 
 CREATE INDEX IF NOT EXISTS idx_daily_records_user_id ON daily_records(user_id);
-CREATE INDEX IF NOT EXISTS idx_daily_records_user_date ON daily_records(user_id, DATE(created_at));
+CREATE INDEX IF NOT EXISTS idx_daily_records_user_date ON daily_records(user_id, (created_at::date));
