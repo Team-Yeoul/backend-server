@@ -36,6 +36,7 @@ public class JwtProvider {
         Date now = new Date();
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("type", "access")
                 .claim("role", role)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + accessTokenExpiration))
@@ -47,10 +48,29 @@ public class JwtProvider {
         Date now = new Date();
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("type", "refresh")
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + refreshTokenExpiration))
                 .signWith(key)
                 .compact();
+    }
+
+    public boolean isAccessToken(String token) {
+        try {
+            Claims claims = parseClaims(token);
+            return "access".equals(claims.get("type", String.class));
+        } catch (JwtException e) {
+            return false;
+        }
+    }
+
+    public boolean isRefreshToken(String token) {
+        try {
+            Claims claims = parseClaims(token);
+            return "refresh".equals(claims.get("type", String.class));
+        } catch (JwtException e) {
+            return false;
+        }
     }
 
     public UUID getUserIdFromToken(String token) {

@@ -4,7 +4,10 @@ import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
 import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.presentation.dto.request.*;
+import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -90,15 +93,15 @@ public class AuthService implements AuthUseCase {
 
     @Override
     @Transactional
-    public AuthResponse refreshToken(RefreshTokenRequest request) {
-        if (!jwtProvider.validateToken(request.refreshToken())) {
+    public AuthResponse refreshToken(String refreshToken) {
+        if (!jwtProvider.validateToken(refreshToken) || !jwtProvider.isRefreshToken(refreshToken)) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
 
-        UUID userId = jwtProvider.getUserIdFromToken(request.refreshToken());
+        UUID userId = jwtProvider.getUserIdFromToken(refreshToken);
 
         String storedToken = redisTemplate.opsForValue().get("RT:" + userId);
-        if (storedToken == null || !storedToken.equals(request.refreshToken())) {
+        if (storedToken == null || !storedToken.equals(refreshToken)) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
 
@@ -106,16 +109,16 @@ public class AuthService implements AuthUseCase {
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
-        String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
+        String newRefreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
         redisTemplate.opsForValue().set(
                 "RT:" + user.getUserId(),
-                refreshToken,
+                newRefreshToken,
                 jwtProvider.getRefreshTokenExpiration(),
                 TimeUnit.MILLISECONDS
         );
 
-        return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name());
+        return AuthResponse.of(accessToken, newRefreshToken, user.getUserId(), user.getRole().name());
     }
 
     @Override
