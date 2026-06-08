@@ -227,8 +227,8 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 | `POST` | `/v1/auth/signup` | 회원가입 → accessToken + refreshToken 반환 |
 | `POST` | `/v1/auth/login` | 로그인 |
 | `POST` | `/v1/auth/token/refresh` | Access Token 재발급 (`Authorization: Bearer <refresh_token>` 헤더로 전달) |
-| `POST` | `/v1/auth/password-reset` | 비밀번호 재설정 요청 (이메일 발송 미구현, 토큰 로그 출력) |
-| `POST` | `/v1/auth/password-reset/confirm` | 비밀번호 재설정 확인 |
+| `POST` | `/v1/auth/password-reset` | 비밀번호 재설정 요청 — 이메일로 6자리 OTP 발송 (10분 유효) |
+| `POST` | `/v1/auth/password-reset/confirm` | 비밀번호 재설정 확인 — `email + code + newPassword` |
 
 ### 인증 필요 엔드포인트 (Bearer JWT)
 
@@ -282,7 +282,7 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 |---|---|---|
 | `RT:{userId}` | refreshToken 문자열 | 7일 |
 | `BL:{accessToken}` | `"logout"` | AT 잔여 만료 시간 |
-| `PR:{resetToken}` | userId 문자열 | 15분 |
+| `PR:{email}` | 6자리 OTP 문자열 | 10분 |
 
 ---
 

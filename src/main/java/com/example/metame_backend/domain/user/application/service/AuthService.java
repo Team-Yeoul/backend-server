@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
@@ -130,35 +131,38 @@ public class AuthService implements AuthUseCase {
             return;
         }
 
-        String resetToken = UUID.randomUUID().toString();
+        String otp = generateOtp();
         redisTemplate.opsForValue().set(
-                "PR:" + resetToken,
-                userOpt.get().getUserId().toString(),
-                15,
+                "PR:" + request.email(),
+                otp,
+                10,
                 TimeUnit.MINUTES
         );
 
-        emailPort.sendPasswordResetEmail(request.email(), resetToken);
-        log.info("Password reset token issued for userId={}", userOpt.get().getUserId());
+        emailPort.sendPasswordResetEmail(request.email(), otp);
+        log.info("Password reset OTP issued for userId={}", userOpt.get().getUserId());
     }
 
     @Override
     @Transactional
     public void confirmPasswordReset(PasswordResetConfirmRequest request) {
-        String userIdStr = redisTemplate.opsForValue().get("PR:" + request.resetToken());
-        if (userIdStr == null) {
+        String storedOtp = redisTemplate.opsForValue().get("PR:" + request.email());
+        if (storedOtp == null || !storedOtp.equals(request.code())) {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
 
-        UUID userId = UUID.fromString(userIdStr);
-        UserEntity user = userRepository.findById(userId)
+        UserEntity user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        redisTemplate.delete("PR:" + request.resetToken());
+        redisTemplate.delete("PR:" + request.email());
 
-        log.info("Password reset confirmed for userId={}", userId);
+        log.info("Password reset confirmed for userId={}", user.getUserId());
+    }
+
+    private String generateOtp() {
+        return String.format("%06d", new SecureRandom().nextInt(1_000_000));
     }
 
     @Override
