@@ -226,9 +226,9 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 |---|---|---|
 | `POST` | `/v1/auth/signup` | 회원가입 → accessToken + refreshToken 반환 |
 | `POST` | `/v1/auth/login` | 로그인 |
-| `POST` | `/v1/auth/token/refresh` | Access Token 재발급 |
-| `POST` | `/v1/auth/password-reset` | 비밀번호 재설정 요청 (이메일 발송 미구현, 토큰 로그 출력) |
-| `POST` | `/v1/auth/password-reset/confirm` | 비밀번호 재설정 확인 |
+| `POST` | `/v1/auth/token/refresh` | Access Token 재발급 (`Authorization: Bearer <refresh_token>` 헤더로 전달) |
+| `POST` | `/v1/auth/password-reset` | 비밀번호 재설정 요청 — 이메일로 6자리 OTP 발송 (10분 유효) |
+| `POST` | `/v1/auth/password-reset/confirm` | 비밀번호 재설정 확인 — `email + code + newPassword` |
 
 ### 인증 필요 엔드포인트 (Bearer JWT)
 
@@ -236,17 +236,18 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 |---|---|---|
 | `POST` | `/v1/auth/logout` | 로그아웃 (RT 삭제 + AT 블랙리스트) |
 | `DELETE` | `/v1/auth/me` | 회원 탈퇴 |
-| `GET` | `/v1/users/me` | 내 계정 정보 조회 |
-| `PATCH` | `/v1/users/me` | 계정 정보 수정 |
-| `POST` | `/v1/users/me/onboarding` | 온보딩 제출 (한 번만 가능) |
-| `GET` | `/v1/users/me/onboarding` | 온보딩 결과 조회 |
+| `GET` | `/v1/users/me/profile` | 내 프로필 조회 |
+| `GET` | `/v1/users/me/account` | 내 계정 정보 조회 |
+| `PATCH` | `/v1/users/me/account` | 계정 정보 수정 |
+| `POST` | `/v1/onboarding` | 온보딩 제출 (한 번만 가능) |
+| `GET` | `/v1/onboarding/result` | 온보딩 결과 조회 |
 | `POST` | `/v1/users/{userId}/nicknames` | 별명 생성 (SELF 또는 OTHERS 타입만) |
 | `GET` | `/v1/users/{userId}/nicknames` | 별명 목록 조회 (타입 필터 + 페이징) |
 | `GET` | `/v1/daily-questions/today` | 오늘의 AI 질문 조회 |
 | `POST` | `/v1/daily-questions/{questionId}/tail-questions` | 꼬리 질문 생성 |
 | `PATCH` | `/v1/daily-questions/{questionId}/tail-questions/{tailId}` | 꼬리 질문 답변 제출 |
 | `POST` | `/v1/daily-records` | 오늘의 데일리 기록 생성 (하루 1건) |
-| `GET` | `/v1/daily-records` | 데일리 기록 목록 조회 (페이징) |
+| `GET` | `/v1/daily-records` | 데일리 기록 목록 조회 (페이징, `start_date`/`end_date` 필터 지원) |
 | `GET` | `/v1/daily-records/{recordId}` | 데일리 기록 상세 조회 |
 | `PATCH` | `/v1/daily-records/{recordId}` | 데일리 기록 수정 |
 | `DELETE` | `/v1/daily-records/{recordId}` | 데일리 기록 삭제 |
@@ -281,7 +282,7 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 |---|---|---|
 | `RT:{userId}` | refreshToken 문자열 | 7일 |
 | `BL:{accessToken}` | `"logout"` | AT 잔여 만료 시간 |
-| `PR:{resetToken}` | userId 문자열 | 15분 |
+| `PR:{email}` | 6자리 OTP 문자열 | 10분 |
 
 ---
 

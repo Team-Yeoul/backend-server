@@ -19,4 +19,8 @@ public interface JpaDailyRecordRepository extends JpaRepository<DailyRecordEntit
 
     @Override
     Page<DailyRecordEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+
+    @Override
+    Page<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+            UUID userId, java.time.LocalDateTime startAt, java.time.LocalDateTime endAt, Pageable pageable);
 }

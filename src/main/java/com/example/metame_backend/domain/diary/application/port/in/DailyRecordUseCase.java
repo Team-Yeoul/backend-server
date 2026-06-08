@@ -11,7 +11,7 @@ public interface DailyRecordUseCase {
 
     DailyRecordDetailResponse createDailyRecord(UUID userId, CreateDailyRecordRequest request);
 
-    DailyRecordListResponse listDailyRecords(UUID userId, int page, int size);
+    DailyRecordListResponse listDailyRecords(UUID userId, int page, int size, java.time.LocalDate startDate, java.time.LocalDate endDate);
 
     DailyRecordDetailResponse getDailyRecord(UUID userId, UUID recordId);
 

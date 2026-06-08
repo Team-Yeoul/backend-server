@@ -21,34 +21,39 @@ public class EmailAdapter implements EmailPort {
     private String fromEmail;
 
     @Override
-    public void sendPasswordResetEmail(String toEmail, String resetToken) {
+    public void sendPasswordResetEmail(String toEmail, String otpCode) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
 
             helper.setFrom(fromEmail);
             helper.setTo(toEmail);
-            helper.setSubject("[MetaMe] 비밀번호 재설정");
-            helper.setText(buildEmailBody(resetToken), true);
+            helper.setSubject("[MetaMe] 비밀번호 재설정 인증코드");
+            helper.setText(buildEmailBody(otpCode), true);
 
             mailSender.send(message);
-            log.info("Password reset email sent to={}", toEmail);
+            log.info("Password reset OTP email sent to={}", toEmail);
         } catch (Exception e) {
             log.error("Failed to send password reset email to={}", toEmail, e);
             throw new RuntimeException("이메일 발송에 실패했습니다.", e);
         }
     }
 
-    private String buildEmailBody(String resetToken) {
+    private String buildEmailBody(String otpCode) {
         return """
                 <html>
-                <body style="font-family: sans-serif; color: #333;">
-                  <h2>비밀번호 재설정</h2>
-                  <p>아래 코드를 앱에 입력해 비밀번호를 재설정하세요.</p>
-                  <p style="font-size: 24px; font-weight: bold; letter-spacing: 4px;">%s</p>
-                  <p style="color: #999; font-size: 13px;">이 코드는 15분 후 만료됩니다.<br>본인이 요청하지 않았다면 이 메일을 무시하세요.</p>
+                <body style="font-family: sans-serif; color: #333; max-width: 480px; margin: 0 auto;">
+                  <h2 style="color: #1a1a1a;">비밀번호 재설정</h2>
+                  <p>아래 6자리 인증코드를 앱에 입력해 비밀번호를 재설정하세요.</p>
+                  <div style="background: #f5f5f5; border-radius: 8px; padding: 20px; text-align: center; margin: 24px 0;">
+                    <span style="font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #333;">%s</span>
+                  </div>
+                  <p style="color: #999; font-size: 13px;">
+                    이 코드는 <strong>10분</strong> 후 만료됩니다.<br>
+                    본인이 요청하지 않았다면 이 메일을 무시하세요.
+                  </p>
                 </body>
                 </html>
-                """.formatted(resetToken);
+                """.formatted(otpCode);
     }
 }

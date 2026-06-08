@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
@@ -35,8 +36,11 @@ public class DailyRecordController {
     public ResponseEntity<DailyRecordListResponse> listDailyRecords(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) LocalDate startDate,
+            @RequestParam(required = false) LocalDate endDate,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        DailyRecordListResponse response = dailyRecordUseCase.listDailyRecords(userDetails.getUserId(), page, size);
+        DailyRecordListResponse response = dailyRecordUseCase.listDailyRecords(
+                userDetails.getUserId(), page, size, startDate, endDate);
         return ResponseEntity.ok(response);
     }
 
