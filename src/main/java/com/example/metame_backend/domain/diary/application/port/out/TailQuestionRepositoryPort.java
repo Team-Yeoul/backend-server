@@ -11,5 +11,5 @@ public interface TailQuestionRepositoryPort {
 
     Optional<TailQuestionEntity> findById(UUID tailId);
 
-    Optional<TailQuestionEntity> findByIdAndParentQuestionId(UUID tailId, UUID parentQuestionId);
+    Optional<TailQuestionEntity> findByTailIdAndParentQuestionId(UUID tailId, UUID parentQuestionId);
 }

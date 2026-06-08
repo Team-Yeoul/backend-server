@@ -10,5 +10,5 @@ import java.util.UUID;
 public interface JpaTailQuestionRepository extends JpaRepository<TailQuestionEntity, UUID>, TailQuestionRepositoryPort {
 
     @Override
-    Optional<TailQuestionEntity> findByIdAndParentQuestionId(UUID tailId, UUID parentQuestionId);
+    Optional<TailQuestionEntity> findByTailIdAndParentQuestionId(UUID tailId, UUID parentQuestionId);
 }
