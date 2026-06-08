@@ -25,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -80,9 +82,25 @@ public class DailyRecordService implements DailyRecordUseCase {
     }
 
     @Override
-    public DailyRecordListResponse listDailyRecords(UUID userId, int page, int size) {
-        Page<DailyRecordEntity> recordPage = dailyRecordRepository
-                .findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page - 1, size));
+    public DailyRecordListResponse listDailyRecords(UUID userId, int page, int size,
+                                                     LocalDate startDate, LocalDate endDate) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        PageRequest pageable = PageRequest.of(safePage - 1, safeSize);
+
+        Page<DailyRecordEntity> recordPage;
+        if (startDate != null || endDate != null) {
+            LocalDateTime startAt = startDate != null
+                    ? startDate.atStartOfDay()
+                    : LocalDateTime.of(2000, 1, 1, 0, 0);
+            LocalDateTime endAt = endDate != null
+                    ? endDate.atTime(LocalTime.MAX)
+                    : LocalDateTime.now();
+            recordPage = dailyRecordRepository
+                    .findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(userId, startAt, endAt, pageable);
+        } else {
+            recordPage = dailyRecordRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+        }
         return DailyRecordListResponse.of(recordPage);
     }
 

@@ -2,10 +2,12 @@ package com.example.metame_backend.domain.diary.application.service;
 
 import com.example.metame_backend.domain.diary.application.port.in.DailyQuestionUseCase;
 import com.example.metame_backend.domain.diary.application.port.out.DailyQuestionRepositoryPort;
-import com.example.metame_backend.domain.diary.application.port.out.TailQuestionRepositoryPort;
+import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
+import com.example.metame_backend.domain.diary.application.port.out.TailQuestionRepositoryPort;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
 import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
+import com.example.metame_backend.domain.diary.infrastructure.entity.DailyRecordEntity;
 import com.example.metame_backend.domain.diary.infrastructure.entity.TailQuestionEntity;
 import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateTailQuestionAnswerRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.TailQuestionResponse;
@@ -27,6 +29,7 @@ import java.util.UUID;
 public class DailyQuestionService implements DailyQuestionUseCase {
 
     private final DailyQuestionRepositoryPort dailyQuestionRepository;
+    private final DailyRecordRepositoryPort dailyRecordRepository;
     private final TailQuestionRepositoryPort tailQuestionRepository;
     private final DiaryAIPort diaryAIPort;
 
@@ -44,6 +47,8 @@ public class DailyQuestionService implements DailyQuestionUseCase {
     public TailQuestionResponse createTailQuestion(UUID userId, UUID questionId) {
         DailyQuestionEntity parentQuestion = dailyQuestionRepository.findById(questionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DAILY_QUESTION_NOT_FOUND));
+
+        verifyQuestionOwnership(parentQuestion, userId);
 
         String tailQuestionText = diaryAIPort.generateTailQuestion(
                 parentQuestion.getQuestionText(),
@@ -64,13 +69,26 @@ public class DailyQuestionService implements DailyQuestionUseCase {
     @Transactional
     public TailQuestionResponse updateTailQuestionAnswer(UUID userId, UUID questionId, UUID tailId,
                                                           UpdateTailQuestionAnswerRequest request) {
+        DailyQuestionEntity parentQuestion = dailyQuestionRepository.findById(questionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.DAILY_QUESTION_NOT_FOUND));
+
+        verifyQuestionOwnership(parentQuestion, userId);
+
         TailQuestionEntity tailQuestion = tailQuestionRepository
-                .findByIdAndParentQuestionId(tailId, questionId)
+                .findByTailIdAndParentQuestionId(tailId, questionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TAIL_QUESTION_NOT_FOUND));
 
         tailQuestion.updateUserAnswer(request.userAnswer());
         tailQuestion = tailQuestionRepository.save(tailQuestion);
 
         return TailQuestionResponse.of(tailQuestion);
+    }
+
+    private void verifyQuestionOwnership(DailyQuestionEntity question, UUID userId) {
+        DailyRecordEntity record = dailyRecordRepository.findById(question.getRecordId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
+        if (!record.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
     }
 }

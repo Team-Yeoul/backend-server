@@ -18,5 +18,8 @@ public interface DailyRecordRepositoryPort {
 
     Page<DailyRecordEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
+    Page<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+            UUID userId, java.time.LocalDateTime startAt, java.time.LocalDateTime endAt, Pageable pageable);
+
     void delete(DailyRecordEntity entity);
 }
