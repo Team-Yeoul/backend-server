@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import jakarta.mail.internet.MimeMessage;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "metame.email.enabled", havingValue = "true")
 public class EmailAdapter implements EmailPort {
 
     private final JavaMailSender mailSender;
