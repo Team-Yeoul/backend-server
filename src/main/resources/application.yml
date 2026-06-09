@@ -64,6 +64,8 @@ server:
 metame:
   cors:
     allowed-origin-patterns: ${METAME_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://localhost:5173}
+  email:
+    enabled: true
 
 # AI Provider Configuration
 # provider: stub (기본값, 개발용) | claude | openai
