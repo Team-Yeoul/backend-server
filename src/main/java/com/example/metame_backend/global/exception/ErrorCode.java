@@ -42,6 +42,7 @@ public enum ErrorCode {
     MIRROR_MONSTER_NOT_FOUND(404, "미러 몬스터를 찾을 수 없습니다."),
 
     // Report
+    REPORT_ALREADY_EXISTS(409, "리포트가 이미 존재합니다."),
     REPORT_NOT_FOUND(404, "리포트를 찾을 수 없습니다."),
     QUEST_NOT_FOUND(404, "퀘스트를 찾을 수 없습니다."),
 
