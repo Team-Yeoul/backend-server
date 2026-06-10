@@ -1,0 +1,17 @@
+package com.example.metame_backend.domain.report.application.port.out;
+
+import com.example.metame_backend.domain.report.domain.Report;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface ReportRepositoryPort {
+    boolean existsByUserIdAndCreatedAtDate(UUID userId, java.time.LocalDate date);
+    Report save(Report report);
+    Optional<Report> findById(UUID reportId);
+    Page<Report> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+    Page<Report> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(UUID userId, LocalDateTime startAt, LocalDateTime endAt, Pageable pageable);
+}
