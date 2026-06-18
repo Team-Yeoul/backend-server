@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,13 +75,14 @@ public class ReportService implements ReportUseCase {
     @Override
     @Transactional
     public ReportDetailResponse createReport(UUID userId, CreateReportRequest request) {
+        validateManualReportRequest(request);
         ReportEntity report = ReportEntity.builder()
                 .userId(userId)
                 .reportType(request.reportType())
                 .content(request.content())
                 .build();
 
-        report = reportRepository.save(report);
+        report = saveReport(report);
         log.info("Report created manually: userId={}, reportId={}", userId, report.getReportId());
         return ReportDetailResponse.of(report);
     }
@@ -94,6 +96,9 @@ public class ReportService implements ReportUseCase {
         LocalDate startDate = safeRequest.startDate() != null ? safeRequest.startDate() : defaultStartDate(reportType, endDate);
         if (startDate.isAfter(endDate)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "startDate는 endDate보다 늦을 수 없습니다.");
+        }
+        if (reportRepository.existsByUserIdAndReportTypeAndPeriod(userId, reportType, startDate, endDate)) {
+            throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
         }
 
         LocalDateTime startAt = startDate.atStartOfDay();
@@ -136,7 +141,7 @@ public class ReportService implements ReportUseCase {
                 .reportType(reportType)
                 .content(content)
                 .build();
-        report = reportRepository.save(report);
+        report = saveReport(report);
 
         log.info("Report generated: userId={}, reportId={}, type={}, records={}",
                 userId, report.getReportId(), reportType, records.size());
@@ -171,6 +176,47 @@ public class ReportService implements ReportUseCase {
         return ReportDetailResponse.of(report);
     }
 
+    private void validateManualReportRequest(CreateReportRequest request) {
+        if (request == null || request.reportType() == null || request.content() == null || request.content().isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        if (request.content().containsKey("period")) {
+            LocalDate startDate = parsePeriodDate(request.content(), "start_date");
+            LocalDate endDate = parsePeriodDate(request.content(), "end_date");
+            if (startDate == null || endDate == null) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST, "period에는 start_date와 end_date가 필요합니다.");
+            }
+            if (startDate.isAfter(endDate)) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST, "startDate는 endDate보다 늦을 수 없습니다.");
+            }
+        }
+    }
+
+    private ReportEntity saveReport(ReportEntity report) {
+        try {
+            return reportRepository.save(report);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private LocalDate parsePeriodDate(Map<String, Object> content, String key) {
+        Object periodValue = content.get("period");
+        if (!(periodValue instanceof Map<?, ?> period)) {
+            return null;
+        }
+        Object value = ((Map<String, Object>) period).get(key);
+        if (!(value instanceof String text) || text.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private Map<String, Object> buildReportContent(
             ReportType reportType,
             LocalDate startDate,
@@ -195,7 +241,7 @@ public class ReportService implements ReportUseCase {
         double myselfMomentRate = ratio(questions.stream().filter(DailyQuestionEntity::isMyselfMoment).count(), questions.size());
 
         Map<String, Object> content = orderedMap();
-        content.put("report_version", "my-report-v1");
+        content.put("report_version", "report-me-v1");
         content.put("report_type", reportType.name());
         content.put("period", mapOf(
                 "start_date", startDate.toString(),
@@ -209,6 +255,7 @@ public class ReportService implements ReportUseCase {
                 "minimum_period_satisfied", minimumPeriodSatisfied,
                 "eligible_for_report", eligibleForReport
         ));
+        content.put("report_me", buildReportMeSection(questions, triggers, keywordFrequency, accuracy, eligibleForReport));
         content.put("accuracy_gauge", buildAccuracyGauge(accuracy));
         content.put("profile_axes", buildProfileAxes(questions, triggers, averageDepthScore));
         content.put("strengths_and_weaknesses", buildStrengthsAndWeaknesses(questions, triggers, averageDepthScore, myselfMomentRate));
@@ -228,6 +275,106 @@ public class ReportService implements ReportUseCase {
                 "completed_metacog_trigger_count", triggers.stream().filter(this::hasMetacogResult).count()
         ));
         return content;
+    }
+
+    private Map<String, Object> buildReportMeSection(
+            List<DailyQuestionEntity> questions,
+            List<MetacogTriggerEntity> triggers,
+            Map<String, Integer> keywordFrequency,
+            AccuracySnapshot accuracy,
+            boolean eligibleForReport
+    ) {
+        List<String> keywords = keywordFrequency.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(5)
+                .map(Map.Entry::getKey)
+                .toList();
+        double averageDepthScore = averageDepthScore(questions);
+        double myselfMomentRate = ratio(questions.stream().filter(DailyQuestionEntity::isMyselfMoment).count(), questions.size());
+        OptionalDoubleSummary mae = averageMetacogMae(triggers);
+
+        List<Map<String, Object>> traits = new ArrayList<>();
+        traits.add(signal(
+                averageDepthScore >= 3.0 ? "생각을 길게 추적하는 사람" : "짧은 단서로 빠르게 기록하는 사람",
+                averageDepthScore >= 3.0
+                        ? "기록에 장면, 이유, 감정을 함께 남겨 자기 이해의 재료가 충분한 편입니다."
+                        : "기록은 이어지고 있지만 판단 근거와 장면 설명이 더 쌓이면 리포트 정확도가 올라갑니다.",
+                round1(averageDepthScore),
+                firstEvidence(questions)
+        ));
+        traits.add(signal(
+                myselfMomentRate >= 0.35 ? "나다움의 순간을 잘 포착하는 사람" : "나다움 단서를 더 찾아야 하는 사람",
+                myselfMomentRate >= 0.35
+                        ? "반복 기록 속에서 자신답다고 느낀 순간을 구분해내고 있습니다."
+                        : "사건과 감정은 남아 있지만 그것이 왜 자신다운지에 대한 설명은 아직 적습니다.",
+                round1(myselfMomentRate * 100),
+                firstMyselfEvidence(questions)
+        ));
+        if (mae.present()) {
+            traits.add(signal(
+                    mae.value() <= 20.0 ? "예상과 실제를 비교할 줄 아는 사람" : "예상과 실제의 차이를 줄여가는 중인 사람",
+                    mae.value() <= 20.0
+                            ? "예측과 실제 결과를 함께 남겨 선택 기준을 점검하는 힘이 보입니다."
+                            : "예상과 실제 결과 사이의 편차가 있어 다음 기록에서 판단 근거를 더 남기는 것이 좋습니다.",
+                    round1(mae.value()),
+                    null
+            ));
+        }
+
+        return mapOf(
+                "title", "격주 리포트미",
+                "llm_status", "DISABLED_STUB",
+                "llm_note", "LLM 키가 연결되면 이 규칙 기반 초안을 자연어 리포트 문장으로 재작성합니다.",
+                "identity_summary", buildIdentitySummary(keywords, averageDepthScore, myselfMomentRate, accuracy.currentAccuracy()),
+                "observed_traits", traits,
+                "recommendations", buildReportMeRecommendations(averageDepthScore, myselfMomentRate, mae),
+                "evidence_summary", mapOf(
+                        "top_keywords", keywords,
+                        "record_signal_count", questions.size(),
+                        "metacog_signal_count", triggers.size(),
+                        "eligible_for_report", eligibleForReport
+                )
+        );
+    }
+
+    private String buildIdentitySummary(
+            List<String> keywords,
+            double averageDepthScore,
+            double myselfMomentRate,
+            int currentAccuracy
+    ) {
+        String keywordSummary = keywords.isEmpty() ? "아직 뚜렷한 반복 키워드는 적지만" : "%s 같은 단어가 반복되고".formatted(String.join(", ", keywords));
+        if (averageDepthScore >= 3.0 && myselfMomentRate >= 0.35) {
+            return "최근 2주 기록을 보면, 사용자는 %s 자신의 감정과 행동을 꽤 구체적으로 관찰하는 사람입니다.".formatted(keywordSummary);
+        }
+        if (currentAccuracy >= NICKNAME_UNLOCK_THRESHOLD) {
+            return "최근 2주 기록을 보면, 사용자는 %s 예측과 실제를 비교하며 자기 이해를 넓혀가는 사람입니다.".formatted(keywordSummary);
+        }
+        return "최근 2주 기록을 보면, 사용자는 %s 아직 자신을 설명할 근거를 차곡차곡 모으는 단계입니다.".formatted(keywordSummary);
+    }
+
+    private List<String> buildReportMeRecommendations(
+            double averageDepthScore,
+            double myselfMomentRate,
+            OptionalDoubleSummary mae
+    ) {
+        List<String> recommendations = new ArrayList<>();
+        if (averageDepthScore < 3.0) {
+            recommendations.add("다음 2주 동안은 사건만 쓰지 말고 '왜 그렇게 생각했는지'를 한 문장 더 붙여보세요.");
+        } else {
+            recommendations.add("지금처럼 장면과 이유를 함께 남기면 다음 리포트에서 반복 패턴이 더 선명해집니다.");
+        }
+        if (myselfMomentRate < 0.35) {
+            recommendations.add("하루 기록 중 하나에는 '이게 왜 나다운가'를 표시해보세요.");
+        } else {
+            recommendations.add("나다움 순간이 잘 쌓이고 있으니, 비슷한 순간이 반복되는 상황을 함께 적어보세요.");
+        }
+        if (mae.present() && mae.value() > 20.0) {
+            recommendations.add("예상과 실제 차이가 컸던 활동은 다음번에 예상 근거를 먼저 적고 결과를 비교해보세요.");
+        } else {
+            recommendations.add("예상과 실제를 비교하는 기록을 유지하면 메타인지 정확도를 안정적으로 추적할 수 있습니다.");
+        }
+        return recommendations;
     }
 
     private Map<String, Object> buildAccuracyGauge(AccuracySnapshot accuracy) {
@@ -572,6 +719,7 @@ public class ReportService implements ReportUseCase {
 
     private LocalDate defaultStartDate(ReportType reportType, LocalDate endDate) {
         return switch (reportType) {
+            case REPORT_ME -> endDate.minusDays(MINIMUM_REPORT_DAYS - 1L);
             case WEEK -> endDate.minusDays(6);
             case MONTH -> endDate.minusDays(29);
             case MY_REPORT -> endDate.minusDays(MINIMUM_REPORT_DAYS - 1L);

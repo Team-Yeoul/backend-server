@@ -25,6 +25,8 @@ import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogE
 import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
 import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +81,7 @@ class ReportServiceTest {
     private NicknameRepositoryPort nicknameRepository;
 
     @Test
-    @DisplayName("누적 기록 기반 MY_REPORT를 생성하고 정확도 80% 이상이면 AI 별명을 생성한다")
+    @DisplayName("격주 기록 기반 REPORT_ME를 생성하고 정확도 80% 이상이면 AI 별명을 생성한다")
     void generateReport_Success() {
         UUID userId = UUID.randomUUID();
         UUID firstRecordId = UUID.randomUUID();
@@ -185,6 +187,8 @@ class ReportServiceTest {
         given(accuracyLogRepository.findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
                 any(UUID.class), any(LocalDateTime.class), any(LocalDateTime.class))).willReturn(accuracyLogs);
         given(userProfileRepository.findByUserId(userId)).willReturn(Optional.of(profile));
+        given(reportRepository.existsByUserIdAndReportTypeAndPeriod(userId, ReportType.REPORT_ME, startDate, endDate))
+                .willReturn(false);
         given(nicknameRepository.findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(userId, NicknameType.SELF))
                 .willReturn(Optional.empty());
         given(nicknameRepository.findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(userId, NicknameType.OTHERS))
@@ -198,11 +202,12 @@ class ReportServiceTest {
 
         ReportDetailResponse response = reportService.generateReport(
                 userId,
-                new GenerateReportRequest(ReportType.MY_REPORT, startDate, endDate)
+                new GenerateReportRequest(ReportType.REPORT_ME, startDate, endDate)
         );
 
-        assertThat(response.reportType()).isEqualTo(ReportType.MY_REPORT);
+        assertThat(response.reportType()).isEqualTo(ReportType.REPORT_ME);
         assertThat(response.content()).containsKeys(
+                "report_me",
                 "period",
                 "accuracy_gauge",
                 "profile_axes",
@@ -222,6 +227,11 @@ class ReportServiceTest {
         assertThat(accuracyGauge.get("current_accuracy")).isEqualTo(82);
         assertThat(accuracyGauge.get("nickname_unlocked")).isEqualTo(true);
 
+        Map<String, Object> reportMe = section(response.content(), "report_me");
+        assertThat(reportMe.get("title")).isEqualTo("격주 리포트미");
+        assertThat(reportMe.get("llm_status")).isEqualTo("DISABLED_STUB");
+        assertThat(reportMe).containsKeys("identity_summary", "observed_traits", "recommendations", "evidence_summary");
+
         ArgumentCaptor<NicknameEntity> nicknameCaptor = ArgumentCaptor.forClass(NicknameEntity.class);
         verify(nicknameRepository).save(nicknameCaptor.capture());
         assertThat(nicknameCaptor.getValue().getNicknameType()).isEqualTo(NicknameType.AI);
@@ -229,6 +239,63 @@ class ReportServiceTest {
         ArgumentCaptor<ReportEntity> reportCaptor = ArgumentCaptor.forClass(ReportEntity.class);
         verify(reportRepository).save(reportCaptor.capture());
         assertThat(reportCaptor.getValue().getContent()).isEqualTo(response.content());
+    }
+
+    @Test
+    @DisplayName("리포트 생성 요청이 null이면 최근 14일 REPORT_ME로 생성한다")
+    void generateReport_NullRequest_UsesReportMeDefaultPeriod() {
+        UUID userId = UUID.randomUUID();
+        LocalDate today = LocalDate.now();
+        LocalDate defaultStartDate = today.minusDays(13);
+
+        given(reportRepository.existsByUserIdAndReportTypeAndPeriod(userId, ReportType.REPORT_ME, defaultStartDate, today))
+                .willReturn(false);
+        given(dailyRecordRepository.findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+                eq(userId), eq(defaultStartDate.atStartOfDay()), eq(today.atTime(23, 59, 59, 999999999))))
+                .willReturn(List.of());
+        given(metacogTriggerRepository.findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+                eq(userId), eq(defaultStartDate.atStartOfDay()), eq(today.atTime(23, 59, 59, 999999999))))
+                .willReturn(List.of());
+        given(accuracyLogRepository.findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+                eq(userId), eq(defaultStartDate.atStartOfDay()), eq(today.atTime(23, 59, 59, 999999999))))
+                .willReturn(List.of());
+        given(userProfileRepository.findByUserId(userId)).willReturn(Optional.empty());
+        given(nicknameRepository.findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(userId, NicknameType.SELF))
+                .willReturn(Optional.empty());
+        given(nicknameRepository.findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(userId, NicknameType.OTHERS))
+                .willReturn(Optional.empty());
+        given(nicknameRepository.findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(userId, NicknameType.AI))
+                .willReturn(Optional.empty());
+        given(reportRepository.save(any(ReportEntity.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+
+        ReportDetailResponse response = reportService.generateReport(userId, null);
+
+        assertThat(response.reportType()).isEqualTo(ReportType.REPORT_ME);
+        Map<String, Object> period = section(response.content(), "period");
+        assertThat(period.get("start_date")).isEqualTo(defaultStartDate.toString());
+        assertThat(period.get("end_date")).isEqualTo(today.toString());
+        assertThat(period.get("eligible_for_report")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("같은 사용자, 타입, 기간 리포트가 이미 있으면 생성하지 않는다")
+    void generateReport_DuplicatePeriod_ThrowsException() {
+        UUID userId = UUID.randomUUID();
+        LocalDate startDate = LocalDate.of(2026, 6, 1);
+        LocalDate endDate = LocalDate.of(2026, 6, 14);
+
+        given(reportRepository.existsByUserIdAndReportTypeAndPeriod(userId, ReportType.REPORT_ME, startDate, endDate))
+                .willReturn(true);
+
+        assertThatThrownBy(() -> reportService.generateReport(
+                userId,
+                new GenerateReportRequest(ReportType.REPORT_ME, startDate, endDate)
+        )).isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.REPORT_ALREADY_EXISTS);
+
+        verify(reportRepository, never()).save(any(ReportEntity.class));
     }
 
     @Test
@@ -259,6 +326,49 @@ class ReportServiceTest {
     }
 
     @Test
+    @DisplayName("수동 리포트 period 날짜가 잘못되면 저장하지 않는다")
+    void createReport_InvalidPeriod_ThrowsException() {
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> content = Map.of(
+                "period", Map.of(
+                        "start_date", "2026-06-14",
+                        "end_date", "2026-06-01"
+                )
+        );
+
+        assertThatThrownBy(() -> reportService.createReport(
+                userId,
+                new CreateReportRequest(ReportType.REPORT_ME, content)
+        )).isInstanceOf(BusinessException.class)
+                .hasMessage("startDate는 endDate보다 늦을 수 없습니다.");
+
+        verify(reportRepository, never()).save(any(ReportEntity.class));
+    }
+
+    @Test
+    @DisplayName("저장 중 유니크 충돌이 발생하면 중복 리포트 예외로 변환한다")
+    void createReport_DuplicateIndexViolation_ThrowsReportAlreadyExists() {
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> content = Map.of(
+                "period", Map.of(
+                        "start_date", "2026-06-01",
+                        "end_date", "2026-06-14"
+                ),
+                "summary", "중복 리포트"
+        );
+
+        given(reportRepository.save(any(ReportEntity.class)))
+                .willThrow(new DataIntegrityViolationException("duplicate"));
+
+        assertThatThrownBy(() -> reportService.createReport(
+                userId,
+                new CreateReportRequest(ReportType.REPORT_ME, content)
+        )).isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.REPORT_ALREADY_EXISTS);
+    }
+
+    @Test
     @DisplayName("시작일이 종료일보다 늦으면 리포트 생성에 실패한다")
     void generateReport_StartDateAfterEndDate_ThrowsException() {
         UUID userId = UUID.randomUUID();
@@ -281,7 +391,7 @@ class ReportServiceTest {
         ReportEntity report = ReportEntity.builder()
                 .reportId(reportId)
                 .userId(otherUserId)
-                .reportType(ReportType.MY_REPORT)
+                .reportType(ReportType.REPORT_ME)
                 .content(Map.of("summary", "다른 사용자 리포트"))
                 .build();
 

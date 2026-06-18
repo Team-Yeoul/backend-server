@@ -10,6 +10,6 @@ public record GenerateReportRequest(
         LocalDate endDate
 ) {
     public ReportType normalizedReportType() {
-        return reportType != null ? reportType : ReportType.MY_REPORT;
+        return reportType != null ? reportType : ReportType.REPORT_ME;
     }
 }
