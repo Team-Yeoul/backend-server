@@ -11,4 +11,7 @@ public interface JpaDailyQuestionRepository extends JpaRepository<DailyQuestionE
 
     @Override
     List<DailyQuestionEntity> findByRecordId(UUID recordId);
+
+    @Override
+    List<DailyQuestionEntity> findByRecordIdIn(List<UUID> recordIds);
 }

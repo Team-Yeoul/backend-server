@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public interface JpaDailyRecordRepository extends JpaRepository<DailyRecordEntity, UUID>, DailyRecordRepositoryPort {
@@ -23,4 +25,8 @@ public interface JpaDailyRecordRepository extends JpaRepository<DailyRecordEntit
     @Override
     Page<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
             UUID userId, java.time.LocalDateTime startAt, java.time.LocalDateTime endAt, Pageable pageable);
+
+    @Override
+    List<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+            UUID userId, LocalDateTime startAt, LocalDateTime endAt);
 }

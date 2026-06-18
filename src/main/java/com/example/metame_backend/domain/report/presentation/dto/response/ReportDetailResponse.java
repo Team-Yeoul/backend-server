@@ -1,32 +1,27 @@
 package com.example.metame_backend.domain.report.presentation.dto.response;
 
-import com.example.metame_backend.domain.report.domain.Report;
+import com.example.metame_backend.domain.report.domain.ReportType;
+import com.example.metame_backend.domain.report.infrastructure.entity.ReportEntity;
 
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
 
 public record ReportDetailResponse(
-        String reportId,
-        String userId,
-        String content,
-        Double accuracy,
-        Boolean nicknameUnlocked,
-        String nicknameSelf,
-        String nicknameOthers,
-        String nicknameAI,
-        String createdAt
+        UUID reportId,
+        UUID userId,
+        ReportType reportType,
+        Map<String, Object> content,
+        LocalDateTime createdAt
 ) {
 
-    public static ReportDetailResponse of(Report report) {
+    public static ReportDetailResponse of(ReportEntity report) {
         return new ReportDetailResponse(
-                report.getReportId() != null ? report.getReportId().toString() : null,
-                report.getUserId() != null ? report.getUserId().toString() : null,
+                report.getReportId(),
+                report.getUserId(),
+                report.getReportType(),
                 report.getContent(),
-                report.getAccuracy(),
-                report.getNicknameUnlocked(),
-                report.getNicknameSelf(),
-                report.getNicknameOthers(),
-                report.getNicknameAI(),
-                report.getCreatedAt() != null ? report.getCreatedAt().format(DateTimeFormatter.ISO_DATE_TIME) : null
+                report.getCreatedAt()
         );
     }
 }

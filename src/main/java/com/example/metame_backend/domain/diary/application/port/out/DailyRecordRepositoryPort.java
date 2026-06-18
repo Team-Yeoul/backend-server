@@ -5,6 +5,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,6 +22,9 @@ public interface DailyRecordRepositoryPort {
 
     Page<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
             UUID userId, java.time.LocalDateTime startAt, java.time.LocalDateTime endAt, Pageable pageable);
+
+    List<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+            UUID userId, LocalDateTime startAt, LocalDateTime endAt);
 
     void delete(DailyRecordEntity entity);
 }

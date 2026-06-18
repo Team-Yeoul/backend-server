@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public interface JpaNicknameRepository extends JpaRepository<NicknameEntity, UUID>, NicknameRepositoryPort {
@@ -19,6 +20,9 @@ public interface JpaNicknameRepository extends JpaRepository<NicknameEntity, UUI
 
     @Override
     Page<NicknameEntity> findByUserIdAndNicknameType(UUID userId, NicknameType nicknameType, Pageable pageable);
+
+    @Override
+    Optional<NicknameEntity> findTopByUserIdAndNicknameTypeOrderByCreatedAtDesc(UUID userId, NicknameType nicknameType);
 
     @Override
     @Modifying

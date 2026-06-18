@@ -13,4 +13,6 @@ public interface DailyQuestionRepositoryPort {
     Optional<DailyQuestionEntity> findById(UUID questionId);
 
     List<DailyQuestionEntity> findByRecordId(UUID recordId);
+
+    List<DailyQuestionEntity> findByRecordIdIn(List<UUID> recordIds);
 }
