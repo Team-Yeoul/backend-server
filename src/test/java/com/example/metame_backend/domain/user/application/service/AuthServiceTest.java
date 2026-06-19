@@ -1,30 +1,32 @@
 package com.example.metame_backend.domain.user.application.service;
 
-import com.example.metame_backend.domain.user.application.port.out.EmailPort;
-import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
+import com.example.metame_backend.domain.user.support.CapturingEmailPort;
+import com.example.metame_backend.domain.user.support.FakeUserRepository;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.global.security.JwtProvider;
+import com.example.metame_backend.global.security.RedisKeyConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.security.crypto.password.NoOpPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,100 +42,72 @@ import static org.mockito.Mockito.verify;
 @DisplayName("AuthService 단위 테스트")
 class AuthServiceTest {
 
-    @InjectMocks
+    // 외부 경계(JWT, Redis)만 mock — 저장소와 이메일은 fake/real 사용
+    @Mock private JwtProvider jwtProvider;
+    @Mock private StringRedisTemplate redisTemplate;
+    @Mock private ValueOperations<String, String> valueOperations;
+
+    @SuppressWarnings("deprecation")
+    private final PasswordEncoder passwordEncoder = NoOpPasswordEncoder.getInstance();
+    private FakeUserRepository userRepository;
+    private CapturingEmailPort emailPort;
     private AuthService authService;
-
-    @Mock
-    private UserRepositoryPort userRepository;
-
-    @Mock
-    private PasswordEncoder passwordEncoder;
-
-    @Mock
-    private JwtProvider jwtProvider;
-
-    @Mock
-    private StringRedisTemplate redisTemplate;
-
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-
-    @Mock
-    private EmailPort emailPort;
-
-    private UUID testUserId;
-    private UserEntity testUser;
 
     @BeforeEach
     void setUp() {
-        testUserId = UUID.randomUUID();
-        testUser = UserEntity.builder()
-                .userId(testUserId)
-                .email("test@example.com")
-                .passwordHash("hashedPassword")
+        userRepository = new FakeUserRepository();
+        emailPort = new CapturingEmailPort();
+        authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort);
+    }
+
+    private UserEntity savedUser(String email, String password) {
+        UserEntity user = UserEntity.builder()
+                .userId(UUID.randomUUID())
+                .email(email)
+                .passwordHash(passwordEncoder.encode(password))
                 .role(UserRole.USER)
                 .birthDate(LocalDate.of(2000, 1, 1))
                 .subscriptionTier(SubscriptionTier.FREE)
                 .build();
+        return userRepository.save(user);
     }
 
     @Nested
-    @DisplayName("회원가입 테스트")
-    class SignUpTest {
+    @DisplayName("회원가입")
+    class SignUp {
 
         @Test
-        @DisplayName("정상적인 회원가입 시 AuthResponse를 반환한다")
-        void signUp_Success() {
-            SignUpRequest request = new SignUpRequest(
-                    "new@example.com",
-                    "password123",
-                    LocalDate.of(2000, 1, 1)
-            );
-
-            given(userRepository.existsByEmail(request.email())).willReturn(false);
-            given(passwordEncoder.encode(request.password())).willReturn("hashedPassword");
-            given(userRepository.save(any(UserEntity.class))).willReturn(testUser);
-            given(jwtProvider.generateAccessToken(any(UUID.class), anyString())).willReturn("accessToken");
-            given(jwtProvider.generateRefreshToken(any(UUID.class))).willReturn("refreshToken");
+        @DisplayName("정상 가입 시 accessToken, refreshToken이 반환된다")
+        void success() {
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            AuthResponse response = authService.signUp(request);
+            AuthResponse response = authService.signUp(
+                    new SignUpRequest("new@example.com", "password123", LocalDate.of(2000, 1, 1)));
 
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.refreshToken()).isEqualTo("refreshToken");
-            verify(userRepository).save(any(UserEntity.class));
         }
 
         @Test
-        @DisplayName("이미 존재하는 이메일로 가입 시 예외가 발생한다")
-        void signUp_DuplicateEmail_ThrowsException() {
-            SignUpRequest request = new SignUpRequest(
-                    "existing@example.com",
-                    "password123",
-                    LocalDate.of(2000, 1, 1)
-            );
+        @DisplayName("중복 이메일이면 AUTH_EMAIL_ALREADY_EXISTS 예외가 발생한다")
+        void duplicateEmail_throwsException() {
+            savedUser("existing@example.com", "password123");
 
-            given(userRepository.existsByEmail(request.email())).willReturn(true);
-
-            assertThatThrownBy(() -> authService.signUp(request))
+            assertThatThrownBy(() -> authService.signUp(
+                    new SignUpRequest("existing@example.com", "password123", LocalDate.of(2000, 1, 1))))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS));
         }
 
         @Test
-        @DisplayName("만 14세 미만 사용자 가입 시 예외가 발생한다")
-        void signUp_Underage_ThrowsException() {
-            SignUpRequest request = new SignUpRequest(
-                    "young@example.com",
-                    "password123",
-                    LocalDate.now().minusYears(13)
-            );
-
-            given(userRepository.existsByEmail(request.email())).willReturn(false);
-
-            assertThatThrownBy(() -> authService.signUp(request))
+        @DisplayName("만 14세 미만이면 USER_UNDERAGE 예외가 발생한다")
+        void underage_throwsException() {
+            assertThatThrownBy(() -> authService.signUp(
+                    new SignUpRequest("young@example.com", "password123", LocalDate.now().minusYears(13))))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.USER_UNDERAGE));
@@ -141,51 +115,40 @@ class AuthServiceTest {
     }
 
     @Nested
-    @DisplayName("로그인 테스트")
-    class LoginTest {
+    @DisplayName("로그인")
+    class Login {
 
         @Test
-        @DisplayName("올바른 자격 증명으로 로그인 시 토큰을 반환한다")
-        void login_Success() {
-            LoginRequest request = new LoginRequest("test@example.com", "password123");
+        @DisplayName("올바른 자격증명이면 토큰을 반환한다")
+        void success() {
+            UserEntity user = savedUser("test@example.com", "password123");
 
-            given(userRepository.findByEmail(request.email())).willReturn(Optional.of(testUser));
-            given(passwordEncoder.matches(request.password(), testUser.getPasswordHash())).willReturn(true);
-            given(jwtProvider.generateAccessToken(testUser.getUserId(), testUser.getRole().name()))
-                    .willReturn("accessToken");
-            given(jwtProvider.generateRefreshToken(testUser.getUserId())).willReturn("refreshToken");
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            AuthResponse response = authService.login(request);
+            AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"));
 
             assertThat(response.accessToken()).isEqualTo("accessToken");
-            assertThat(response.refreshToken()).isEqualTo("refreshToken");
-            assertThat(response.userId()).isEqualTo(testUserId);
+            assertThat(response.userId()).isEqualTo(user.getUserId());
         }
 
         @Test
-        @DisplayName("존재하지 않는 이메일로 로그인 시 예외가 발생한다")
-        void login_UserNotFound_ThrowsException() {
-            LoginRequest request = new LoginRequest("notfound@example.com", "password123");
-
-            given(userRepository.findByEmail(request.email())).willReturn(Optional.empty());
-
-            assertThatThrownBy(() -> authService.login(request))
+        @DisplayName("존재하지 않는 이메일이면 AUTH_INVALID_CREDENTIALS 예외가 발생한다")
+        void userNotFound_throwsException() {
+            assertThatThrownBy(() -> authService.login(new LoginRequest("notfound@example.com", "password123")))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
         }
 
         @Test
-        @DisplayName("잘못된 비밀번호로 로그인 시 예외가 발생한다")
-        void login_WrongPassword_ThrowsException() {
-            LoginRequest request = new LoginRequest("test@example.com", "wrongPassword");
+        @DisplayName("비밀번호가 틀리면 AUTH_INVALID_CREDENTIALS 예외가 발생한다")
+        void wrongPassword_throwsException() {
+            savedUser("test@example.com", "password123");
 
-            given(userRepository.findByEmail(request.email())).willReturn(Optional.of(testUser));
-            given(passwordEncoder.matches(request.password(), testUser.getPasswordHash())).willReturn(false);
-
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "wrongPassword")))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
@@ -193,20 +156,165 @@ class AuthServiceTest {
     }
 
     @Nested
-    @DisplayName("로그아웃 테스트")
-    class LogoutTest {
+    @DisplayName("토큰 재발급")
+    class RefreshToken {
 
         @Test
-        @DisplayName("로그아웃 시 Redis에서 리프레시 토큰이 삭제되고 액세스 토큰이 블랙리스트에 추가된다")
-        void logout_Success() {
+        @DisplayName("유효한 refresh token이면 새 토큰 쌍을 반환한다")
+        void success() {
+            UUID userId = UUID.randomUUID();
+            UserEntity user = UserEntity.builder()
+                    .userId(userId).email("test@example.com").passwordHash("hash")
+                    .role(UserRole.USER).birthDate(LocalDate.of(2000, 1, 1))
+                    .subscriptionTier(SubscriptionTier.FREE).build();
+            userRepository.save(user);
+
+            String oldRefreshToken = "validRefreshToken";
+            given(jwtProvider.validateToken(oldRefreshToken)).willReturn(true);
+            given(jwtProvider.isRefreshToken(oldRefreshToken)).willReturn(true);
+            given(jwtProvider.getUserIdFromToken(oldRefreshToken)).willReturn(userId);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn(oldRefreshToken);
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("newAccessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("newRefreshToken");
+            given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
+
+            AuthResponse response = authService.refreshToken(oldRefreshToken);
+
+            assertThat(response.accessToken()).isEqualTo("newAccessToken");
+            assertThat(response.refreshToken()).isEqualTo("newRefreshToken");
+        }
+
+        @Test
+        @DisplayName("유효하지 않은 토큰이면 AUTH_REFRESH_TOKEN_INVALID 예외가 발생한다")
+        void invalidToken_throwsException() {
+            given(jwtProvider.validateToken("badToken")).willReturn(false);
+
+            assertThatThrownBy(() -> authService.refreshToken("badToken"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+        }
+
+        @Test
+        @DisplayName("access token을 refresh token으로 사용하면 AUTH_REFRESH_TOKEN_INVALID 예외가 발생한다")
+        void accessTokenUsedAsRefresh_throwsException() {
+            String accessToken = "accessToken";
+            given(jwtProvider.validateToken(accessToken)).willReturn(true);
+            given(jwtProvider.isRefreshToken(accessToken)).willReturn(false);
+
+            assertThatThrownBy(() -> authService.refreshToken(accessToken))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+        }
+
+        @Test
+        @DisplayName("Redis에 저장된 토큰과 다르면 AUTH_REFRESH_TOKEN_INVALID 예외가 발생한다")
+        void mismatchedToken_throwsException() {
+            UUID userId = UUID.randomUUID();
+            String refreshToken = "refreshToken";
+
+            given(jwtProvider.validateToken(refreshToken)).willReturn(true);
+            given(jwtProvider.isRefreshToken(refreshToken)).willReturn(true);
+            given(jwtProvider.getUserIdFromToken(refreshToken)).willReturn(userId);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn("differentToken");
+
+            assertThatThrownBy(() -> authService.refreshToken(refreshToken))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+        }
+    }
+
+    @Nested
+    @DisplayName("비밀번호 재설정 요청")
+    class RequestPasswordReset {
+
+        @Test
+        @DisplayName("존재하는 이메일이면 이메일을 발송한다")
+        void existingEmail_sendsEmail() {
+            savedUser("test@example.com", "password123");
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
+            authService.requestPasswordReset(new PasswordResetRequest("test@example.com"));
+
+            assertThat(emailPort.wasCalledWith("test@example.com")).isTrue();
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 이메일이면 이메일을 발송하지 않는다 (User Enumeration 방지)")
+        void nonExistentEmail_doesNotSendEmail() {
+            authService.requestPasswordReset(new PasswordResetRequest("unknown@example.com"));
+
+            assertThat(emailPort.wasCalled()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("비밀번호 재설정 확인")
+    class ConfirmPasswordReset {
+
+        @Test
+        @DisplayName("올바른 OTP면 비밀번호를 변경하고 Redis 키를 삭제한다")
+        void correctOtp_resetsPassword() {
+            savedUser("test@example.com", "oldPassword");
+
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+
+            authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!"));
+
+            String newHash = userRepository.findByEmail("test@example.com").get().getPasswordHash();
+            assertThat(passwordEncoder.matches("newPassword123!", newHash)).isTrue();
+            verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+
+        @Test
+        @DisplayName("OTP가 없거나 틀리면 AUTH_PASSWORD_RESET_TOKEN_INVALID 예외가 발생한다")
+        void wrongOtp_throwsException() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+
+            assertThatThrownBy(() -> authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "999999", "newPassword123!")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID));
+        }
+
+        @Test
+        @DisplayName("만료된 OTP(Redis에 없음)이면 AUTH_PASSWORD_RESET_TOKEN_INVALID 예외가 발생한다")
+        void expiredOtp_throwsException() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn(null);
+
+            assertThatThrownBy(() -> authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID));
+        }
+    }
+
+    @Nested
+    @DisplayName("로그아웃")
+    class Logout {
+
+        @Test
+        @DisplayName("RT를 삭제하고 AT를 블랙리스트에 등록한다")
+        void success() {
+            UUID userId = UUID.randomUUID();
             String accessToken = "accessToken";
             given(jwtProvider.getRemainingExpiration(accessToken)).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            authService.logout(accessToken, testUserId);
+            authService.logout(accessToken, userId);
 
-            verify(redisTemplate).delete("RT:" + testUserId);
-            verify(valueOperations).set(eq("BL:" + accessToken), eq("logout"), anyLong(), any());
+            verify(redisTemplate).delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
+            verify(valueOperations).set(eq(RedisKeyConstants.BLACKLIST_PREFIX + accessToken), eq("logout"), anyLong(), any());
         }
     }
 }

@@ -38,11 +38,11 @@ public class NicknameService implements NicknameUseCase {
         if (!userRepository.existsById(targetUserId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
-        if (request.nicknameType() == NicknameType.AI) {
+        NicknameType type = request.nicknameType();
+        if (!type.isManuallyCreatable()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "AI 유형 별명 생성은 서버 내부에서만 가능합니다.");
         }
-        // SELF 별명은 본인만 작성 가능
-        if (request.nicknameType() == NicknameType.SELF && !targetUserId.equals(createdByUserId)) {
+        if (type.requiresSelfCreation() && !targetUserId.equals(createdByUserId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "SELF 유형 별명은 본인만 작성할 수 있습니다.");
         }
 
