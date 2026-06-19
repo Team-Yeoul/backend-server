@@ -30,11 +30,14 @@ public class User {
      * 만 14세 이상인지 확인한다.
      */
     public boolean isAdult() {
+        return isAdult(LocalDate.now());
+    }
+
+    public boolean isAdult(LocalDate referenceDate) {
         if (birthDate == null) {
             return false;
         }
-        return birthDate.plusYears(14).isBefore(LocalDate.now())
-                || birthDate.plusYears(14).isEqual(LocalDate.now());
+        return !birthDate.plusYears(14).isAfter(referenceDate);
     }
 
     /**
