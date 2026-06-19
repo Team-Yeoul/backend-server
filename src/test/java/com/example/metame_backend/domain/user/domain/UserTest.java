@@ -17,6 +17,9 @@ class UserTest {
     @DisplayName("성인 여부 확인")
     class IsAdultTest {
 
+        // 고정 기준일 — LocalDate.now() 를 피해 시간 경과와 무관하게 결정론적으로 동작
+        private static final LocalDate REFERENCE_DATE = LocalDate.of(2026, 1, 1);
+
         @Test
         @DisplayName("만 14세 이상이면 true를 반환한다")
         void isAdult_Over14_ReturnsTrue() {
@@ -26,13 +29,13 @@ class UserTest {
                     .email("adult@example.com")
                     .passwordHash("hash")
                     .role(UserRole.USER)
-                    .birthDate(LocalDate.now().minusYears(15))
+                    .birthDate(LocalDate.of(2010, 1, 1)) // 기준일 기준 만 16세
                     .subscriptionTier(SubscriptionTier.FREE)
                     .createdAt(LocalDateTime.now())
                     .build();
 
             // when & then
-            assertThat(user.isAdult()).isTrue();
+            assertThat(user.isAdult(REFERENCE_DATE)).isTrue();
         }
 
         @Test
@@ -44,13 +47,31 @@ class UserTest {
                     .email("minor@example.com")
                     .passwordHash("hash")
                     .role(UserRole.USER)
-                    .birthDate(LocalDate.now().minusYears(13))
+                    .birthDate(LocalDate.of(2014, 1, 2)) // 기준일 기준 만 11세
                     .subscriptionTier(SubscriptionTier.FREE)
                     .createdAt(LocalDateTime.now())
                     .build();
 
             // when & then
-            assertThat(user.isAdult()).isFalse();
+            assertThat(user.isAdult(REFERENCE_DATE)).isFalse();
+        }
+
+        @Test
+        @DisplayName("정확히 만 14세 생일이면 true를 반환한다")
+        void isAdult_Exactly14_ReturnsTrue() {
+            // given
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("exactly14@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .birthDate(LocalDate.of(2012, 1, 1)) // 기준일 기준 정확히 만 14세
+                    .subscriptionTier(SubscriptionTier.FREE)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+
+            // when & then
+            assertThat(user.isAdult(REFERENCE_DATE)).isTrue();
         }
 
         @Test
@@ -68,7 +89,7 @@ class UserTest {
                     .build();
 
             // when & then
-            assertThat(user.isAdult()).isFalse();
+            assertThat(user.isAdult(REFERENCE_DATE)).isFalse();
         }
     }
 

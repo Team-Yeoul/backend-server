@@ -12,6 +12,7 @@ import com.example.metame_backend.domain.user.presentation.dto.response.AuthResp
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.global.security.JwtProvider;
+import com.example.metame_backend.global.security.RedisKeyConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -58,7 +59,7 @@ public class AuthService implements AuthUseCase {
         String refreshToken = jwtProvider.generateRefreshToken(savedUser.getUserId());
 
         redisTemplate.opsForValue().set(
-                "RT:" + savedUser.getUserId(),
+                RedisKeyConstants.REFRESH_TOKEN_PREFIX + savedUser.getUserId(),
                 refreshToken,
                 jwtProvider.getRefreshTokenExpiration(),
                 TimeUnit.MILLISECONDS
@@ -82,7 +83,7 @@ public class AuthService implements AuthUseCase {
         String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
         redisTemplate.opsForValue().set(
-                "RT:" + user.getUserId(),
+                RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId(),
                 refreshToken,
                 jwtProvider.getRefreshTokenExpiration(),
                 TimeUnit.MILLISECONDS
@@ -101,7 +102,7 @@ public class AuthService implements AuthUseCase {
 
         UUID userId = jwtProvider.getUserIdFromToken(refreshToken);
 
-        String storedToken = redisTemplate.opsForValue().get("RT:" + userId);
+        String storedToken = redisTemplate.opsForValue().get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
         if (storedToken == null || !storedToken.equals(refreshToken)) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
@@ -113,7 +114,7 @@ public class AuthService implements AuthUseCase {
         String newRefreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
         redisTemplate.opsForValue().set(
-                "RT:" + user.getUserId(),
+                RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId(),
                 newRefreshToken,
                 jwtProvider.getRefreshTokenExpiration(),
                 TimeUnit.MILLISECONDS
@@ -133,7 +134,7 @@ public class AuthService implements AuthUseCase {
 
         String otp = generateOtp();
         redisTemplate.opsForValue().set(
-                "PR:" + request.email(),
+                RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email(),
                 otp,
                 10,
                 TimeUnit.MINUTES
@@ -146,7 +147,7 @@ public class AuthService implements AuthUseCase {
     @Override
     @Transactional
     public void confirmPasswordReset(PasswordResetConfirmRequest request) {
-        String storedOtp = redisTemplate.opsForValue().get("PR:" + request.email());
+        String storedOtp = redisTemplate.opsForValue().get(RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email());
         if (storedOtp == null || !storedOtp.equals(request.code())) {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
@@ -156,7 +157,7 @@ public class AuthService implements AuthUseCase {
 
         user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        redisTemplate.delete("PR:" + request.email());
+        redisTemplate.delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email());
 
         log.info("Password reset confirmed for userId={}", user.getUserId());
     }
@@ -167,12 +168,12 @@ public class AuthService implements AuthUseCase {
 
     @Override
     public void logout(String accessToken, UUID userId) {
-        redisTemplate.delete("RT:" + userId);
+        redisTemplate.delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
 
         long remainingExpiration = jwtProvider.getRemainingExpiration(accessToken);
         if (remainingExpiration > 0) {
             redisTemplate.opsForValue().set(
-                    "BL:" + accessToken,
+                    RedisKeyConstants.BLACKLIST_PREFIX + accessToken,
                     "logout",
                     remainingExpiration,
                     TimeUnit.MILLISECONDS
