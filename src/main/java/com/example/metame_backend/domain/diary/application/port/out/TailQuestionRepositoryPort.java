@@ -10,6 +10,4 @@ public interface TailQuestionRepositoryPort {
     TailQuestionEntity save(TailQuestionEntity entity);
 
     Optional<TailQuestionEntity> findById(UUID tailId);
-
-    Optional<TailQuestionEntity> findByTailIdAndParentQuestionId(UUID tailId, UUID parentQuestionId);
 }

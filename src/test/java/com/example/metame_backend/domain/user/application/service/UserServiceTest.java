@@ -1,27 +1,24 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.domain.NicknameType;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
-import com.example.metame_backend.domain.user.domain.NicknameType;
-import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AccountResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.CurrentAccuracyResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.UserProfileResponse;
 import com.example.metame_backend.domain.user.support.FakeAccuracyLogRepository;
 import com.example.metame_backend.domain.user.support.FakeNicknameRepository;
-import com.example.metame_backend.domain.user.support.FakeNotificationSettingsRepository;
 import com.example.metame_backend.domain.user.support.FakeUserProfileRepository;
 import com.example.metame_backend.domain.user.support.FakeUserRepository;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.global.security.JwtProvider;
+import com.example.metame_backend.global.security.RedisKeyConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,8 +34,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -47,7 +42,6 @@ import static org.mockito.Mockito.verify;
 @DisplayName("UserService 단위 테스트")
 class UserServiceTest {
 
-    // 외부 경계(Redis, JWT)만 mock
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private JwtProvider jwtProvider;
     @Mock private ValueOperations<String, String> valueOperations;
@@ -56,7 +50,6 @@ class UserServiceTest {
     private FakeUserProfileRepository userProfileRepository;
     private FakeAccuracyLogRepository accuracyLogRepository;
     private FakeNicknameRepository nicknameRepository;
-    private FakeNotificationSettingsRepository notificationSettingsRepository;
     private UserService userService;
 
     private UUID userId;
@@ -69,10 +62,9 @@ class UserServiceTest {
         userProfileRepository = new FakeUserProfileRepository();
         accuracyLogRepository = new FakeAccuracyLogRepository();
         nicknameRepository = new FakeNicknameRepository();
-        notificationSettingsRepository = new FakeNotificationSettingsRepository();
         userService = new UserService(
                 userRepository, userProfileRepository, accuracyLogRepository,
-                nicknameRepository, notificationSettingsRepository, redisTemplate, jwtProvider);
+                nicknameRepository, redisTemplate, jwtProvider);
 
         userId = UUID.randomUUID();
         user = UserEntity.builder()
@@ -81,7 +73,6 @@ class UserServiceTest {
                 .passwordHash("hash")
                 .role(UserRole.USER)
                 .birthDate(LocalDate.of(1995, 6, 1))
-                .subscriptionTier(SubscriptionTier.FREE)
                 .build();
         profile = UserProfileEntity.builder()
                 .userId(userId)
@@ -129,7 +120,7 @@ class UserServiceTest {
     class GetMyAccount {
 
         @Test
-        @DisplayName("이메일과 구독 정보를 반환한다")
+        @DisplayName("이메일을 반환한다")
         void success() {
             userRepository.save(user);
 
@@ -178,8 +169,7 @@ class UserServiceTest {
             userRepository.save(user);
             userRepository.save(UserEntity.builder()
                     .userId(UUID.randomUUID()).email("taken@example.com")
-                    .passwordHash("hash").role(UserRole.USER)
-                    .subscriptionTier(SubscriptionTier.FREE).build());
+                    .passwordHash("hash").role(UserRole.USER).build());
 
             assertThatThrownBy(() -> userService.updateMyAccount(userId, new UpdateAccountRequest("taken@example.com")))
                     .isInstanceOf(BusinessException.class)
@@ -203,7 +193,6 @@ class UserServiceTest {
             nicknameRepository.save(NicknameEntity.builder()
                     .userId(userId).nicknameType(NicknameType.SELF)
                     .nickname("탐구자").reason("이유").createdBy(userId).build());
-            notificationSettingsRepository.save(UserNotificationSettingsEntity.defaultFor(userId));
 
             given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
@@ -214,8 +203,7 @@ class UserServiceTest {
             assertThat(userProfileRepository.existsByUserId(userId)).isFalse();
             assertThat(accuracyLogRepository.findTopByUserIdOrderByCreatedAtDesc(userId)).isEmpty();
             assertThat(nicknameRepository.findByUserId(userId, org.springframework.data.domain.PageRequest.of(0, 10)).getContent()).isEmpty();
-            assertThat(notificationSettingsRepository.findById(userId)).isEmpty();
-            verify(redisTemplate).delete("RT:" + userId);
+            verify(redisTemplate).delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
         }
     }
 
@@ -241,36 +229,6 @@ class UserServiceTest {
             CurrentAccuracyResponse response = userService.getMyAccuracy(userId);
 
             assertThat(response.accuracyPercent()).isEqualTo(0);
-        }
-    }
-
-    @Nested
-    @DisplayName("알림 설정 조회 및 수정")
-    class NotificationSettings {
-
-        @Test
-        @DisplayName("알림 설정이 없으면 기본값을 반환한다")
-        void getSettings_noRecord_returnsDefault() {
-            userRepository.save(user);
-
-            NotificationSettingDto result = userService.getNotificationSettings(userId);
-
-            assertThat(result.dailyQuestionEnabled()).isTrue();
-            assertThat(result.reportEnabled()).isTrue();
-            assertThat(result.marketingEnabled()).isFalse();
-        }
-
-        @Test
-        @DisplayName("알림 설정을 수정하면 변경된 값이 반환된다")
-        void updateSettings_success() {
-            userRepository.save(user);
-            notificationSettingsRepository.save(UserNotificationSettingsEntity.defaultFor(userId));
-
-            NotificationSettingDto result = userService.updateNotificationSettings(
-                    userId, new NotificationSettingDto(false, true, true));
-
-            assertThat(result.dailyQuestionEnabled()).isFalse();
-            assertThat(result.marketingEnabled()).isTrue();
         }
     }
 }

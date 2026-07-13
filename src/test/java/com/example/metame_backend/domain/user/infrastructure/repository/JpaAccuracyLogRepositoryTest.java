@@ -1,7 +1,6 @@
 package com.example.metame_backend.domain.user.infrastructure.repository;
 
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
@@ -34,8 +33,7 @@ class JpaAccuracyLogRepositoryTest {
     void setUp() {
         UserEntity user = em.persistFlushFind(UserEntity.builder()
                 .email("accuracy@example.com").passwordHash("hash")
-                .role(UserRole.USER).birthDate(LocalDate.of(1995, 1, 1))
-                .subscriptionTier(SubscriptionTier.FREE).build());
+                .role(UserRole.USER).birthDate(LocalDate.of(1995, 1, 1)).build());
         userId = user.getUserId();
     }
 

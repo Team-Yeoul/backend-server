@@ -1,9 +1,7 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
-import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserDto;
 import com.example.metame_backend.domain.user.presentation.dto.response.AccountResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.CurrentAccuracyResponse;
@@ -56,7 +54,7 @@ class UserControllerTest {
     private AccountResponse mockAccountResponse() {
         return AccountResponse.of(new UserDto(
                 testUserId, "test@example.com", UserRole.USER.name(),
-                LocalDate.of(1995, 1, 1), SubscriptionTier.FREE.name(), LocalDateTime.now()));
+                LocalDate.of(1995, 1, 1), LocalDateTime.now()));
     }
 
     @Nested
@@ -143,19 +141,4 @@ class UserControllerTest {
         }
     }
 
-    @Nested
-    @DisplayName("GET /v1/users/me/notification-settings")
-    class GetNotificationSettings {
-
-        @Test
-        @DisplayName("알림 설정을 조회할 수 있다")
-        void success() throws Exception {
-            given(userUseCase.getNotificationSettings(testUserId))
-                    .willReturn(new NotificationSettingDto(true, true, false));
-
-            mockMvc.perform(get("/v1/users/me/notification-settings").with(user(testUser)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.daily_question_enabled").value(true));
-        }
-    }
 }

@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.diary.infrastructure.entity;
 
 import com.example.metame_backend.domain.diary.domain.MetacogDomain;
 import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
+import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.data.annotation.CreatedDate;
@@ -27,12 +28,14 @@ public class MetacogTriggerEntity {
     @Column(name = "record_id", nullable = false)
     private UUID recordId;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "domain", nullable = false)
     private MetacogDomain domain;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    @Builder.Default
+    private TriggerStatus status = TriggerStatus.PREDICTED;
 
     @Column(name = "predicted_score", nullable = false)
     private double predictedScore;
@@ -72,14 +75,19 @@ public class MetacogTriggerEntity {
         this.maeScore = Math.abs(predictedScore - actualScore);
         this.maeTime = Math.abs(predictedTimeMin - actualTimeMin);
         this.maeSatisfaction = Math.abs(predictedSatisfaction - actualSatisfaction);
+        this.status = TriggerStatus.COMPLETED;
+    }
+
+    public void cancel() {
+        this.status = TriggerStatus.CANCELED;
     }
 
     public MetacogTrigger toDomain() {
         return MetacogTrigger.builder()
                 .triggerId(triggerId)
                 .recordId(recordId)
-                .userId(userId)
                 .domain(domain)
+                .status(status)
                 .predictedScore(predictedScore)
                 .predictedTimeMin(predictedTimeMin)
                 .predictedSatisfaction(predictedSatisfaction)

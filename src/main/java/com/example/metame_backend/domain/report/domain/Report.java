@@ -7,6 +7,7 @@ import lombok.Getter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Getter
@@ -15,7 +16,10 @@ public class Report {
 
     private final UUID reportId;
     private final UUID userId;
-    private final String content;
+    private final ReportType reportType;
+    private final Map<String, Object> content;
+    private final LocalDate targetStartDate;
+    private final LocalDate targetEndDate;
     private final Double accuracy;
     private final Boolean nicknameUnlocked;
     private final String nicknameSelf;

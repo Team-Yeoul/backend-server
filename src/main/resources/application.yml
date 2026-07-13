@@ -68,9 +68,9 @@ metame:
     enabled: true
 
 # AI Provider Configuration
-# provider: stub (기본값, 개발용) | claude | openai
+# provider: openai (MVP 기본값) | stub (테스트/로컬 더미) | claude
 ai:
-  provider: ${AI_PROVIDER:stub}
+  provider: ${AI_PROVIDER:openai}
   claude:
     api-key: ${CLAUDE_API_KEY:}
     model: ${CLAUDE_MODEL:claude-sonnet-4-20250514}

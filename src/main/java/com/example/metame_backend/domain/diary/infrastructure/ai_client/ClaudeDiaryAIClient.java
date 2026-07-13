@@ -52,22 +52,19 @@ public class ClaudeDiaryAIClient implements DiaryAIPort {
     }
 
     @Override
-    public String generateTailQuestion(String parentQuestionText, String userAnswer) {
+    public String generateTailQuestion(String parentQuestion, String parentAnswer) {
         String prompt = """
                 당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 코치입니다.
-                사용자의 답변을 바탕으로 더 깊은 자기 이해를 유도하는 후속 질문 하나를 생성해주세요.
+                사용자의 원 질문과 답변을 바탕으로 더 깊이 성찰할 꼬리 질문 하나를 생성해주세요.
 
-                [원본 질문]
-                %s
-
-                [사용자 답변]
-                %s
+                [원 질문] %s
+                [사용자 답변] %s
 
                 [규칙]
-                1. 반드시 질문 형태로, 한 문장으로 작성합니다.
-                2. "왜"를 포함하거나, 사고 과정을 탐색하도록 유도합니다.
-                3. 추가 설명 없이 질문 한 문장만 출력합니다.
-                """.formatted(parentQuestionText, userAnswer);
+                1. 질문 형태로 한 문장만 작성합니다.
+                2. 사용자를 판단하거나 진단하지 않습니다.
+                3. 추가 설명 없이 질문만 출력합니다.
+                """.formatted(parentQuestion, parentAnswer != null ? parentAnswer : "아직 답변 없음");
         return callClaude(prompt);
     }
 
@@ -93,11 +90,6 @@ public class ClaudeDiaryAIClient implements DiaryAIPort {
                 trigger.getMaeScore(), trigger.getMaeTime(), trigger.getMaeSatisfaction()
         );
         return callClaude(prompt);
-    }
-
-    @Override
-    public double calculateBettingErrorMargin(MetacogTrigger trigger) {
-        return trigger.getAverageMae();
     }
 
     private String buildQuestionPrompt(QuestionType questionType, String userContext) {

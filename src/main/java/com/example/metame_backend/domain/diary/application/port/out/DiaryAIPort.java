@@ -7,9 +7,7 @@ public interface DiaryAIPort {
 
     String generateDailyQuestion(QuestionType questionType, String userContext);
 
-    String generateTailQuestion(String parentQuestionText, String userAnswer);
+    String generateTailQuestion(String parentQuestion, String parentAnswer);
 
     String generateMetacogInsight(MetacogTrigger trigger);
-
-    double calculateBettingErrorMargin(MetacogTrigger trigger);
 }

@@ -1,10 +1,7 @@
 package com.example.metame_backend.domain.diary.infrastructure.entity;
 
-import com.example.metame_backend.domain.diary.domain.TailQuestion;
 import jakarta.persistence.*;
 import lombok.*;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -15,7 +12,6 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-@EntityListeners(AuditingEntityListener.class)
 public class TailQuestionEntity {
 
     @Id
@@ -32,21 +28,17 @@ public class TailQuestionEntity {
     @Column(name = "user_answer", columnDefinition = "TEXT")
     private String userAnswer;
 
-    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public void updateUserAnswer(String userAnswer) {
+    public void updateAnswer(String userAnswer) {
         this.userAnswer = userAnswer;
     }
 
-    public TailQuestion toDomain() {
-        return TailQuestion.builder()
-                .tailId(tailId)
-                .parentQuestionId(parentQuestionId)
-                .questionText(questionText)
-                .userAnswer(userAnswer)
-                .createdAt(createdAt)
-                .build();
+    @PrePersist
+    void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 }

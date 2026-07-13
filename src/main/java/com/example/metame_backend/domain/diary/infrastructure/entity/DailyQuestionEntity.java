@@ -1,12 +1,10 @@
 package com.example.metame_backend.domain.diary.infrastructure.entity;
 
-import com.example.metame_backend.domain.diary.domain.AnswerType;
 import com.example.metame_backend.domain.diary.domain.DailyQuestion;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -32,16 +30,8 @@ public class DailyQuestionEntity {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String questionText;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "answer_type", nullable = false)
-    private AnswerType answerType;
-
     @Column(name = "user_answer", columnDefinition = "TEXT")
     private String userAnswer;
-
-    @Column(name = "user_answer_tags")
-    @Convert(converter = StringListConverter.class)
-    private List<String> userAnswerTags;
 
     @Column(name = "emotion_tag", length = 50)
     private String emotionTag;
@@ -59,16 +49,13 @@ public class DailyQuestionEntity {
     @Column(name = "depth_score", nullable = false)
     private int depthScore;
 
-    public void updateAnswer(String userAnswer, List<String> userAnswerTags, String emotionTag,
-                              String sceneDescription, boolean isMyselfMoment, String myselfMomentDesc,
-                              AnswerType answerType, int depthScore) {
+    public void updateAnswer(String userAnswer, String emotionTag, String sceneDescription,
+                              boolean isMyselfMoment, String myselfMomentDesc, int depthScore) {
         this.userAnswer = userAnswer;
-        this.userAnswerTags = userAnswerTags;
         this.emotionTag = emotionTag;
         this.sceneDescription = sceneDescription;
         this.isMyselfMoment = isMyselfMoment;
         this.myselfMomentDesc = myselfMomentDesc;
-        this.answerType = answerType;
         this.depthScore = depthScore;
     }
 
@@ -78,9 +65,7 @@ public class DailyQuestionEntity {
                 .recordId(recordId)
                 .questionType(questionType)
                 .questionText(questionText)
-                .answerType(answerType)
                 .userAnswer(userAnswer)
-                .userAnswerTags(userAnswerTags)
                 .emotionTag(emotionTag)
                 .sceneDescription(sceneDescription)
                 .isMyselfMoment(isMyselfMoment)

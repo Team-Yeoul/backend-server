@@ -13,8 +13,8 @@ public class MetacogTrigger {
 
     private final UUID triggerId;
     private final UUID recordId;
-    private final UUID userId;
     private final MetacogDomain domain;
+    private final TriggerStatus status;
     private final double predictedScore;
     private final double predictedTimeMin;
     private final double predictedSatisfaction;
@@ -30,9 +30,10 @@ public class MetacogTrigger {
         return actualScore != null && actualTimeMin != null && actualSatisfaction != null;
     }
 
-    /**
-     * MAE 평균을 계산한다 (0~100 범위 기준).
-     */
+    public boolean isCompleted() {
+        return status == TriggerStatus.COMPLETED;
+    }
+
     public double getAverageMae() {
         if (!hasActualResult()) return 0.0;
         return (maeScore + maeTime / 14.4 + maeSatisfaction) / 3.0;

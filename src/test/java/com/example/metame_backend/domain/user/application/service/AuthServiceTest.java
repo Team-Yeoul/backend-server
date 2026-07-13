@@ -1,6 +1,5 @@
 package com.example.metame_backend.domain.user.application.service;
 
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
@@ -67,7 +66,6 @@ class AuthServiceTest {
                 .passwordHash(passwordEncoder.encode(password))
                 .role(UserRole.USER)
                 .birthDate(LocalDate.of(2000, 1, 1))
-                .subscriptionTier(SubscriptionTier.FREE)
                 .build();
         return userRepository.save(user);
     }
@@ -165,8 +163,7 @@ class AuthServiceTest {
             UUID userId = UUID.randomUUID();
             UserEntity user = UserEntity.builder()
                     .userId(userId).email("test@example.com").passwordHash("hash")
-                    .role(UserRole.USER).birthDate(LocalDate.of(2000, 1, 1))
-                    .subscriptionTier(SubscriptionTier.FREE).build();
+                    .role(UserRole.USER).birthDate(LocalDate.of(2000, 1, 1)).build();
             userRepository.save(user);
 
             String oldRefreshToken = "validRefreshToken";

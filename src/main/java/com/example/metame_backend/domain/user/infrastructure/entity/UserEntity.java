@@ -1,6 +1,5 @@
 package com.example.metame_backend.domain.user.infrastructure.entity;
 
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import jakarta.persistence.*;
@@ -40,10 +39,11 @@ public class UserEntity {
     @Column(name = "birth_date")
     private LocalDate birthDate;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "subscription_tier", nullable = false)
-    @Builder.Default
-    private SubscriptionTier subscriptionTier = SubscriptionTier.FREE;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "guardian_consent_at")
+    private LocalDateTime guardianConsentAt;
 
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -57,9 +57,6 @@ public class UserEntity {
         this.passwordHash = passwordHash;
     }
 
-    /**
-     * Entity를 도메인 모델로 변환한다.
-     */
     public User toDomain() {
         return User.builder()
                 .userId(userId)
@@ -67,14 +64,12 @@ public class UserEntity {
                 .passwordHash(passwordHash)
                 .role(role)
                 .birthDate(birthDate)
-                .subscriptionTier(subscriptionTier)
+                .deletedAt(deletedAt)
+                .guardianConsentAt(guardianConsentAt)
                 .createdAt(createdAt)
                 .build();
     }
 
-    /**
-     * 도메인 모델로부터 Entity를 생성한다.
-     */
     public static UserEntity fromDomain(User user) {
         return UserEntity.builder()
                 .userId(user.getUserId())
@@ -82,7 +77,8 @@ public class UserEntity {
                 .passwordHash(user.getPasswordHash())
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
-                .subscriptionTier(user.getSubscriptionTier())
+                .deletedAt(user.getDeletedAt())
+                .guardianConsentAt(user.getGuardianConsentAt())
                 .build();
     }
 }

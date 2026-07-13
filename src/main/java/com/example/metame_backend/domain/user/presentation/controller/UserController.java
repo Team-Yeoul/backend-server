@@ -1,7 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
-import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
 import com.example.metame_backend.global.dto.MessageResponse;
@@ -59,18 +58,5 @@ public class UserController {
     public ResponseEntity<CurrentAccuracyResponse> getMyAccuracy(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(userUseCase.getMyAccuracy(userDetails.getUserId()));
-    }
-
-    @GetMapping("/notification-settings")
-    public ResponseEntity<NotificationSettingDto> getNotificationSettings(
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(userUseCase.getNotificationSettings(userDetails.getUserId()));
-    }
-
-    @PatchMapping("/notification-settings")
-    public ResponseEntity<NotificationSettingDto> updateNotificationSettings(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @Valid @RequestBody NotificationSettingDto request) {
-        return ResponseEntity.ok(userUseCase.updateNotificationSettings(userDetails.getUserId(), request));
     }
 }

@@ -23,9 +23,12 @@ public class StubDiaryAIClient implements DiaryAIPort {
     }
 
     @Override
-    public String generateTailQuestion(String parentQuestionText, String userAnswer) {
+    public String generateTailQuestion(String parentQuestion, String parentAnswer) {
         log.warn("[STUB] DiaryAI 미연동 — 실제 LLM 호출로 교체 필요");
-        return "왜 그렇게 느꼈다고 생각하나요? 그 감정의 근원이 무엇인지 한번 생각해보세요.";
+        if (parentAnswer == null || parentAnswer.isBlank()) {
+            return "이 질문에 답한다면 가장 먼저 떠오르는 장면은 무엇인가요?";
+        }
+        return "그 답변이 지금의 나를 설명한다고 느낀 이유는 무엇인가요?";
     }
 
     @Override
@@ -41,9 +44,4 @@ public class StubDiaryAIClient implements DiaryAIPort {
         return String.format("평균 %.1f%%의 예측 편차가 발생했습니다. 이 영역에서의 자기 인식을 점검해보세요.", avgMae);
     }
 
-    @Override
-    public double calculateBettingErrorMargin(MetacogTrigger trigger) {
-        log.warn("[STUB] DiaryAI 미연동 — 실제 LLM 호출로 교체 필요");
-        return trigger.getAverageMae();
-    }
 }
