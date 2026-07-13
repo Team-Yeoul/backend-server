@@ -14,7 +14,7 @@ import java.util.UUID;
 public interface JpaDailyRecordRepository extends JpaRepository<DailyRecordEntity, UUID>, DailyRecordRepositoryPort {
 
     @Override
-    @Query("SELECT COUNT(r) > 0 FROM DailyRecordEntity r WHERE r.userId = :userId AND CAST(r.createdAt AS date) = :date")
+    @Query("SELECT COUNT(r) > 0 FROM DailyRecordEntity r WHERE r.userId = :userId AND r.recordedDate = :date")
     boolean existsByUserIdAndCreatedAtDate(@Param("userId") UUID userId, @Param("date") LocalDate date);
 
     @Override

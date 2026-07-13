@@ -3,7 +3,11 @@ package com.example.metame_backend.domain.user.infrastructure.entity;
 import com.example.metame_backend.domain.user.domain.UserProfile;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -41,8 +45,20 @@ public class UserProfileEntity {
     @Column(name = "ai_first_sentence")
     private String aiFirstSentence;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "accumulated_insight")
+    private Map<String, Object> accumulatedInsight;
+
+    @Column(name = "insight_updated_at")
+    private LocalDateTime insightUpdatedAt;
+
     public void updateAiFirstSentence(String aiFirstSentence) {
         this.aiFirstSentence = aiFirstSentence;
+    }
+
+    public void updateAccumulatedInsight(Map<String, Object> accumulatedInsight, LocalDateTime insightUpdatedAt) {
+        this.accumulatedInsight = accumulatedInsight;
+        this.insightUpdatedAt = insightUpdatedAt;
     }
 
     /**
@@ -57,6 +73,8 @@ public class UserProfileEntity {
                 .othersFeedback(othersFeedback)
                 .favoriteThing(favoriteThing)
                 .aiFirstSentence(aiFirstSentence)
+                .accumulatedInsight(accumulatedInsight)
+                .insightUpdatedAt(insightUpdatedAt)
                 .build();
     }
 
@@ -72,6 +90,8 @@ public class UserProfileEntity {
                 .othersFeedback(profile.getOthersFeedback())
                 .favoriteThing(profile.getFavoriteThing())
                 .aiFirstSentence(profile.getAiFirstSentence())
+                .accumulatedInsight(profile.getAccumulatedInsight())
+                .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();
     }
 }

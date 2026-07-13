@@ -7,6 +7,7 @@ import lombok.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -30,7 +31,7 @@ public class AccuracyLogEntity {
     private UUID userId;
 
     @Column(name = "accuracy_percent", nullable = false)
-    private Integer accuracyPercent;
+    private BigDecimal accuracyPercent;
 
     @Column(name = "xp_delta", nullable = false)
     private Double xpDelta;

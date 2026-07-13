@@ -32,7 +32,7 @@ public class ObjectiveMirrorEntity {
     @Column(name = "original_emotion", nullable = false, columnDefinition = "TEXT")
     private String originalEmotion;
 
-    @Column(name = "objective_fact", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "objective_fact", columnDefinition = "TEXT")
     private String objectiveFact;
 
     @CreatedDate

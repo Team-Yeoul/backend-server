@@ -18,8 +18,8 @@ public class Report {
     private final UUID userId;
     private final ReportType reportType;
     private final Map<String, Object> content;
-    private final LocalDate targetStartDate;
-    private final LocalDate targetEndDate;
+    private final LocalDate periodStart;
+    private final LocalDate periodEnd;
     private final Double accuracy;
     private final Boolean nicknameUnlocked;
     private final String nicknameSelf;
@@ -33,5 +33,13 @@ public class Report {
 
     public LocalDate getRecordDate() {
         return createdAt != null ? createdAt.toLocalDate() : null;
+    }
+
+    public LocalDate getTargetStartDate() {
+        return periodStart;
+    }
+
+    public LocalDate getTargetEndDate() {
+        return periodEnd;
     }
 }

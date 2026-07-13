@@ -16,7 +16,7 @@ class AccuracyLogEntityTest {
         return AccuracyLogEntity.builder()
                 .logId(UUID.randomUUID())
                 .userId(UUID.randomUUID())
-                .accuracyPercent(45)
+                .accuracyPercent(java.math.BigDecimal.valueOf(45))
                 .xpDelta(10.0)
                 .maeDelta(5.0)
                 .scoreBasis(ScoreBasis.RECORD_DEPTH)
@@ -30,7 +30,7 @@ class AccuracyLogEntityTest {
 
         AccuracyLog domain = entity.toDomain();
 
-        assertThat(domain.getAccuracyPercent()).isEqualTo(45);
+        assertThat(domain.getAccuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(45));
         assertThat(domain.getXpDelta()).isEqualTo(10.0);
         assertThat(domain.getMaeDelta()).isEqualTo(5.0);
         assertThat(domain.getScoreBasis()).isEqualTo(ScoreBasis.RECORD_DEPTH);
@@ -43,7 +43,7 @@ class AccuracyLogEntityTest {
         AccuracyLog domain = AccuracyLog.builder()
                 .logId(UUID.randomUUID())
                 .userId(userId)
-                .accuracyPercent(80)
+                .accuracyPercent(java.math.BigDecimal.valueOf(80))
                 .xpDelta(20.0)
                 .maeDelta(3.0)
                 .scoreBasis(ScoreBasis.BOTH)
@@ -51,7 +51,7 @@ class AccuracyLogEntityTest {
 
         AccuracyLogEntity entity = AccuracyLogEntity.fromDomain(domain);
 
-        assertThat(entity.getAccuracyPercent()).isEqualTo(80);
+        assertThat(entity.getAccuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(80));
         assertThat(entity.getUserId()).isEqualTo(userId);
         assertThat(entity.getScoreBasis()).isEqualTo(ScoreBasis.BOTH);
     }

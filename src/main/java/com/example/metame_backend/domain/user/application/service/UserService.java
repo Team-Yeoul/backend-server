@@ -22,6 +22,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -107,7 +108,7 @@ public class UserService implements UserUseCase {
         AccuracyLogEntity latestLog = accuracyLogRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
         return CurrentAccuracyResponse.of(
-                latestLog != null ? latestLog.getAccuracyPercent() : 0,
+                latestLog != null ? latestLog.getAccuracyPercent() : BigDecimal.ZERO,
                 latestLog != null ? AccuracyLogDto.from(latestLog) : null
         );
     }

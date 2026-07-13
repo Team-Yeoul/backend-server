@@ -74,7 +74,7 @@ class OnboardingServiceTest {
 
             OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
 
-            assertThat(response.accuracyPercent()).isEqualTo(12);
+            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(12));
             assertThat(response.aiFirstSentence()).isNotBlank();
         }
 
@@ -126,13 +126,13 @@ class OnboardingServiceTest {
                     .aiFirstSentence("나는 문제를 해결하는 사람이다.")
                     .build());
             accuracyLogRepository.save(AccuracyLogEntity.builder()
-                    .userId(testUserId).accuracyPercent(45)
+                    .userId(testUserId).accuracyPercent(java.math.BigDecimal.valueOf(45))
                     .xpDelta(10.0).maeDelta(5.0)
                     .scoreBasis(com.example.metame_backend.domain.user.domain.ScoreBasis.BOTH).build());
 
             OnboardingResultResponse response = onboardingService.getOnboardingResult(testUserId);
 
-            assertThat(response.accuracyPercent()).isEqualTo(45);
+            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(45));
             assertThat(response.aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
         }
 

@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Slf4j
@@ -25,7 +26,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class OnboardingService implements OnboardingUseCase {
 
-    private static final int INITIAL_ACCURACY_PERCENT = 12;
+    private static final BigDecimal INITIAL_ACCURACY_PERCENT = BigDecimal.valueOf(12);
 
     private final UserRepositoryPort userRepository;
     private final UserProfileRepositoryPort userProfileRepository;
@@ -73,7 +74,7 @@ public class OnboardingService implements OnboardingUseCase {
         AccuracyLogEntity latestLog = accuracyLogRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
 
-        int accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
+        BigDecimal accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
         return OnboardingResultResponse.of(accuracy, profile.getAiFirstSentence());
     }
 }

@@ -11,11 +11,11 @@ import java.util.UUID;
 
 public interface ReportRepositoryPort {
     boolean existsByUserIdAndCreatedAtDate(UUID userId, java.time.LocalDate date);
-    boolean existsByUserIdAndReportTypeAndTargetStartDateAndTargetEndDate(
+    boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
             UUID userId,
             ReportType reportType,
-            java.time.LocalDate targetStartDate,
-            java.time.LocalDate targetEndDate
+            java.time.LocalDate periodStart,
+            java.time.LocalDate periodEnd
     );
     Report save(Report report);
     Optional<Report> findById(UUID reportId);

@@ -14,8 +14,14 @@ public class DailyRecord {
     private final UUID recordId;
     private final UUID userId;
     private final LocalDateTime createdAt;
+    private final LocalDateTime recordedAt;
+    private final LocalDate recordedDate;
 
     public LocalDate getRecordDate() {
-        return createdAt != null ? createdAt.toLocalDate() : null;
+        if (recordedDate != null) {
+            return recordedDate;
+        }
+        LocalDateTime effectiveRecordedAt = recordedAt != null ? recordedAt : createdAt;
+        return effectiveRecordedAt != null ? effectiveRecordedAt.toLocalDate() : null;
     }
 }

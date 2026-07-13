@@ -13,6 +13,7 @@ import java.util.UUID;
 public class User {
 
     private final UUID userId;
+    private final String username;
     @With private final String email;
     @With private final String passwordHash;
     private final UserRole role;

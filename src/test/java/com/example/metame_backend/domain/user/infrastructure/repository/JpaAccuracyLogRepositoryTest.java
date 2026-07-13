@@ -39,7 +39,7 @@ class JpaAccuracyLogRepositoryTest {
 
     private AccuracyLogEntity persistLog(int accuracyPercent) {
         return em.persistFlushFind(AccuracyLogEntity.builder()
-                .userId(userId).accuracyPercent(accuracyPercent)
+                .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(accuracyPercent))
                 .xpDelta(10.0).maeDelta(5.0).scoreBasis(ScoreBasis.RECORD_DEPTH).build());
     }
 
@@ -54,7 +54,7 @@ class JpaAccuracyLogRepositoryTest {
                 .findTopByUserIdOrderByCreatedAtDesc(userId);
 
         assertThat(latest).isPresent();
-        assertThat(latest.get().getAccuracyPercent()).isEqualTo(45);
+        assertThat(latest.get().getAccuracyPercent()).isEqualByComparingTo(java.math.BigDecimal.valueOf(45));
     }
 
     @Test

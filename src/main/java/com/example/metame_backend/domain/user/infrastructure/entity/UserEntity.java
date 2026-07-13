@@ -25,6 +25,9 @@ public class UserEntity {
     @Column(name = "user_id", updatable = false, nullable = false)
     private UUID userId;
 
+    @Column(name = "username")
+    private String username;
+
     @Column(name = "email", unique = true, nullable = false)
     private String email;
 
@@ -60,6 +63,7 @@ public class UserEntity {
     public User toDomain() {
         return User.builder()
                 .userId(userId)
+                .username(username)
                 .email(email)
                 .passwordHash(passwordHash)
                 .role(role)
@@ -73,6 +77,7 @@ public class UserEntity {
     public static UserEntity fromDomain(User user) {
         return UserEntity.builder()
                 .userId(user.getUserId())
+                .username(user.getUsername())
                 .email(user.getEmail())
                 .passwordHash(user.getPasswordHash())
                 .role(user.getRole())

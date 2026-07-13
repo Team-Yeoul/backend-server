@@ -13,8 +13,8 @@ public record ReportDto(
         UUID userId,
         ReportType reportType,
         Map<String, Object> content,
-        LocalDate targetStartDate,
-        LocalDate targetEndDate,
+        LocalDate periodStart,
+        LocalDate periodEnd,
         LocalDateTime createdAt
 ) {
     public static ReportDto from(Report report) {
@@ -23,8 +23,8 @@ public record ReportDto(
                 report.getUserId(),
                 report.getReportType(),
                 report.getContent(),
-                report.getTargetStartDate(),
-                report.getTargetEndDate(),
+                report.getPeriodStart(),
+                report.getPeriodEnd(),
                 report.getCreatedAt()
         );
     }

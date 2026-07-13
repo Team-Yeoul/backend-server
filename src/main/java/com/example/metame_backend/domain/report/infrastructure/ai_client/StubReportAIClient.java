@@ -16,8 +16,8 @@ public class StubReportAIClient implements ReportAIPort {
     @Override
     public Map<String, Object> generateReportContent(
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate,
+            LocalDate periodStart,
+            LocalDate periodEnd,
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) {
@@ -31,17 +31,16 @@ public class StubReportAIClient implements ReportAIPort {
         ));
         content.put("narrative", Map.of(
                 "headline", switch (reportType) {
-                    case WEEK -> "이번 주 자기이해";
-                    case MONTH -> "이번 달 자기이해";
-                    case MY_REPORT -> "나의 현재 흐름";
-                    case OBJECTIVE_FEEDBACK -> "객관화 피드백";
+                    case WEEKLY -> "이번 주 자기이해";
+                    case MONTHLY -> "이번 달 자기이해";
+                    case LIFETIME -> "나의 누적 흐름";
                 },
                 "body", "기록과 객관화 결과를 바탕으로 자기 이해 흐름을 정리했습니다."
         ));
         content.put("objective_catalog", objectiveCatalog);
         content.put("generated_by", "stub-report-ai");
-        content.put("target_start_date", targetStartDate.toString());
-        content.put("target_end_date", targetEndDate.toString());
+        content.put("period_start", periodStart.toString());
+        content.put("period_end", periodEnd.toString());
         return content;
     }
 }

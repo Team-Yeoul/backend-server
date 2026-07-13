@@ -36,11 +36,11 @@ public class ReportEntity {
     @Column(name = "content", nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> content;
 
-    @Column(name = "target_start_date", nullable = false)
-    private LocalDate targetStartDate;
+    @Column(name = "period_start", nullable = false)
+    private LocalDate periodStart;
 
-    @Column(name = "target_end_date", nullable = false)
-    private LocalDate targetEndDate;
+    @Column(name = "period_end", nullable = false)
+    private LocalDate periodEnd;
 
     @Column(name = "accuracy")
     private Double accuracy;
@@ -72,8 +72,8 @@ public class ReportEntity {
                 .userId(userId)
                 .reportType(reportType)
                 .content(content)
-                .targetStartDate(targetStartDate)
-                .targetEndDate(targetEndDate)
+                .periodStart(periodStart)
+                .periodEnd(periodEnd)
                 .accuracy(accuracy)
                 .nicknameUnlocked(nicknameUnlocked)
                 .nicknameSelf(nicknameSelf)
@@ -91,8 +91,8 @@ public class ReportEntity {
                 .userId(report.getUserId())
                 .reportType(report.getReportType())
                 .content(report.getContent())
-                .targetStartDate(report.getTargetStartDate())
-                .targetEndDate(report.getTargetEndDate())
+                .periodStart(report.getPeriodStart())
+                .periodEnd(report.getPeriodEnd())
                 .accuracy(report.getAccuracy())
                 .nicknameUnlocked(Boolean.TRUE.equals(report.getNicknameUnlocked()))
                 .nicknameSelf(report.getNicknameSelf())
