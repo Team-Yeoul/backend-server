@@ -17,11 +17,11 @@ public interface ReportJpaRepository extends JpaRepository<ReportEntity, UUID> {
     @Query("SELECT COUNT(r) > 0 FROM ReportEntity r WHERE r.userId = :userId AND CAST(r.createdAt AS date) = :date")
     boolean existsByUserIdAndCreatedAtDate(@Param("userId") UUID userId, @Param("date") LocalDate date);
 
-    boolean existsByUserIdAndReportTypeAndTargetStartDateAndTargetEndDate(
+    boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
             UUID userId,
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate
+            LocalDate periodStart,
+            LocalDate periodEnd
     );
 
     Page<ReportEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);

@@ -10,9 +10,9 @@ public record GenerateReportRequest(
         ReportType reportType,
 
         @NotNull
-        LocalDate targetStartDate,
+        LocalDate periodStart,
 
         @NotNull
-        LocalDate targetEndDate
+        LocalDate periodEnd
 ) {
 }

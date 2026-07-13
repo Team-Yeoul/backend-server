@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.user.domain;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -12,7 +13,7 @@ public class AccuracyLog {
 
     private final UUID logId;
     private final UUID userId;
-    private final int accuracyPercent;
+    private final BigDecimal accuracyPercent;
     private final double xpDelta;
     private final double maeDelta;
     private final ScoreBasis scoreBasis;
@@ -21,7 +22,7 @@ public class AccuracyLog {
     private final LocalDateTime createdAt;
 
     public boolean meetsThreshold(int threshold) {
-        return accuracyPercent >= threshold;
+        return accuracyPercent != null && accuracyPercent.compareTo(BigDecimal.valueOf(threshold)) >= 0;
     }
 
     public boolean canUnlockNickname() {

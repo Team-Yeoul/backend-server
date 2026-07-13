@@ -93,14 +93,14 @@ class UserServiceTest {
             userRepository.save(user);
             userProfileRepository.save(profile);
             accuracyLogRepository.save(AccuracyLogEntity.builder()
-                    .userId(userId).accuracyPercent(45).xpDelta(5.0).maeDelta(2.0)
+                    .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(45)).xpDelta(5.0).maeDelta(2.0)
                     .scoreBasis(ScoreBasis.RECORD_DEPTH).build());
 
             UserProfileResponse response = userService.getMyProfile(userId);
 
             assertThat(response.user().email()).isEqualTo("test@example.com");
             assertThat(response.profile().aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
-            assertThat(response.latestAccuracy().accuracyPercent()).isEqualTo(45);
+            assertThat(response.latestAccuracy().accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(45));
         }
 
         @Test
@@ -188,7 +188,7 @@ class UserServiceTest {
             userRepository.save(user);
             userProfileRepository.save(profile);
             accuracyLogRepository.save(AccuracyLogEntity.builder()
-                    .userId(userId).accuracyPercent(45).xpDelta(5.0).maeDelta(2.0)
+                    .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(45)).xpDelta(5.0).maeDelta(2.0)
                     .scoreBasis(ScoreBasis.RECORD_DEPTH).build());
             nicknameRepository.save(NicknameEntity.builder()
                     .userId(userId).nicknameType(NicknameType.SELF)
@@ -215,12 +215,12 @@ class UserServiceTest {
         @DisplayName("정확도 로그가 있으면 최신 정확도를 반환한다")
         void withLog() {
             accuracyLogRepository.save(AccuracyLogEntity.builder()
-                    .userId(userId).accuracyPercent(60).xpDelta(10.0).maeDelta(5.0)
+                    .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(60)).xpDelta(10.0).maeDelta(5.0)
                     .scoreBasis(ScoreBasis.BOTH).build());
 
             CurrentAccuracyResponse response = userService.getMyAccuracy(userId);
 
-            assertThat(response.accuracyPercent()).isEqualTo(60);
+            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(60));
         }
 
         @Test
@@ -228,7 +228,7 @@ class UserServiceTest {
         void noLog_returnsZero() {
             CurrentAccuracyResponse response = userService.getMyAccuracy(userId);
 
-            assertThat(response.accuracyPercent()).isEqualTo(0);
+            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(0));
         }
     }
 }

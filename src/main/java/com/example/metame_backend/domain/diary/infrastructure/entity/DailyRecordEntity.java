@@ -6,6 +6,7 @@ import lombok.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -27,14 +28,19 @@ public class DailyRecordEntity {
     private UUID userId;
 
     @CreatedDate
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "recorded_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "recorded_date", nullable = false, updatable = false)
+    private LocalDate recordedDate;
 
     public DailyRecord toDomain() {
         return DailyRecord.builder()
                 .recordId(recordId)
                 .userId(userId)
                 .createdAt(createdAt)
+                .recordedAt(createdAt)
+                .recordedDate(recordedDate)
                 .build();
     }
 
@@ -42,6 +48,18 @@ public class DailyRecordEntity {
         return DailyRecordEntity.builder()
                 .recordId(record.getRecordId())
                 .userId(record.getUserId())
+                .createdAt(record.getRecordedAt() != null ? record.getRecordedAt() : record.getCreatedAt())
+                .recordedDate(record.getRecordDate())
                 .build();
+    }
+
+    @PrePersist
+    void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+        if (recordedDate == null) {
+            recordedDate = createdAt.toLocalDate();
+        }
     }
 }

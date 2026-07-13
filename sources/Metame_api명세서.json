@@ -2363,9 +2363,9 @@
                 "$ref": "#/components/schemas/GenerateReportRequest"
               },
               "example": {
-                "report_type": "WEEK",
-                "target_start_date": "2026-05-10",
-                "target_end_date": "2026-05-10"
+                "report_type": "WEEKLY",
+                "period_start": "2026-05-10",
+                "period_end": "2026-05-10"
               }
             }
           },
@@ -2383,7 +2383,7 @@
                   "report": {
                     "report_id": "11111111-1111-4111-8111-111111111111",
                     "user_id": "11111111-1111-4111-8111-111111111111",
-                    "report_type": "WEEK",
+                    "report_type": "WEEKLY",
                     "content": {},
                     "created_at": "2026-05-10T09:00:00+09:00"
                   }
@@ -2467,14 +2467,13 @@
             "in": "query",
             "description": "리포트 유형 필터",
             "required": false,
-            "example": "WEEK",
+            "example": "WEEKLY",
             "schema": {
               "type": "string",
               "enum": [
-                "WEEK",
-                "MONTH",
-                "MY_REPORT",
-                "OBJECTIVE_FEEDBACK"
+                "WEEKLY",
+                "MONTHLY",
+                "LIFETIME"
               ]
             }
           },
@@ -2521,7 +2520,7 @@
                     {
                       "report_id": "11111111-1111-4111-8111-111111111111",
                       "user_id": "11111111-1111-4111-8111-111111111111",
-                      "report_type": "WEEK",
+                      "report_type": "WEEKLY",
                       "content": {},
                       "created_at": "2026-05-10T09:00:00+09:00"
                     }
@@ -2610,7 +2609,7 @@
                   "report": {
                     "report_id": "11111111-1111-4111-8111-111111111111",
                     "user_id": "11111111-1111-4111-8111-111111111111",
-                    "report_type": "WEEK",
+                    "report_type": "WEEKLY",
                     "content": {},
                     "created_at": "2026-05-10T09:00:00+09:00"
                   }
@@ -6600,7 +6599,7 @@
               "MONTHLY",
               "LIFETIME"
             ],
-            "example": "WEEK"
+            "example": "WEEKLY"
           },
           "content": {
             "type": "object",
@@ -6609,12 +6608,12 @@
             "properties": {},
             "example": "{\"strengths\":[\"problem_solving\"],\"growth_index\":12}"
           },
-          "target_start_date": {
+          "period_start": {
             "type": "string",
             "format": "date",
             "description": "리포트 생성 범위 시작"
           },
-          "target_end_date": {
+          "period_end": {
             "type": "string",
             "format": "date",
             "description": "리포트 끝 범위 시작"
@@ -6632,8 +6631,8 @@
           "report_type",
           "content",
           "created_at",
-          "target_start_date",
-          "target_end_date"
+          "period_start",
+          "period_end"
         ]
       },
       "CreateQuestCompletionRequest": {
@@ -6666,22 +6665,21 @@
         "properties": {
           "report_type": {
             "type": "string",
-            "description": "생성할 리포트 유형입니다. WEEK, MONTH, MY_REPORT는 ERD의 REPORTS.report_type과 대응합니다. OBJECTIVE_FEEDBACK은 객관화 미러 기반 피드백 리포트를 생성하기 위해 API 명세 v8 이후 추가된 확장 타입이며, DB 저장 시 REPORTS.content에 구조화해 저장합니다.",
+            "description": "생성할 리포트 유형입니다. WEEKLY, MONTHLY, LIFETIME은 ERD의 REPORTS.report_type과 대응합니다.",
             "enum": [
-              "WEEK",
-              "MONTH",
-              "MY_REPORT",
-              "OBJECTIVE_FEEDBACK"
+              "WEEKLY",
+              "MONTHLY",
+              "LIFETIME"
             ],
-            "example": "WEEK"
+            "example": "WEEKLY"
           },
-          "target_start_date": {
+          "period_start": {
             "type": "string",
             "description": "분석 시작일",
             "format": "date",
             "example": "2026-05-10"
           },
-          "target_end_date": {
+          "period_end": {
             "type": "string",
             "description": "분석 종료일",
             "format": "date",
@@ -6690,8 +6688,8 @@
         },
         "required": [
           "report_type",
-          "target_start_date",
-          "target_end_date"
+          "period_start",
+          "period_end"
         ]
       },
       "GenerateWeeklyBrainStructureRequest": {

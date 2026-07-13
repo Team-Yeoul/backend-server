@@ -133,7 +133,7 @@ class UserControllerTest {
         @DisplayName("현재 정확도를 조회할 수 있다")
         void success() throws Exception {
             given(userUseCase.getMyAccuracy(testUserId))
-                    .willReturn(CurrentAccuracyResponse.of(45, null));
+                    .willReturn(CurrentAccuracyResponse.of(java.math.BigDecimal.valueOf(45), null));
 
             mockMvc.perform(get("/v1/users/me/accuracy").with(user(testUser)))
                     .andExpect(status().isOk())

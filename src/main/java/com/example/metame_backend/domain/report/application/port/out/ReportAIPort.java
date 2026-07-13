@@ -9,8 +9,8 @@ public interface ReportAIPort {
 
     Map<String, Object> generateReportContent(
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate,
+            LocalDate periodStart,
+            LocalDate periodEnd,
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     );

@@ -42,22 +42,22 @@ public class ReportService implements ReportUseCase {
     @Override
     @Transactional
     public ReportResponse createReport(UUID userId, GenerateReportRequest request) {
-        if (request.targetEndDate().isBefore(request.targetStartDate())) {
+        if (request.periodEnd().isBefore(request.periodStart())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        if (reportRepository.existsByUserIdAndReportTypeAndTargetStartDateAndTargetEndDate(
+        if (reportRepository.existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
                 userId,
                 request.reportType(),
-                request.targetStartDate(),
-                request.targetEndDate()
+                request.periodStart(),
+                request.periodEnd()
         )) {
             throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
         }
 
         MetacognitionSummary metacognitionSummary = metacognitionAnalysisService.getUserSummary(
                 userId,
-                request.targetStartDate(),
-                request.targetEndDate()
+                request.periodStart(),
+                request.periodEnd()
         );
         Map<String, Object> objectiveCatalog = Map.of(
                 "badge_gate_passed", metacognitionSummary.isBadgeEligible(),
@@ -65,16 +65,16 @@ public class ReportService implements ReportUseCase {
         );
         Map<String, Object> content = reportAIPort.generateReportContent(
                 request.reportType(),
-                request.targetStartDate(),
-                request.targetEndDate(),
+                request.periodStart(),
+                request.periodEnd(),
                 buildPeriodSummaryComputed(metacognitionSummary),
                 objectiveCatalog
         );
         Report report = Report.builder()
                 .userId(userId)
                 .reportType(request.reportType())
-                .targetStartDate(request.targetStartDate())
-                .targetEndDate(request.targetEndDate())
+                .periodStart(request.periodStart())
+                .periodEnd(request.periodEnd())
                 .content(content)
                 .accuracy(0.0)
                 .nicknameUnlocked(false)

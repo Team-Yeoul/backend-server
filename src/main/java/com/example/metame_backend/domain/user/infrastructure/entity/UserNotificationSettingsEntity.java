@@ -1,25 +1,18 @@
 package com.example.metame_backend.domain.user.infrastructure.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import jakarta.persistence.*;
+import lombok.*;
 
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
- * 사용자 알림 설정 엔티티.
- * <p>
- * USERS 테이블과 1:1 관계이며, userId가 PK이자 FK 역할을 한다.
- * 사용자 생성 시 자동 생성되지 않고, 최초 PATCH 요청 시 upsert 된다.
+ * ERD USER_SETTINGS 매핑.
+ * 기존 NotificationSettings 포트와의 호환을 위해 클래스명은 유지한다.
  */
 @Entity
-@Table(name = "user_notification_settings")
+@Table(name = "user_settings")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
@@ -27,36 +20,66 @@ import java.util.UUID;
 public class UserNotificationSettingsEntity {
 
     @Id
-    @Column(name = "user_id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(name = "setting_id", updatable = false, nullable = false)
+    private UUID settingId;
+
+    @Column(name = "user_id", updatable = false, nullable = false, unique = true)
     private UUID userId;
 
-    @Column(name = "daily_question_enabled", nullable = false)
+    @Column(name = "push_enabled", nullable = false)
     @Builder.Default
-    private boolean dailyQuestionEnabled = true;
+    private boolean pushEnabled = true;
 
-    @Column(name = "report_enabled", nullable = false)
+    @Column(name = "daily_question_time", nullable = false)
     @Builder.Default
-    private boolean reportEnabled = true;
+    private LocalTime dailyQuestionTime = LocalTime.of(21, 0);
 
-    @Column(name = "marketing_enabled", nullable = false)
+    @Column(name = "timezone", nullable = false)
     @Builder.Default
-    private boolean marketingEnabled = false;
+    private String timezone = "Asia/Seoul";
 
-    /**
-     * 기본값으로 설정 객체를 생성한다 (최초 조회 시 DB에 없을 경우 사용).
-     */
+    @Column(name = "marketing_consent", nullable = false)
+    @Builder.Default
+    private boolean marketingConsent = false;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
     public static UserNotificationSettingsEntity defaultFor(UUID userId) {
         return UserNotificationSettingsEntity.builder()
                 .userId(userId)
                 .build();
     }
 
-    /**
-     * 알림 설정을 한 번에 갱신한다 (dirty checking으로 자동 저장).
-     */
     public void update(boolean dailyQuestionEnabled, boolean reportEnabled, boolean marketingEnabled) {
-        this.dailyQuestionEnabled = dailyQuestionEnabled;
-        this.reportEnabled = reportEnabled;
-        this.marketingEnabled = marketingEnabled;
+        this.pushEnabled = dailyQuestionEnabled || reportEnabled;
+        this.marketingConsent = marketingEnabled;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public boolean isDailyQuestionEnabled() {
+        return pushEnabled;
+    }
+
+    public boolean isReportEnabled() {
+        return pushEnabled;
+    }
+
+    public boolean isMarketingEnabled() {
+        return marketingConsent;
+    }
+
+    @PrePersist
+    void prePersist() {
+        if (updatedAt == null) {
+            updatedAt = LocalDateTime.now();
+        }
+        if (dailyQuestionTime == null) {
+            dailyQuestionTime = LocalTime.of(21, 0);
+        }
+        if (timezone == null || timezone.isBlank()) {
+            timezone = "Asia/Seoul";
+        }
     }
 }

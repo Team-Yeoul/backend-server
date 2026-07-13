@@ -2,13 +2,14 @@ package com.example.metame_backend.domain.user.presentation.dto.base;
 
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record AccuracyLogDto(
         UUID logId,
         UUID userId,
-        Integer accuracyPercent,
+        BigDecimal accuracyPercent,
         Double xpDelta,
         Double maeDelta,
         String scoreBasis,

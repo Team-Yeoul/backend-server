@@ -52,7 +52,7 @@ class OnboardingControllerTest {
         @DisplayName("정상 온보딩 제출 시 200과 결과를 반환한다")
         void success() throws Exception {
             given(onboardingUseCase.submitOnboarding(any(), any()))
-                    .willReturn(new OnboardingResultResponse(12, "나는 코딩으로 성장하는 사람이다."));
+                    .willReturn(new OnboardingResultResponse(java.math.BigDecimal.valueOf(12), "나는 코딩으로 성장하는 사람이다."));
 
             mockMvc.perform(post("/v1/onboarding")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -94,7 +94,7 @@ class OnboardingControllerTest {
         @DisplayName("온보딩 결과를 조회할 수 있다")
         void success() throws Exception {
             given(onboardingUseCase.getOnboardingResult(testUserId))
-                    .willReturn(new OnboardingResultResponse(45, "나는 성장하는 사람이다."));
+                    .willReturn(new OnboardingResultResponse(java.math.BigDecimal.valueOf(45), "나는 성장하는 사람이다."));
 
             mockMvc.perform(get("/v1/onboarding/result")
                             .with(user(testUser)))

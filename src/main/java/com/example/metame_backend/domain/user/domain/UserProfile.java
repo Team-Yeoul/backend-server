@@ -3,6 +3,8 @@ package com.example.metame_backend.domain.user.domain;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -21,6 +23,8 @@ public class UserProfile {
     private final String othersFeedback;     // 남한테 자주 듣는 말
     private final String favoriteThing;      // 내가 좋아한다고 생각하는 것
     private final String aiFirstSentence;    // AI가 생성한 첫 문장
+    private final Map<String, Object> accumulatedInsight;
+    private final LocalDateTime insightUpdatedAt;
 
     /**
      * 사용자 입력과 AI 분석 결과가 다른지 확인한다.

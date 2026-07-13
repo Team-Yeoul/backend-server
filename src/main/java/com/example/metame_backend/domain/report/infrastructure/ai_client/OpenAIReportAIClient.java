@@ -54,22 +54,22 @@ public class OpenAIReportAIClient implements ReportAIPort {
     @Override
     public Map<String, Object> generateReportContent(
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate,
+            LocalDate periodStart,
+            LocalDate periodEnd,
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) {
         try {
             String raw = callOpenAI(buildSystemPrompt(), buildUserPrompt(
-                    reportType, targetStartDate, targetEndDate, periodSummaryComputed, objectiveCatalog));
+                    reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog));
             Map<String, Object> content = objectMapper.readValue(
                     stripCodeFence(raw),
                     new TypeReference<>() {}
             );
-            return normalize(content, reportType, targetStartDate, targetEndDate, periodSummaryComputed, objectiveCatalog);
+            return normalize(content, reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
         } catch (Exception e) {
             log.warn("OpenAI report generation failed. Falling back to stub report content: {}", e.getMessage());
-            return fallback.generateReportContent(reportType, targetStartDate, targetEndDate, periodSummaryComputed, objectiveCatalog);
+            return fallback.generateReportContent(reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
         }
     }
 
@@ -98,8 +98,8 @@ public class OpenAIReportAIClient implements ReportAIPort {
     private Map<String, Object> normalize(
             Map<String, Object> content,
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate,
+            LocalDate periodStart,
+            LocalDate periodEnd,
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) {
@@ -115,8 +115,8 @@ public class OpenAIReportAIClient implements ReportAIPort {
         normalized.put("objective_catalog", objectiveCatalog);
         normalized.put("generated_by", "openai-report-ai");
         normalized.put("report_type", reportType.name());
-        normalized.put("target_start_date", targetStartDate.toString());
-        normalized.put("target_end_date", targetEndDate.toString());
+        normalized.put("period_start", periodStart.toString());
+        normalized.put("period_end", periodEnd.toString());
         return normalized;
     }
 
@@ -150,8 +150,8 @@ public class OpenAIReportAIClient implements ReportAIPort {
 
     private String buildUserPrompt(
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate,
+            LocalDate periodStart,
+            LocalDate periodEnd,
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) throws Exception {
@@ -167,8 +167,8 @@ public class OpenAIReportAIClient implements ReportAIPort {
                 %s
                 """.formatted(
                 reportType.name(),
-                targetStartDate,
-                targetEndDate,
+                periodStart,
+                periodEnd,
                 objectMapper.writeValueAsString(periodSummaryComputed),
                 objectMapper.writeValueAsString(objectiveCatalog)
         );

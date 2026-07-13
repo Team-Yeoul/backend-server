@@ -26,14 +26,14 @@ public class ReportRepositoryAdapter implements ReportRepositoryPort {
     }
 
     @Override
-    public boolean existsByUserIdAndReportTypeAndTargetStartDateAndTargetEndDate(
+    public boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
             UUID userId,
             ReportType reportType,
-            LocalDate targetStartDate,
-            LocalDate targetEndDate
+            LocalDate periodStart,
+            LocalDate periodEnd
     ) {
-        return reportJpaRepository.existsByUserIdAndReportTypeAndTargetStartDateAndTargetEndDate(
-                userId, reportType, targetStartDate, targetEndDate);
+        return reportJpaRepository.existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
+                userId, reportType, periodStart, periodEnd);
     }
 
     @Override
