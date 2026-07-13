@@ -66,13 +66,16 @@ public class OpenAIDiaryAIClient implements DiaryAIPort {
     }
 
     @Override
-    public String generateTailQuestion(String parentQuestionText, String userAnswer) {
+    public String generateTailQuestion(String parentQuestion, String parentAnswer) {
         String system = """
                 당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 코치입니다.
-                사용자의 답변을 바탕으로 더 깊은 자기 이해를 유도하는 후속 질문 하나를 생성합니다.
-                규칙: 왜/어떻게를 포함한 사고 탐색, 한 문장 질문만 출력.
+                사용자의 원 질문과 답변을 바탕으로 더 깊이 성찰할 꼬리 질문 하나를 생성합니다.
+                규칙: 질문 형태로 한 문장, 판단하지 않기, 질문만 출력.
                 """;
-        String user = "[원본 질문] %s\n[사용자 답변] %s".formatted(parentQuestionText, userAnswer);
+        String user = """
+                [원 질문] %s
+                [사용자 답변] %s
+                """.formatted(parentQuestion, parentAnswer != null ? parentAnswer : "아직 답변 없음");
         return callOpenAI(system, user);
     }
 
@@ -96,11 +99,6 @@ public class OpenAIDiaryAIClient implements DiaryAIPort {
                 trigger.getMaeScore(), trigger.getMaeTime(), trigger.getMaeSatisfaction()
         );
         return callOpenAI(system, user);
-    }
-
-    @Override
-    public double calculateBettingErrorMargin(MetacogTrigger trigger) {
-        return trigger.getAverageMae();
     }
 
     private String callOpenAI(String systemPrompt, String userPrompt) {

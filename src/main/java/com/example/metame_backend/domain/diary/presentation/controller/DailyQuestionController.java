@@ -1,7 +1,7 @@
 package com.example.metame_backend.domain.diary.presentation.controller;
 
 import com.example.metame_backend.domain.diary.application.port.in.DailyQuestionUseCase;
-import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateTailQuestionAnswerRequest;
+import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateTailAnswerRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.TailQuestionResponse;
 import com.example.metame_backend.domain.diary.presentation.dto.response.TodayQuestionResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
@@ -24,16 +24,14 @@ public class DailyQuestionController {
     @GetMapping("/today")
     public ResponseEntity<TodayQuestionResponse> getTodayQuestion(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        TodayQuestionResponse response = dailyQuestionUseCase.getTodayQuestion(userDetails.getUserId());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(dailyQuestionUseCase.getTodayQuestion(userDetails.getUserId()));
     }
 
     @PostMapping("/{questionId}/tail-questions")
     public ResponseEntity<TailQuestionResponse> createTailQuestion(
             @PathVariable UUID questionId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        TailQuestionResponse response = dailyQuestionUseCase.createTailQuestion(
-                userDetails.getUserId(), questionId);
+        TailQuestionResponse response = dailyQuestionUseCase.createTailQuestion(userDetails.getUserId(), questionId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -41,7 +39,7 @@ public class DailyQuestionController {
     public ResponseEntity<TailQuestionResponse> updateTailQuestionAnswer(
             @PathVariable UUID questionId,
             @PathVariable UUID tailId,
-            @Valid @RequestBody UpdateTailQuestionAnswerRequest request,
+            @Valid @RequestBody UpdateTailAnswerRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         TailQuestionResponse response = dailyQuestionUseCase.updateTailQuestionAnswer(
                 userDetails.getUserId(), questionId, tailId, request);

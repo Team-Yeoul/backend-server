@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.diary.presentation.dto.base;
 
 import com.example.metame_backend.domain.diary.domain.MetacogDomain;
+import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogTriggerEntity;
 
 import java.time.LocalDateTime;
@@ -10,6 +11,7 @@ public record MetacogTriggerDto(
         UUID triggerId,
         UUID recordId,
         MetacogDomain domain,
+        TriggerStatus status,
         double predictedScore,
         double predictedTimeMin,
         double predictedSatisfaction,
@@ -26,6 +28,7 @@ public record MetacogTriggerDto(
                 entity.getTriggerId(),
                 entity.getRecordId(),
                 entity.getDomain(),
+                entity.getStatus(),
                 entity.getPredictedScore(),
                 entity.getPredictedTimeMin(),
                 entity.getPredictedSatisfaction(),

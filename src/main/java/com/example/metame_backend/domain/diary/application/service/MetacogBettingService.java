@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.diary.application.service;
 
 import com.example.metame_backend.domain.diary.application.port.in.MetacogBettingUseCase;
+import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogBettingRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
@@ -27,13 +28,14 @@ public class MetacogBettingService implements MetacogBettingUseCase {
 
     private final MetacogBettingRepositoryPort metacogBettingRepository;
     private final MetacogTriggerRepositoryPort metacogTriggerRepository;
+    private final DailyRecordRepositoryPort dailyRecordRepository;
     private final DiaryAIPort diaryAIPort;
 
     @Override
     @Transactional
     public MetacogBettingResponse createMetacogBetting(UUID userId, CreateMetacogBettingRequest request) {
         MetacogTriggerEntity trigger = metacogTriggerRepository.findById(request.triggerId())
-                .filter(t -> t.getUserId().equals(userId))
+                .filter(t -> isTriggerOwner(t, userId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.METACOG_TRIGGER_NOT_FOUND));
 
         MetacogBettingEntity betting = MetacogBettingEntity.builder()
@@ -71,5 +73,11 @@ public class MetacogBettingService implements MetacogBettingUseCase {
         log.info("MetacogBetting result submitted: bettingId={}, isBankrupt={}, rewardCoin={}",
                 bettingId, isBankrupt, rewardCoin);
         return MetacogBettingResponse.of(betting);
+    }
+
+    private boolean isTriggerOwner(MetacogTriggerEntity trigger, UUID userId) {
+        return dailyRecordRepository.findById(trigger.getRecordId())
+                .map(record -> record.getUserId().equals(userId))
+                .orElse(false);
     }
 }

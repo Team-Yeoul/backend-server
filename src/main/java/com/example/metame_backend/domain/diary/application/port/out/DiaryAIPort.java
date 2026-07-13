@@ -7,9 +7,14 @@ public interface DiaryAIPort {
 
     String generateDailyQuestion(QuestionType questionType, String userContext);
 
-    String generateTailQuestion(String parentQuestionText, String userAnswer);
+    String generateTailQuestion(String parentQuestion, String parentAnswer);
 
     String generateMetacogInsight(MetacogTrigger trigger);
 
-    double calculateBettingErrorMargin(MetacogTrigger trigger);
+    default double calculateBettingErrorMargin(MetacogTrigger trigger) {
+        double scoreError = trigger.getMaeScore() != null ? trigger.getMaeScore() : 0.0;
+        double timeError = trigger.getMaeTime() != null ? trigger.getMaeTime() : 0.0;
+        double satisfactionError = trigger.getMaeSatisfaction() != null ? trigger.getMaeSatisfaction() : 0.0;
+        return (scoreError + timeError + satisfactionError) / 3.0;
+    }
 }

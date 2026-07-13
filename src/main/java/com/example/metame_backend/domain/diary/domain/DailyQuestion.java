@@ -4,7 +4,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.With;
 
-import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -15,9 +14,7 @@ public class DailyQuestion {
     private final UUID recordId;
     private final QuestionType questionType;
     private final String questionText;
-    private final AnswerType answerType;
     @With private final String userAnswer;
-    private final List<String> userAnswerTags;
     @With private final String emotionTag;
     @With private final String sceneDescription;
     @With private final boolean isMyselfMoment;
@@ -26,10 +23,10 @@ public class DailyQuestion {
 
     /**
      * 기록 깊이 점수를 산출한다.
-     * TAG_ONLY=1, SHORT_TEXT=2, DESCRIPTIVE=3, REASONING=4
+     * 태그만=1, 단답=2, 서술=3, 사고과정포함=4
      */
-    public static int calculateDepthScore(AnswerType answerType, String userAnswer) {
-        if (answerType == AnswerType.TAG || userAnswer == null || userAnswer.isBlank()) {
+    public static int calculateDepthScore(String userAnswer) {
+        if (userAnswer == null || userAnswer.isBlank()) {
             return 1;
         }
         int length = userAnswer.trim().length();

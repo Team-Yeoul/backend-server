@@ -5,7 +5,6 @@ import com.example.metame_backend.domain.diary.application.port.out.DailyQuestio
 import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
-import com.example.metame_backend.domain.diary.domain.AnswerType;
 import com.example.metame_backend.domain.diary.domain.DailyQuestion;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
 import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
@@ -15,6 +14,9 @@ import com.example.metame_backend.domain.diary.presentation.dto.request.CreateDa
 import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateDailyRecordRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRecordDetailResponse;
 import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRecordListResponse;
+import com.example.metame_backend.domain.metacognition.application.service.MetacognitionAnalysisService;
+import com.example.metame_backend.domain.metacognition.domain.MetacognitionSourceType;
+import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -24,12 +26,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -41,8 +46,10 @@ public class DailyRecordService implements DailyRecordUseCase {
     private final DailyQuestionRepositoryPort dailyQuestionRepository;
     private final MetacogTriggerRepositoryPort metacogTriggerRepository;
     private final DiaryAIPort diaryAIPort;
+    private final MetacognitionAnalysisService metacognitionAnalysisService;
 
     private static final QuestionType[] QUESTION_TYPES = QuestionType.values();
+    private static final Random RANDOM = new SecureRandom();
 
     @Override
     @Transactional
@@ -56,19 +63,16 @@ public class DailyRecordService implements DailyRecordUseCase {
                 .build();
         record = dailyRecordRepository.save(record);
 
-        QuestionType questionType = QUESTION_TYPES[new Random().nextInt(QUESTION_TYPES.length)];
+        QuestionType questionType = QUESTION_TYPES[RANDOM.nextInt(QUESTION_TYPES.length)];
         String questionText = diaryAIPort.generateDailyQuestion(questionType, null);
 
-        AnswerType answerType = request.answerType() != null ? request.answerType() : AnswerType.TEXT;
-        int depthScore = DailyQuestion.calculateDepthScore(answerType, request.userAnswer());
+        int depthScore = DailyQuestion.calculateDepthScore(request.userAnswer());
 
         DailyQuestionEntity question = DailyQuestionEntity.builder()
                 .recordId(record.getRecordId())
                 .questionType(questionType)
                 .questionText(questionText)
-                .answerType(answerType)
                 .userAnswer(request.userAnswer())
-                .userAnswerTags(request.userAnswerTags())
                 .emotionTag(request.emotionTag())
                 .sceneDescription(request.sceneDescription())
                 .isMyselfMoment(Boolean.TRUE.equals(request.isMyselfMoment()))
@@ -76,9 +80,21 @@ public class DailyRecordService implements DailyRecordUseCase {
                 .depthScore(depthScore)
                 .build();
         dailyQuestionRepository.save(question);
+        MetacognitionSummary metacognition = metacognitionAnalysisService.analyzeAndSave(
+                userId,
+                record.getRecordId(),
+                MetacognitionSourceType.DAILY_QUESTION,
+                question.getQuestionId(),
+                request.userAnswer()
+        );
 
         log.info("DailyRecord created: userId={}, recordId={}", userId, record.getRecordId());
-        return DailyRecordDetailResponse.of(record, List.of(question), List.of());
+        return DailyRecordDetailResponse.of(
+                record,
+                List.of(question),
+                List.of(),
+                Map.of(question.getQuestionId(), metacognition)
+        );
     }
 
     @Override
@@ -109,7 +125,7 @@ public class DailyRecordService implements DailyRecordUseCase {
         DailyRecordEntity record = findRecord(recordId, userId);
         List<DailyQuestionEntity> questions = dailyQuestionRepository.findByRecordId(recordId);
         List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
-        return DailyRecordDetailResponse.of(record, questions, triggers);
+        return DailyRecordDetailResponse.of(record, questions, triggers, getMetacognitionByQuestionId(questions));
     }
 
     @Override
@@ -120,25 +136,29 @@ public class DailyRecordService implements DailyRecordUseCase {
 
         if (!questions.isEmpty()) {
             DailyQuestionEntity question = questions.get(0);
-            AnswerType answerType = request.answerType() != null ? request.answerType() : question.getAnswerType();
             String userAnswer = request.userAnswer() != null ? request.userAnswer() : question.getUserAnswer();
-            int depthScore = DailyQuestion.calculateDepthScore(answerType, userAnswer);
+            int depthScore = DailyQuestion.calculateDepthScore(userAnswer);
 
             question.updateAnswer(
                     userAnswer,
-                    request.userAnswerTags() != null ? request.userAnswerTags() : question.getUserAnswerTags(),
                     request.emotionTag() != null ? request.emotionTag() : question.getEmotionTag(),
                     request.sceneDescription() != null ? request.sceneDescription() : question.getSceneDescription(),
                     request.isMyselfMoment() != null ? request.isMyselfMoment() : question.isMyselfMoment(),
                     request.myselfMomentDesc() != null ? request.myselfMomentDesc() : question.getMyselfMomentDesc(),
-                    answerType,
                     depthScore
             );
             dailyQuestionRepository.save(question);
+            metacognitionAnalysisService.analyzeAndSave(
+                    userId,
+                    recordId,
+                    MetacognitionSourceType.DAILY_QUESTION,
+                    question.getQuestionId(),
+                    userAnswer
+            );
         }
 
         List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
-        return DailyRecordDetailResponse.of(record, questions, triggers);
+        return DailyRecordDetailResponse.of(record, questions, triggers, getMetacognitionByQuestionId(questions));
     }
 
     @Override
@@ -156,5 +176,16 @@ public class DailyRecordService implements DailyRecordUseCase {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         return record;
+    }
+
+    private Map<UUID, MetacognitionSummary> getMetacognitionByQuestionId(List<DailyQuestionEntity> questions) {
+        return questions.stream()
+                .collect(Collectors.toMap(
+                        DailyQuestionEntity::getQuestionId,
+                        question -> metacognitionAnalysisService.getSourceSummary(
+                                MetacognitionSourceType.DAILY_QUESTION,
+                                question.getQuestionId()
+                        )
+                ));
     }
 }

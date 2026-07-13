@@ -1,7 +1,6 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.domain.NicknameType;
-import com.example.metame_backend.domain.user.domain.SubscriptionTier;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
@@ -50,7 +49,6 @@ class NicknameServiceTest {
                 .passwordHash("hash")
                 .role(UserRole.USER)
                 .birthDate(LocalDate.of(2000, 1, 1))
-                .subscriptionTier(SubscriptionTier.FREE)
                 .build());
     }
 

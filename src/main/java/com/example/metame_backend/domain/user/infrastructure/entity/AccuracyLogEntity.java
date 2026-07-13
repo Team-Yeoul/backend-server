@@ -42,13 +42,16 @@ public class AccuracyLogEntity {
     @Column(name = "score_basis", nullable = false)
     private ScoreBasis scoreBasis;
 
+    @Column(name = "record_id")
+    private UUID recordId;
+
+    @Column(name = "trigger_id")
+    private UUID triggerId;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    /**
-     * Entity를 도메인 모델로 변환한다.
-     */
     public AccuracyLog toDomain() {
         return AccuracyLog.builder()
                 .logId(logId)
@@ -57,13 +60,12 @@ public class AccuracyLogEntity {
                 .xpDelta(xpDelta)
                 .maeDelta(maeDelta)
                 .scoreBasis(scoreBasis)
+                .recordId(recordId)
+                .triggerId(triggerId)
                 .createdAt(createdAt)
                 .build();
     }
 
-    /**
-     * 도메인 모델로부터 Entity를 생성한다.
-     */
     public static AccuracyLogEntity fromDomain(AccuracyLog log) {
         return AccuracyLogEntity.builder()
                 .logId(log.getLogId())
@@ -72,6 +74,8 @@ public class AccuracyLogEntity {
                 .xpDelta(log.getXpDelta())
                 .maeDelta(log.getMaeDelta())
                 .scoreBasis(log.getScoreBasis())
+                .recordId(log.getRecordId())
+                .triggerId(log.getTriggerId())
                 .build();
     }
 }

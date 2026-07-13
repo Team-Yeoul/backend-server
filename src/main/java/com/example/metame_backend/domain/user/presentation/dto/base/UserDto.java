@@ -11,7 +11,6 @@ public record UserDto(
         String email,
         String role,
         LocalDate birthDate,
-        String subscriptionTier,
         LocalDateTime createdAt
 ) {
     public static UserDto from(UserEntity entity) {
@@ -20,7 +19,6 @@ public record UserDto(
                 entity.getEmail(),
                 entity.getRole().name(),
                 entity.getBirthDate(),
-                entity.getSubscriptionTier().name(),
                 entity.getCreatedAt()
         );
     }
