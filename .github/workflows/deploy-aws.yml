@@ -115,6 +115,20 @@ jobs:
         run: |
           set -euo pipefail
 
+          jq \
+            --arg image "${IMAGE_URI}" \
+            '.image = $imgae' \
+            primary-container.json \
+            > updated-primary-container.json
+
+          cat upadted-primary-container.json
+
+      - name: Deploy to ECS Express Mode
+        if: ${{ vars.ECS_SERVICE_ARN != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          
           aws ecs update-express-gateway-service \
             --service-arn "${{ vars.ECS_SERVICE_ARN }}" \
             --primary-container file://updated-primary-container.json \
