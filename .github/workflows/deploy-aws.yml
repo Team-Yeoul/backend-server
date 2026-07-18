@@ -1,0 +1,123 @@
+name: Deploy Metame Backend to AWS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: metame-backend-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_REPOSITORY: yeoul/metame-backend
+
+jobs:
+  test-build-deploy:
+    name: Test, Build and Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.0
+
+      - name: Run backend tests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew test
+          elif [ -f "./mvnw" ]; then
+            chmod +x ./mvnw
+            ./mvnw test
+          elif [ -f "./pom.xml" ]; then
+            mvn test
+          else 
+            echo "Gradle 또는 Maven 프로젝트를 찾지 못했습니다."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v6.2.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Update AWS CLI v2
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          curl -fsSL \
+            "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
+            -o awscliv2.zip
+
+          unzip -q awscliv2.zip
+          sudo ./aws/install --update
+          aws --version
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2.1.6
+
+      - name: Build and push Docker image
+        id: build-image
+        shell: bash
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+          LATEST_IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
+
+          docker build \
+            --platform linux/amd64 \
+            -t "${IMAGE_URI}" \
+            -t "${LATEST_IMAGE_URI}" \
+            .
+
+          docker push "${IMAGE_URI}"
+          docker push "${LATEST_IMAGE_URI}"
+
+          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+
+      - name: Read current ECS Express container configuration
+        if: ${{ vars.ECS_SERVICE_ARN != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          aws ecs describe-express-gateway-service \
+            --service-arn "${{ vars.ECS_SERVICE_ARN }}" \
+            --region "${AWS_REGION}" \
+            --query "service.activeConfigurations[0].primaryContainer" \
+            --output json \
+            > primary-container.json
+
+      - name: Replace container Image
+        if: ${{ vars.ECS_SERVICE_ARN != '' }}
+        shell: bash
+        env:
+          IMAGE_URI: ${{ steps.build-image.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+
+          aws ecs update-express-gateway-service \
+            --service-arn "${{ vars.ECS_SERVICE_ARN }}" \
+            --primary-container file://updated-primary-container.json \
+            --monitor-resources DEPLOYMENT \
+            --monitor-mode TEXT_ONLY \
+            --region "${AWS_REGION}"
