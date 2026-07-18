@@ -3,14 +3,18 @@ package com.example.metame_backend.domain.user.application.service;
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
 import com.example.metame_backend.domain.user.presentation.dto.base.AccuracyLogDto;
+import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserProfileDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -36,6 +40,7 @@ public class UserService implements UserUseCase {
     private final UserProfileRepositoryPort userProfileRepository;
     private final AccuracyLogRepositoryPort accuracyLogRepository;
     private final NicknameRepositoryPort nicknameRepository;
+    private final NotificationSettingsRepositoryPort notificationSettingsRepository;
     private final StringRedisTemplate redisTemplate;
     private final JwtProvider jwtProvider;
 
@@ -111,6 +116,23 @@ public class UserService implements UserUseCase {
                 latestLog != null ? latestLog.getAccuracyPercent() : BigDecimal.ZERO,
                 latestLog != null ? AccuracyLogDto.from(latestLog) : null
         );
+    }
+
+    @Override
+    public NotificationSettingDto getMyNotificationSettings(UUID userId) {
+        UserNotificationSettingsEntity settings = notificationSettingsRepository.findByUserId(userId)
+                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
+        return NotificationSettingDto.from(settings);
+    }
+
+    @Override
+    @Transactional
+    public NotificationSettingDto updateMyNotificationSettings(UUID userId, UpdateNotificationSettingsRequest request) {
+        UserNotificationSettingsEntity settings = notificationSettingsRepository.findByUserId(userId)
+                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
+        settings.update(request.dailyQuestionEnabled(), request.reportEnabled(), request.marketingEnabled());
+        UserNotificationSettingsEntity saved = notificationSettingsRepository.save(settings);
+        return NotificationSettingDto.from(saved);
     }
 
     private UserEntity findUserById(UUID userId) {

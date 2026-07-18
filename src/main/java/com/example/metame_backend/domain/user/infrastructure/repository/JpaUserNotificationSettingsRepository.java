@@ -9,9 +9,9 @@ import java.util.UUID;
 /**
  * JPA 기반 알림 설정 저장소.
  * <p>
- * userId가 PK이므로 findById(userId)로 직접 조회, deleteById(userId)로 직접 삭제.
+ * PK는 setting_id이고 user_id는 UNIQUE 컬럼이므로, findByUserId/deleteByUserId는
+ * Spring Data JPA 메서드 이름 파생 쿼리로 동작한다 (JpaRepository의 findById와는 다름).
  */
 public interface JpaUserNotificationSettingsRepository
         extends JpaRepository<UserNotificationSettingsEntity, UUID>, NotificationSettingsRepositoryPort {
-    // JpaRepository의 findById, save, deleteById가 Port 메서드와 시그니처 일치
 }

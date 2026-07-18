@@ -17,7 +17,7 @@ class NicknameTest {
                 .nicknameId(UUID.randomUUID())
                 .userId(UUID.randomUUID())
                 .nicknameType(type)
-                .nickname("테스트별명")
+                .monsterId(UUID.randomUUID())
                 .reason("테스트이유")
                 .createdBy(type == NicknameType.AI ? null : UUID.randomUUID())
                 .createdAt(LocalDateTime.now())

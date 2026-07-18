@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.With;
 
+import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -14,7 +15,9 @@ public class DailyQuestion {
     private final UUID recordId;
     private final QuestionType questionType;
     private final String questionText;
+    @With private final AnswerType answerType;
     @With private final String userAnswer;
+    @With private final List<String> userAnswerTags;
     @With private final String emotionTag;
     @With private final String sceneDescription;
     @With private final boolean isMyselfMoment;

@@ -1,7 +1,5 @@
 package com.example.metame_backend.domain.report.domain;
 
-import com.example.metame_backend.domain.report.domain.analysis.ReportAnalysis;
-import com.example.metame_backend.domain.report.domain.analysis.ReportProfile;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -26,8 +24,6 @@ public class Report {
     private final String nicknameOthers;
     private final String nicknameAI;
     private final Boolean dayZeroUnlocked;
-    private final ReportProfile reportProfile;
-    private final ReportAnalysis reportAnalysis;
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
 

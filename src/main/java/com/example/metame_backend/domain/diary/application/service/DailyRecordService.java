@@ -72,6 +72,7 @@ public class DailyRecordService implements DailyRecordUseCase {
                 .recordId(record.getRecordId())
                 .questionType(questionType)
                 .questionText(questionText)
+                .answerType(request.resolvedAnswerType())
                 .userAnswer(request.userAnswer())
                 .emotionTag(request.emotionTag())
                 .sceneDescription(request.sceneDescription())
@@ -79,6 +80,7 @@ public class DailyRecordService implements DailyRecordUseCase {
                 .myselfMomentDesc(request.myselfMomentDesc())
                 .depthScore(depthScore)
                 .build();
+        question.setUserAnswerTagsList(request.userAnswerTags());
         dailyQuestionRepository.save(question);
         MetacognitionSummary metacognition = metacognitionAnalysisService.analyzeAndSave(
                 userId,
@@ -140,7 +142,9 @@ public class DailyRecordService implements DailyRecordUseCase {
             int depthScore = DailyQuestion.calculateDepthScore(userAnswer);
 
             question.updateAnswer(
+                    request.answerType() != null ? request.answerType() : question.getAnswerType(),
                     userAnswer,
+                    request.userAnswerTags() != null ? request.userAnswerTags() : question.getUserAnswerTagsList(),
                     request.emotionTag() != null ? request.emotionTag() : question.getEmotionTag(),
                     request.sceneDescription() != null ? request.sceneDescription() : question.getSceneDescription(),
                     request.isMyselfMoment() != null ? request.isMyselfMoment() : question.isMyselfMoment(),

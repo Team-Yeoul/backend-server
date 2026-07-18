@@ -13,6 +13,7 @@ import com.example.metame_backend.domain.user.presentation.dto.response.CurrentA
 import com.example.metame_backend.domain.user.presentation.dto.response.UserProfileResponse;
 import com.example.metame_backend.domain.user.support.FakeAccuracyLogRepository;
 import com.example.metame_backend.domain.user.support.FakeNicknameRepository;
+import com.example.metame_backend.domain.user.support.FakeNotificationSettingsRepository;
 import com.example.metame_backend.domain.user.support.FakeUserProfileRepository;
 import com.example.metame_backend.domain.user.support.FakeUserRepository;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -50,6 +51,7 @@ class UserServiceTest {
     private FakeUserProfileRepository userProfileRepository;
     private FakeAccuracyLogRepository accuracyLogRepository;
     private FakeNicknameRepository nicknameRepository;
+    private FakeNotificationSettingsRepository notificationSettingsRepository;
     private UserService userService;
 
     private UUID userId;
@@ -62,9 +64,10 @@ class UserServiceTest {
         userProfileRepository = new FakeUserProfileRepository();
         accuracyLogRepository = new FakeAccuracyLogRepository();
         nicknameRepository = new FakeNicknameRepository();
+        notificationSettingsRepository = new FakeNotificationSettingsRepository();
         userService = new UserService(
                 userRepository, userProfileRepository, accuracyLogRepository,
-                nicknameRepository, redisTemplate, jwtProvider);
+                nicknameRepository, notificationSettingsRepository, redisTemplate, jwtProvider);
 
         userId = UUID.randomUUID();
         user = UserEntity.builder()
@@ -192,7 +195,7 @@ class UserServiceTest {
                     .scoreBasis(ScoreBasis.RECORD_DEPTH).build());
             nicknameRepository.save(NicknameEntity.builder()
                     .userId(userId).nicknameType(NicknameType.SELF)
-                    .nickname("탐구자").reason("이유").createdBy(userId).build());
+                    .monsterId(UUID.randomUUID()).reason("이유").createdBy(userId).build());
 
             given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);

@@ -1,6 +1,8 @@
 package com.example.metame_backend.domain.user.application.port.in;
 
+import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
 
 import java.util.UUID;
@@ -18,4 +20,8 @@ public interface UserUseCase {
     TermsResponse getTerms();
 
     CurrentAccuracyResponse getMyAccuracy(UUID userId);
+
+    NotificationSettingDto getMyNotificationSettings(UUID userId);
+
+    NotificationSettingDto updateMyNotificationSettings(UUID userId, UpdateNotificationSettingsRequest request);
 }

@@ -12,8 +12,8 @@ public record CreateNicknameRequest(
         @NotNull
         NicknameType nicknameType,
 
-        @NotBlank @Size(min = 1, max = 50)
-        String nickname,
+        @NotNull
+        UUID monsterId,
 
         @NotBlank @Size(min = 1, max = 200)
         String reason
@@ -22,7 +22,7 @@ public record CreateNicknameRequest(
         return NicknameEntity.builder()
                 .userId(targetUserId)
                 .nicknameType(nicknameType)
-                .nickname(nickname)
+                .monsterId(monsterId)
                 .reason(reason)
                 .createdBy(createdByUserId)
                 .build();

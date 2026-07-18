@@ -60,11 +60,12 @@ class NicknameServiceTest {
         @DisplayName("OTHERS 타입 별명을 다른 사용자가 생성할 수 있다")
         void others_createdByAnother_success() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, "행동대장", "항상 먼저 실행에 옮깁니다");
+            UUID monsterId = UUID.randomUUID();
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, monsterId, "항상 먼저 실행에 옮깁니다");
 
             NicknameResponse response = nicknameService.createNickname(targetUserId, creatorUserId, request);
 
-            assertThat(response.nickname().nickname()).isEqualTo("행동대장");
+            assertThat(response.nickname().monsterId()).isEqualTo(monsterId);
             assertThat(response.nickname().nicknameType()).isEqualTo("OTHERS");
         }
 
@@ -72,7 +73,7 @@ class NicknameServiceTest {
         @DisplayName("SELF 타입은 본인만 생성할 수 있다")
         void self_createdBySelf_success() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, "탐구자", "스스로 탐구하는 사람");
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, UUID.randomUUID(), "스스로 탐구하는 사람");
 
             NicknameResponse response = nicknameService.createNickname(targetUserId, targetUserId, request);
 
@@ -83,7 +84,7 @@ class NicknameServiceTest {
         @DisplayName("SELF 타입을 다른 사용자가 생성하면 FORBIDDEN 예외가 발생한다")
         void self_createdByOther_throwsForbidden() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, "탐구자", "스스로 탐구하는 사람");
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, UUID.randomUUID(), "스스로 탐구하는 사람");
 
             assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
                     .isInstanceOf(BusinessException.class)
@@ -95,7 +96,7 @@ class NicknameServiceTest {
         @DisplayName("AI 타입은 API로 생성할 수 없고 FORBIDDEN 예외가 발생한다")
         void ai_throwsForbidden() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.AI, "AI별명", "AI가 생성함");
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.AI, UUID.randomUUID(), "AI가 생성함");
 
             assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
                     .isInstanceOf(BusinessException.class)
@@ -106,7 +107,7 @@ class NicknameServiceTest {
         @Test
         @DisplayName("존재하지 않는 사용자에게 별명 생성하면 USER_NOT_FOUND 예외가 발생한다")
         void targetNotFound_throwsUserNotFound() {
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, "행동대장", "이유");
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, UUID.randomUUID(), "이유");
 
             assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
                     .isInstanceOf(BusinessException.class)
@@ -119,12 +120,15 @@ class NicknameServiceTest {
     @DisplayName("별명 목록 조회")
     class GetNicknames {
 
+        private UUID monsterId;
+
         @BeforeEach
         void setUp() {
             registerTargetUser();
+            monsterId = UUID.randomUUID();
             nicknameRepository.save(NicknameEntity.builder()
                     .userId(targetUserId).nicknameType(NicknameType.OTHERS)
-                    .nickname("행동대장").reason("항상 먼저 실행에 옮깁니다").createdBy(creatorUserId).build());
+                    .monsterId(monsterId).reason("항상 먼저 실행에 옮깁니다").createdBy(creatorUserId).build());
         }
 
         @Test
@@ -133,7 +137,7 @@ class NicknameServiceTest {
             NicknameListResponse response = nicknameService.getNicknames(targetUserId, null, 1, 10);
 
             assertThat(response.nicknames()).hasSize(1);
-            assertThat(response.nicknames().get(0).nickname()).isEqualTo("행동대장");
+            assertThat(response.nicknames().get(0).monsterId()).isEqualTo(monsterId);
         }
 
         @Test
