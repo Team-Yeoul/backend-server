@@ -10,9 +10,9 @@ import java.util.UUID;
  */
 public interface NotificationSettingsRepositoryPort {
 
-    Optional<UserNotificationSettingsEntity> findById(UUID userId);
+    Optional<UserNotificationSettingsEntity> findByUserId(UUID userId);
 
     UserNotificationSettingsEntity save(UserNotificationSettingsEntity settings);
 
-    void deleteById(UUID userId);
+    void deleteByUserId(UUID userId);
 }

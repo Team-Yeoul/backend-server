@@ -38,9 +38,9 @@ class JpaNicknameRepositoryTest {
         userId = user.getUserId();
 
         em.persist(NicknameEntity.builder().userId(userId).nicknameType(NicknameType.SELF)
-                .nickname("탐구자").reason("이유1").createdBy(userId).build());
+                .monsterId(UUID.randomUUID()).reason("이유1").createdBy(userId).build());
         em.persist(NicknameEntity.builder().userId(userId).nicknameType(NicknameType.OTHERS)
-                .nickname("행동대장").reason("이유2").createdBy(UUID.randomUUID()).build());
+                .monsterId(UUID.randomUUID()).reason("이유2").createdBy(UUID.randomUUID()).build());
         em.flush();
     }
 

@@ -13,7 +13,7 @@ public class FakeNotificationSettingsRepository implements NotificationSettingsR
     private final Map<UUID, UserNotificationSettingsEntity> store = new LinkedHashMap<>();
 
     @Override
-    public Optional<UserNotificationSettingsEntity> findById(UUID userId) {
+    public Optional<UserNotificationSettingsEntity> findByUserId(UUID userId) {
         return Optional.ofNullable(store.get(userId));
     }
 
@@ -24,7 +24,7 @@ public class FakeNotificationSettingsRepository implements NotificationSettingsR
     }
 
     @Override
-    public void deleteById(UUID userId) {
+    public void deleteByUserId(UUID userId) {
         store.remove(userId);
     }
 }

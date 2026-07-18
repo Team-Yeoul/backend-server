@@ -9,7 +9,7 @@ public record NicknameDto(
         UUID nicknameId,
         UUID userId,
         String nicknameType,
-        String nickname,
+        UUID monsterId,
         String reason,
         UUID createdBy,
         LocalDateTime createdAt
@@ -19,7 +19,7 @@ public record NicknameDto(
                 entity.getNicknameId(),
                 entity.getUserId(),
                 entity.getNicknameType().name(),
-                entity.getNickname(),
+                entity.getMonsterId(),
                 entity.getReason(),
                 entity.getCreatedBy(),
                 entity.getCreatedAt()

@@ -17,7 +17,7 @@ class NicknameEntityTest {
                 .nicknameId(UUID.randomUUID())
                 .userId(UUID.randomUUID())
                 .nicknameType(type)
-                .nickname("탐구자")
+                .monsterId(UUID.randomUUID())
                 .reason("항상 질문합니다")
                 .createdBy(UUID.randomUUID())
                 .build();
@@ -30,7 +30,7 @@ class NicknameEntityTest {
 
         Nickname domain = entity.toDomain();
 
-        assertThat(domain.getNickname()).isEqualTo("탐구자");
+        assertThat(domain.getMonsterId()).isEqualTo(entity.getMonsterId());
         assertThat(domain.getNicknameType()).isEqualTo(NicknameType.OTHERS);
         assertThat(domain.getReason()).isEqualTo("항상 질문합니다");
     }
@@ -39,18 +39,19 @@ class NicknameEntityTest {
     @DisplayName("fromDomain()은 도메인 객체로부터 Entity를 생성한다")
     void fromDomain() {
         UUID userId = UUID.randomUUID();
+        UUID monsterId = UUID.randomUUID();
         Nickname domain = Nickname.builder()
                 .nicknameId(UUID.randomUUID())
                 .userId(userId)
                 .nicknameType(NicknameType.SELF)
-                .nickname("분석가")
+                .monsterId(monsterId)
                 .reason("스스로 분석합니다")
                 .createdBy(userId)
                 .build();
 
         NicknameEntity entity = NicknameEntity.fromDomain(domain);
 
-        assertThat(entity.getNickname()).isEqualTo("분석가");
+        assertThat(entity.getMonsterId()).isEqualTo(monsterId);
         assertThat(entity.getNicknameType()).isEqualTo(NicknameType.SELF);
         assertThat(entity.getUserId()).isEqualTo(userId);
     }
@@ -61,7 +62,7 @@ class NicknameEntityTest {
         NicknameEntity entity = NicknameEntity.builder()
                 .userId(UUID.randomUUID())
                 .nicknameType(NicknameType.AI)
-                .nickname("AI별명")
+                .monsterId(UUID.randomUUID())
                 .reason("AI 생성")
                 .createdBy(null)
                 .build();

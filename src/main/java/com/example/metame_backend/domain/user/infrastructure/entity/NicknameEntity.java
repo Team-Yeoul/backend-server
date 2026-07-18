@@ -33,8 +33,8 @@ public class NicknameEntity {
     @Column(name = "nickname_type", nullable = false)
     private NicknameType nicknameType;
 
-    @Column(name = "nickname", nullable = false, length = 50)
-    private String nickname;
+    @Column(name = "monster_id", nullable = false)
+    private UUID monsterId;
 
     @Column(name = "reason", nullable = false, length = 200)
     private String reason;
@@ -54,7 +54,7 @@ public class NicknameEntity {
                 .nicknameId(nicknameId)
                 .userId(userId)
                 .nicknameType(nicknameType)
-                .nickname(nickname)
+                .monsterId(monsterId)
                 .reason(reason)
                 .createdBy(createdBy)
                 .createdAt(createdAt)
@@ -69,7 +69,7 @@ public class NicknameEntity {
                 .nicknameId(nickname.getNicknameId())
                 .userId(nickname.getUserId())
                 .nicknameType(nickname.getNicknameType())
-                .nickname(nickname.getNickname())
+                .monsterId(nickname.getMonsterId())
                 .reason(nickname.getReason())
                 .createdBy(nickname.getCreatedBy())
                 .build();

@@ -18,7 +18,7 @@ public class Nickname {
     private final UUID nicknameId;
     private final UUID userId;           // 별명을 받은 사용자
     private final NicknameType nicknameType; // SELF, AI, OTHERS
-    private final String nickname;       // 별명 텍스트
+    private final UUID monsterId;        // 도감에서 선택한 칭호(몬스터) ID — MIRROR_MONSTERS 참조, 자유 텍스트 아님
     private final String reason;         // 별명 이유
     private final UUID createdBy;        // 작성자 (AI 생성 시 null)
     private final LocalDateTime createdAt;

@@ -57,17 +57,18 @@ class NicknameControllerTest {
         @Test
         @DisplayName("OTHERS 타입 별명을 생성하면 201을 반환한다")
         void success() throws Exception {
+            UUID monsterId = UUID.randomUUID();
             NicknameDto dto = new NicknameDto(UUID.randomUUID(), targetUserId,
-                    "OTHERS", "행동대장", "항상 먼저 실행합니다", testUserId, null);
+                    "OTHERS", monsterId, "항상 먼저 실행합니다", testUserId, null);
             given(nicknameUseCase.createNickname(eq(targetUserId), eq(testUserId), any()))
                     .willReturn(NicknameResponse.of(dto));
 
             mockMvc.perform(post("/v1/users/{userId}/nicknames", targetUserId)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"nickname_type\":\"OTHERS\",\"nickname\":\"행동대장\",\"reason\":\"항상 먼저 실행합니다\"}")
+                            .content("{\"nickname_type\":\"OTHERS\",\"monster_id\":\"" + monsterId + "\",\"reason\":\"항상 먼저 실행합니다\"}")
                             .with(user(testUser)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.nickname.nickname").value("행동대장"));
+                    .andExpect(jsonPath("$.nickname.monster_id").value(monsterId.toString()));
         }
 
         @Test
@@ -78,7 +79,7 @@ class NicknameControllerTest {
 
             mockMvc.perform(post("/v1/users/{userId}/nicknames", UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"nickname_type\":\"OTHERS\",\"nickname\":\"별명\",\"reason\":\"이유\"}")
+                            .content("{\"nickname_type\":\"OTHERS\",\"monster_id\":\"" + UUID.randomUUID() + "\",\"reason\":\"이유\"}")
                             .with(user(testUser)))
                     .andExpect(status().isNotFound());
         }
@@ -91,7 +92,7 @@ class NicknameControllerTest {
 
             mockMvc.perform(post("/v1/users/{userId}/nicknames", targetUserId)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"nickname_type\":\"AI\",\"nickname\":\"AI별명\",\"reason\":\"이유\"}")
+                            .content("{\"nickname_type\":\"AI\",\"monster_id\":\"" + UUID.randomUUID() + "\",\"reason\":\"이유\"}")
                             .with(user(testUser)))
                     .andExpect(status().isForbidden());
         }
@@ -104,15 +105,16 @@ class NicknameControllerTest {
         @Test
         @DisplayName("내 별명 목록을 페이징 조회할 수 있다")
         void success() throws Exception {
+            UUID monsterId = UUID.randomUUID();
             NicknameDto dto = new NicknameDto(UUID.randomUUID(), testUserId,
-                    "SELF", "탐구자", "이유", testUserId, null);
+                    "SELF", monsterId, "이유", testUserId, null);
             given(nicknameUseCase.getNicknames(eq(testUserId), any(), eq(1), eq(20)))
                     .willReturn(new NicknameListResponse(
                             new PageInfo(1, 1, 1, 20), List.of(dto)));
 
             mockMvc.perform(get("/v1/users/me/nicknames").with(user(testUser)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.nicknames[0].nickname").value("탐구자"));
+                    .andExpect(jsonPath("$.nicknames[0].monster_id").value(monsterId.toString()));
         }
     }
 }
