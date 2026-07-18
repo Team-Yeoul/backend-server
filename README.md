@@ -162,26 +162,6 @@ src/main/java/com/example/metame_backend/
 
 ---
 
-## 빠른 시작
-
-```bash
-# 1. 저장소 클론
-git clone <repo-url>
-cd MetaMe_Backend
-
-# 2. 환경 변수 파일 생성 (.env 섹션 참고)
-cp .env.example .env
-
-# 3. 실행 (Gradle Wrapper 사용)
-./gradlew bootRun
-```
-
-- 기본 포트: `8080` (`SERVER_PORT` 환경변수로 변경 가능)
-- 개발 시 `AI_PROVIDER=stub`으로 두면 AI API 키 없이 실행 가능
-- DB는 Supabase PostgreSQL, 캐시는 Upstash Redis에 연결 (`.env` 설정 필요)
-
----
-
 ## 환경 변수
 
 `.env` 파일에 설정. `application.yml`이 `optional:file:.env[.properties]`로 자동 로드.
