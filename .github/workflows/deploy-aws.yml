@@ -94,44 +94,68 @@ jobs:
 
           echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
 
-      - name: Read current ECS Express container configuration
-        if: ${{ vars.ECS_SERVICE_ARN != '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          aws ecs describe-express-gateway-service \
-            --service-arn "${{ vars.ECS_SERVICE_ARN }}" \
-            --region "${AWS_REGION}" \
-            --query "service.activeConfigurations[0].primaryContainer" \
-            --output json \
-            > primary-container.json
-
-      - name: Replace container Image
-        if: ${{ vars.ECS_SERVICE_ARN != '' }}
+      - name: Deploy image to EC2 through SSM
         shell: bash
         env:
-          IMAGE_URI: ${{ steps.build-image.outputs.image_uri }}
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
 
-          jq \
-            --arg image "${IMAGE_URI}" \
-            '.image = $imgae' \
-            primary-container.json \
-            > updated-primary-container.json
+          PARAMETERS=$(jq -n \
+            --arg command "/opt/metame/deploy.sh ${IMAGE_TAG}" \
+            '{
+              commands: [$command],
+              executionTimeout: ["900"]
+            }')
 
-          cat upadted-primary-container.json
+          COMMAND_ID=$(aws ssm send-command \
+            --region "${AWS_REGION}" \
+            --instance-ids "${INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy Metame backend ${IMAGE_TAG}" \
+            --parameters "${PARAMETERS}" \
+            --query "Command.CommandId" \
+            --output text)
 
-      - name: Deploy to ECS Express Mode
-        if: ${{ vars.ECS_SERVICE_ARN != '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          
-          aws ecs update-express-gateway-service \
-            --service-arn "${{ vars.ECS_SERVICE_ARN }}" \
-            --primary-container file://updated-primary-container.json \
-            --monitor-resources DEPLOYMENT \
-            --monitor-mode TEXT_ONLY \
-            --region "${AWS_REGION}"
+          echo "SSM Command ID: ${COMMAND_ID}"
+
+          STATUS="Pending"
+
+          for attempt in $(seq 1 120); do
+            STATUS=$(aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${COMMAND_ID}" \
+              --instance-id "${INSTANCE_ID}" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: ${STATUS}"
+
+            case "${STATUS}" in
+              Success)
+                break
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                break
+                ;;
+            esac
+
+            sleep 5
+          done
+
+          aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --query '{
+              Status: Status,
+              StandardOutput: StandardOutputContent,
+              StandardError: StandardErrorContent
+            }' \
+            --output json
+
+          if [[ "${STATUS}" != "Success" ]]; then
+            echo "EC2 deployment failed with status: ${STATUS}" >&2
+            exit 1
+          fi
