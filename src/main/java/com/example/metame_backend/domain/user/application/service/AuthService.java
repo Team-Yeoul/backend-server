@@ -3,7 +3,7 @@ package com.example.metame_backend.domain.user.application.service;
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
 import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -51,15 +51,14 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
         }
 
-        // 만 14세 미만 가입 차단 (개인정보보호법 제22조)
         LocalDate birthDate = request.birthDate();
         if (birthDate.plusYears(14).isAfter(LocalDate.now())) {
             throw new BusinessException(ErrorCode.USER_UNDERAGE);
         }
 
         String passwordHash = passwordEncoder.encode(request.password());
-        UserEntity user = request.toEntity(passwordHash);
-        UserEntity savedUser = userRepository.save(user);
+        User user = request.toDomain(passwordHash);
+        User savedUser = userRepository.save(user);
 
         String accessToken = jwtProvider.generateAccessToken(savedUser.getUserId(), savedUser.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(savedUser.getUserId());
@@ -84,12 +83,12 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
 
-        Optional<UserEntity> userOpt = userRepository.findByEmail(request.email());
+        Optional<User> userOpt = userRepository.findByEmail(request.email());
         if (userOpt.isEmpty() || !passwordEncoder.matches(request.password(), userOpt.get().getPasswordHash())) {
             recordLoginFailure(loginFailKey);
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
-        UserEntity user = userOpt.get();
+        User user = userOpt.get();
         redisTemplate.delete(loginFailKey);
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
@@ -120,7 +119,7 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
 
-        UserEntity user = userRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
@@ -145,8 +144,7 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
 
-        // User Enumeration 방지 — 계정 존재 여부와 무관하게 동일 응답 반환
-        Optional<UserEntity> userOpt = userRepository.findByEmail(request.email());
+        Optional<User> userOpt = userRepository.findByEmail(request.email());
         if (userOpt.isEmpty()) {
             log.info("Password reset requested for non-existent email (suppressed)");
             return;
@@ -184,11 +182,10 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
 
-        UserEntity user = userRepository.findByEmail(request.email())
+        User user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
-        userRepository.save(user);
+        userRepository.save(user.withPasswordHash(passwordEncoder.encode(request.newPassword())));
         redisTemplate.delete(otpKey);
         redisTemplate.delete(attemptKey);
 

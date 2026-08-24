@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.base;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.domain.User;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,13 +13,13 @@ public record UserDto(
         LocalDate birthDate,
         LocalDateTime createdAt
 ) {
-    public static UserDto from(UserEntity entity) {
+    public static UserDto from(User user) {
         return new UserDto(
-                entity.getUserId(),
-                entity.getEmail(),
-                entity.getRole().name(),
-                entity.getBirthDate(),
-                entity.getCreatedAt()
+                user.getUserId(),
+                user.getEmail(),
+                user.getRole().name(),
+                user.getBirthDate(),
+                user.getCreatedAt()
         );
     }
 }

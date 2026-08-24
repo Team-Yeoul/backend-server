@@ -3,8 +3,8 @@ package com.example.metame_backend.domain.user.application.service;
 import com.example.metame_backend.domain.user.application.port.in.NicknameUseCase;
 import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
+import com.example.metame_backend.domain.user.domain.Nickname;
 import com.example.metame_backend.domain.user.domain.NicknameType;
-import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
 import com.example.metame_backend.domain.user.presentation.dto.base.NicknameDto;
 import com.example.metame_backend.domain.user.presentation.dto.request.CreateNicknameRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.NicknameListResponse;
@@ -46,8 +46,8 @@ public class NicknameService implements NicknameUseCase {
             throw new BusinessException(ErrorCode.FORBIDDEN, "SELF 유형 별명은 본인만 작성할 수 있습니다.");
         }
 
-        NicknameEntity nickname = request.toEntity(targetUserId, createdByUserId);
-        NicknameEntity saved = nicknameRepository.save(nickname);
+        Nickname nickname = request.toDomain(targetUserId, createdByUserId);
+        Nickname saved = nicknameRepository.save(nickname);
 
         log.info("Nickname created: nicknameId={}, targetUser={}, type={}",
                 saved.getNicknameId(), targetUserId, request.nicknameType());
@@ -59,7 +59,7 @@ public class NicknameService implements NicknameUseCase {
         int safePage = Math.max(page - 1, 0);
         PageRequest pageable = PageRequest.of(safePage, size, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        Page<NicknameEntity> nicknamePage = (type != null)
+        Page<Nickname> nicknamePage = (type != null)
                 ? nicknameRepository.findByUserIdAndNicknameType(userId, type, pageable)
                 : nicknameRepository.findByUserId(userId, pageable);
 

@@ -1,7 +1,7 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.domain.UserRole;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -59,8 +59,8 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort);
     }
 
-    private UserEntity savedUser(String email, String password) {
-        UserEntity user = UserEntity.builder()
+    private User savedUser(String email, String password) {
+        User user = User.builder()
                 .userId(UUID.randomUUID())
                 .email(email)
                 .passwordHash(passwordEncoder.encode(password))
@@ -119,7 +119,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("올바른 자격증명이면 토큰을 반환한다")
         void success() {
-            UserEntity user = savedUser("test@example.com", "password123");
+            User user = savedUser("test@example.com", "password123");
 
             given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
             given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
@@ -135,6 +135,8 @@ class AuthServiceTest {
         @Test
         @DisplayName("존재하지 않는 이메일이면 AUTH_INVALID_CREDENTIALS 예외가 발생한다")
         void userNotFound_throwsException() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
             assertThatThrownBy(() -> authService.login(new LoginRequest("notfound@example.com", "password123")))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
@@ -145,11 +147,55 @@ class AuthServiceTest {
         @DisplayName("비밀번호가 틀리면 AUTH_INVALID_CREDENTIALS 예외가 발생한다")
         void wrongPassword_throwsException() {
             savedUser("test@example.com", "password123");
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
             assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "wrongPassword")))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
+        }
+
+        @Test
+        @DisplayName("5회 연속 실패하면 잠금되어 TOO_MANY_REQUESTS 예외가 발생한다")
+        void tooManyFailures_locksOut() {
+            savedUser("test@example.com", "password123");
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.LOGIN_FAIL_PREFIX + "test@example.com"))
+                    .willReturn("5");
+
+            assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "password123")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
+        }
+
+        @Test
+        @DisplayName("로그인 실패 시 실패 카운터가 증가하고, 최초 실패 시 만료시간이 설정된다")
+        void wrongPassword_incrementsFailureCounter() {
+            savedUser("test@example.com", "password123");
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.increment(RedisKeyConstants.LOGIN_FAIL_PREFIX + "test@example.com"))
+                    .willReturn(1L);
+
+            assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "wrongPassword")))
+                    .isInstanceOf(BusinessException.class);
+
+            verify(redisTemplate).expire(
+                    RedisKeyConstants.LOGIN_FAIL_PREFIX + "test@example.com", 15, java.util.concurrent.TimeUnit.MINUTES);
+        }
+
+        @Test
+        @DisplayName("로그인 성공 시 실패 카운터를 삭제한다")
+        void success_clearsFailureCounter() {
+            savedUser("test@example.com", "password123");
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
+            given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
+            authService.login(new LoginRequest("test@example.com", "password123"));
+
+            verify(redisTemplate).delete(RedisKeyConstants.LOGIN_FAIL_PREFIX + "test@example.com");
         }
     }
 
@@ -161,7 +207,7 @@ class AuthServiceTest {
         @DisplayName("유효한 refresh token이면 새 토큰 쌍을 반환한다")
         void success() {
             UUID userId = UUID.randomUUID();
-            UserEntity user = UserEntity.builder()
+            User user = User.builder()
                     .userId(userId).email("test@example.com").passwordHash("hash")
                     .role(UserRole.USER).birthDate(LocalDate.of(2000, 1, 1)).build();
             userRepository.save(user);
@@ -234,6 +280,7 @@ class AuthServiceTest {
         void existingEmail_sendsEmail() {
             savedUser("test@example.com", "password123");
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any())).willReturn(true);
 
             authService.requestPasswordReset(new PasswordResetRequest("test@example.com"));
 
@@ -243,8 +290,27 @@ class AuthServiceTest {
         @Test
         @DisplayName("존재하지 않는 이메일이면 이메일을 발송하지 않는다 (User Enumeration 방지)")
         void nonExistentEmail_doesNotSendEmail() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any())).willReturn(true);
+
             authService.requestPasswordReset(new PasswordResetRequest("unknown@example.com"));
 
+            assertThat(emailPort.wasCalled()).isFalse();
+        }
+
+        @Test
+        @DisplayName("쿨다운 시간 내 재요청하면 TOO_MANY_REQUESTS 예외가 발생한다 (계정 존재 여부 무관)")
+        void withinCooldown_throwsException() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.setIfAbsent(
+                    eq(RedisKeyConstants.PASSWORD_RESET_REQUEST_PREFIX + "unknown@example.com"),
+                    anyString(), anyLong(), any()))
+                    .willReturn(false);
+
+            assertThatThrownBy(() -> authService.requestPasswordReset(new PasswordResetRequest("unknown@example.com")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
             assertThat(emailPort.wasCalled()).isFalse();
         }
     }
@@ -293,6 +359,22 @@ class AuthServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID));
+        }
+
+        @Test
+        @DisplayName("시도 횟수가 5회를 초과하면 OTP를 무효화하고 TOO_MANY_REQUESTS 예외가 발생한다")
+        void tooManyAttempts_invalidatesOtpAndThrows() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.increment(RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + "test@example.com"))
+                    .willReturn(6L);
+
+            assertThatThrownBy(() -> authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
+
+            verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
         }
     }
 

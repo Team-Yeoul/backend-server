@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.presentation.dto.request;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.domain.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,11 +19,12 @@ public record SignUpRequest(
         @NotNull
         LocalDate birthDate
 ) {
-    public UserEntity toEntity(String passwordHash) {
-        return UserEntity.builder()
+    public User toDomain(String passwordHash) {
+        return User.builder()
                 .email(email)
                 .passwordHash(passwordHash)
                 .birthDate(birthDate)
+                .role(UserRole.USER)
                 .build();
     }
 }

@@ -2,8 +2,8 @@ package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.domain.NicknameType;
 import com.example.metame_backend.domain.user.domain.UserRole;
-import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
+import com.example.metame_backend.domain.user.domain.Nickname;
+import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.request.CreateNicknameRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.NicknameListResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.NicknameResponse;
@@ -43,7 +43,7 @@ class NicknameServiceTest {
     }
 
     private void registerTargetUser() {
-        userRepository.save(UserEntity.builder()
+        userRepository.save(User.builder()
                 .userId(targetUserId)
                 .email("target@example.com")
                 .passwordHash("hash")
@@ -126,7 +126,7 @@ class NicknameServiceTest {
         void setUp() {
             registerTargetUser();
             monsterId = UUID.randomUUID();
-            nicknameRepository.save(NicknameEntity.builder()
+            nicknameRepository.save(Nickname.builder()
                     .userId(targetUserId).nicknameType(NicknameType.OTHERS)
                     .monsterId(monsterId).reason("항상 먼저 실행에 옮깁니다").createdBy(creatorUserId).build());
         }

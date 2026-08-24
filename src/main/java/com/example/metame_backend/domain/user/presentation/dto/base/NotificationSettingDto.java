@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.base;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
 
 /**
  * API 스키마: NotificationSetting (User_Aggregate/Base)
@@ -15,11 +15,11 @@ public record NotificationSettingDto(
         return new NotificationSettingDto(true, true, false);
     }
 
-    public static NotificationSettingDto from(UserNotificationSettingsEntity entity) {
+    public static NotificationSettingDto from(NotificationSettings settings) {
         return new NotificationSettingDto(
-                entity.isDailyQuestionEnabled(),
-                entity.isReportEnabled(),
-                entity.isMarketingEnabled()
+                settings.isDailyQuestionEnabled(),
+                settings.isReportEnabled(),
+                settings.isMarketingEnabled()
         );
     }
 }

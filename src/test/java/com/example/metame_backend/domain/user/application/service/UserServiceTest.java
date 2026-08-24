@@ -3,10 +3,10 @@ package com.example.metame_backend.domain.user.application.service;
 import com.example.metame_backend.domain.user.domain.NicknameType;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
 import com.example.metame_backend.domain.user.domain.UserRole;
-import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.Nickname;
+import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AccountResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.CurrentAccuracyResponse;
@@ -55,8 +55,8 @@ class UserServiceTest {
     private UserService userService;
 
     private UUID userId;
-    private UserEntity user;
-    private UserProfileEntity profile;
+    private User user;
+    private UserProfile profile;
 
     @BeforeEach
     void setUp() {
@@ -70,14 +70,14 @@ class UserServiceTest {
                 nicknameRepository, notificationSettingsRepository, redisTemplate, jwtProvider);
 
         userId = UUID.randomUUID();
-        user = UserEntity.builder()
+        user = User.builder()
                 .userId(userId)
                 .email("test@example.com")
                 .passwordHash("hash")
                 .role(UserRole.USER)
                 .birthDate(LocalDate.of(1995, 6, 1))
                 .build();
-        profile = UserProfileEntity.builder()
+        profile = UserProfile.builder()
                 .userId(userId)
                 .selfStrength("문제해결력")
                 .othersFeedback("침착하다")
@@ -95,7 +95,7 @@ class UserServiceTest {
         void withAccuracyLog() {
             userRepository.save(user);
             userProfileRepository.save(profile);
-            accuracyLogRepository.save(AccuracyLogEntity.builder()
+            accuracyLogRepository.save(AccuracyLog.builder()
                     .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(45)).xpDelta(5.0).maeDelta(2.0)
                     .scoreBasis(ScoreBasis.RECORD_DEPTH).build());
 
@@ -170,7 +170,7 @@ class UserServiceTest {
         @DisplayName("타인이 사용 중인 이메일로 변경하면 AUTH_EMAIL_ALREADY_EXISTS 예외가 발생한다")
         void duplicateEmail_throwsException() {
             userRepository.save(user);
-            userRepository.save(UserEntity.builder()
+            userRepository.save(User.builder()
                     .userId(UUID.randomUUID()).email("taken@example.com")
                     .passwordHash("hash").role(UserRole.USER).build());
 
@@ -190,10 +190,10 @@ class UserServiceTest {
         void success() {
             userRepository.save(user);
             userProfileRepository.save(profile);
-            accuracyLogRepository.save(AccuracyLogEntity.builder()
+            accuracyLogRepository.save(AccuracyLog.builder()
                     .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(45)).xpDelta(5.0).maeDelta(2.0)
                     .scoreBasis(ScoreBasis.RECORD_DEPTH).build());
-            nicknameRepository.save(NicknameEntity.builder()
+            nicknameRepository.save(Nickname.builder()
                     .userId(userId).nicknameType(NicknameType.SELF)
                     .monsterId(UUID.randomUUID()).reason("이유").createdBy(userId).build());
 
@@ -217,7 +217,7 @@ class UserServiceTest {
         @Test
         @DisplayName("정확도 로그가 있으면 최신 정확도를 반환한다")
         void withLog() {
-            accuracyLogRepository.save(AccuracyLogEntity.builder()
+            accuracyLogRepository.save(AccuracyLog.builder()
                     .userId(userId).accuracyPercent(java.math.BigDecimal.valueOf(60)).xpDelta(10.0).maeDelta(5.0)
                     .scoreBasis(ScoreBasis.BOTH).build());
 

@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.base;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
+import com.example.metame_backend.domain.user.domain.Nickname;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -14,15 +14,15 @@ public record NicknameDto(
         UUID createdBy,
         LocalDateTime createdAt
 ) {
-    public static NicknameDto from(NicknameEntity entity) {
+    public static NicknameDto from(Nickname nickname) {
         return new NicknameDto(
-                entity.getNicknameId(),
-                entity.getUserId(),
-                entity.getNicknameType().name(),
-                entity.getMonsterId(),
-                entity.getReason(),
-                entity.getCreatedBy(),
-                entity.getCreatedAt()
+                nickname.getNicknameId(),
+                nickname.getUserId(),
+                nickname.getNicknameType().name(),
+                nickname.getMonsterId(),
+                nickname.getReason(),
+                nickname.getCreatedBy(),
+                nickname.getCreatedAt()
         );
     }
 }

@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.request;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -19,8 +19,8 @@ public record OnboardingRequest(
         @NotBlank @Size(min = 1, max = 200)
         String favoriteThing
 ) {
-    public UserProfileEntity toEntity(UUID userId) {
-        return UserProfileEntity.builder()
+    public UserProfile toDomain(UUID userId) {
+        return UserProfile.builder()
                 .userId(userId)
                 .userFirstSentence(myOneSentence)
                 .selfStrength(selfStrength)

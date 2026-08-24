@@ -1,7 +1,9 @@
 package com.example.metame_backend.domain.user.infrastructure.entity;
 
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -20,7 +22,7 @@ import java.util.UUID;
 public class UserNotificationSettingsEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "setting_id", updatable = false, nullable = false)
     private UUID settingId;
 
@@ -46,28 +48,28 @@ public class UserNotificationSettingsEntity {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    public static UserNotificationSettingsEntity defaultFor(UUID userId) {
-        return UserNotificationSettingsEntity.builder()
+    public NotificationSettings toDomain() {
+        return NotificationSettings.builder()
+                .settingId(settingId)
                 .userId(userId)
+                .pushEnabled(pushEnabled)
+                .dailyQuestionTime(dailyQuestionTime)
+                .timezone(timezone)
+                .marketingConsent(marketingConsent)
+                .updatedAt(updatedAt)
                 .build();
     }
 
-    public void update(boolean dailyQuestionEnabled, boolean reportEnabled, boolean marketingEnabled) {
-        this.pushEnabled = dailyQuestionEnabled || reportEnabled;
-        this.marketingConsent = marketingEnabled;
-        this.updatedAt = LocalDateTime.now();
-    }
-
-    public boolean isDailyQuestionEnabled() {
-        return pushEnabled;
-    }
-
-    public boolean isReportEnabled() {
-        return pushEnabled;
-    }
-
-    public boolean isMarketingEnabled() {
-        return marketingConsent;
+    public static UserNotificationSettingsEntity fromDomain(NotificationSettings settings) {
+        return UserNotificationSettingsEntity.builder()
+                .settingId(settings.getSettingId())
+                .userId(settings.getUserId())
+                .pushEnabled(settings.isPushEnabled())
+                .dailyQuestionTime(settings.getDailyQuestionTime())
+                .timezone(settings.getTimezone())
+                .marketingConsent(settings.isMarketingConsent())
+                .updatedAt(settings.getUpdatedAt())
+                .build();
     }
 
     @PrePersist
