@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.diary.infrastructure.entity;
 import com.example.metame_backend.domain.diary.domain.DailyRecord;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -20,7 +21,7 @@ import java.util.UUID;
 public class DailyRecordEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "record_id", updatable = false, nullable = false)
     private UUID recordId;
 

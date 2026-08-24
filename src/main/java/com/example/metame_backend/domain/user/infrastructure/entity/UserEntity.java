@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -21,7 +22,7 @@ import java.util.UUID;
 public class UserEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.RANDOM)
     @Column(name = "user_id", updatable = false, nullable = false)
     private UUID userId;
 

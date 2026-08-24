@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -23,7 +24,7 @@ import java.util.UUID;
 public class AccuracyLogEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "log_id", updatable = false, nullable = false)
     private UUID logId;
 
