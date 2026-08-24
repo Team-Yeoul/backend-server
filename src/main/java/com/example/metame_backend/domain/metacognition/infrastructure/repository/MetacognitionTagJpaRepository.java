@@ -10,17 +10,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-public interface MetacognitionTagRepository extends JpaRepository<MetacognitionTagEntity, UUID> {
+public interface MetacognitionTagJpaRepository extends JpaRepository<MetacognitionTagEntity, UUID> {
 
     void deleteBySourceTypeAndSourceId(MetacognitionSourceType sourceType, UUID sourceId);
 
     List<MetacognitionTagEntity> findBySourceTypeAndSourceIdOrderByLensAsc(MetacognitionSourceType sourceType, UUID sourceId);
-
-    List<MetacognitionTagEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(
-            UUID userId,
-            LocalDateTime startAt,
-            LocalDateTime endAt
-    );
 
     @Query("""
             SELECT tag
