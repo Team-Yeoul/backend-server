@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.diary.presentation.dto.base;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogBettingEntity;
+import com.example.metame_backend.domain.diary.domain.MetacogBetting;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -14,15 +14,15 @@ public record MetacogBettingDto(
         Integer rewardCoin,
         LocalDateTime createdAt
 ) {
-    public static MetacogBettingDto from(MetacogBettingEntity entity) {
+    public static MetacogBettingDto from(MetacogBetting betting) {
         return new MetacogBettingDto(
-                entity.getBettingId(),
-                entity.getTriggerId(),
-                entity.getBettingCoin(),
-                entity.getErrorMargin(),
-                entity.getIsBankrupt(),
-                entity.getRewardCoin(),
-                entity.getCreatedAt()
+                betting.getBettingId(),
+                betting.getTriggerId(),
+                betting.getBettingCoin(),
+                betting.getErrorMargin(),
+                betting.getIsBankrupt(),
+                betting.getRewardCoin(),
+                betting.getCreatedAt()
         );
     }
 }

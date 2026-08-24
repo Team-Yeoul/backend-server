@@ -1,13 +1,13 @@
 package com.example.metame_backend.domain.diary.application.port.out;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.TailQuestionEntity;
+import com.example.metame_backend.domain.diary.domain.TailQuestion;
 
 import java.util.Optional;
 import java.util.UUID;
 
 public interface TailQuestionRepositoryPort {
 
-    TailQuestionEntity save(TailQuestionEntity entity);
+    TailQuestion save(TailQuestion tailQuestion);
 
-    Optional<TailQuestionEntity> findById(UUID tailId);
+    Optional<TailQuestion> findById(UUID tailId);
 }

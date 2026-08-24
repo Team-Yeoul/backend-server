@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -21,7 +22,7 @@ import java.util.UUID;
 public class MetacogTriggerEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "trigger_id", updatable = false, nullable = false)
     private UUID triggerId;
 
@@ -68,20 +69,6 @@ public class MetacogTriggerEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public void submitResult(double actualScore, double actualTimeMin, double actualSatisfaction) {
-        this.actualScore = actualScore;
-        this.actualTimeMin = actualTimeMin;
-        this.actualSatisfaction = actualSatisfaction;
-        this.maeScore = Math.abs(predictedScore - actualScore);
-        this.maeTime = Math.abs(predictedTimeMin - actualTimeMin);
-        this.maeSatisfaction = Math.abs(predictedSatisfaction - actualSatisfaction);
-        this.status = TriggerStatus.COMPLETED;
-    }
-
-    public void cancel() {
-        this.status = TriggerStatus.CANCELED;
-    }
-
     public MetacogTrigger toDomain() {
         return MetacogTrigger.builder()
                 .triggerId(triggerId)
@@ -98,6 +85,25 @@ public class MetacogTriggerEntity {
                 .maeTime(maeTime)
                 .maeSatisfaction(maeSatisfaction)
                 .createdAt(createdAt)
+                .build();
+    }
+
+    public static MetacogTriggerEntity fromDomain(MetacogTrigger trigger) {
+        return MetacogTriggerEntity.builder()
+                .triggerId(trigger.getTriggerId())
+                .recordId(trigger.getRecordId())
+                .domain(trigger.getDomain())
+                .status(trigger.getStatus())
+                .predictedScore(trigger.getPredictedScore())
+                .predictedTimeMin(trigger.getPredictedTimeMin())
+                .predictedSatisfaction(trigger.getPredictedSatisfaction())
+                .actualScore(trigger.getActualScore())
+                .actualTimeMin(trigger.getActualTimeMin())
+                .actualSatisfaction(trigger.getActualSatisfaction())
+                .maeScore(trigger.getMaeScore())
+                .maeTime(trigger.getMaeTime())
+                .maeSatisfaction(trigger.getMaeSatisfaction())
+                .createdAt(trigger.getCreatedAt())
                 .build();
     }
 }

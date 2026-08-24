@@ -1,7 +1,9 @@
 package com.example.metame_backend.domain.diary.infrastructure.entity;
 
+import com.example.metame_backend.domain.diary.domain.TailQuestion;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -15,7 +17,7 @@ import java.util.UUID;
 public class TailQuestionEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "tail_id", updatable = false, nullable = false)
     private UUID tailId;
 
@@ -31,8 +33,24 @@ public class TailQuestionEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public void updateAnswer(String userAnswer) {
-        this.userAnswer = userAnswer;
+    public TailQuestion toDomain() {
+        return TailQuestion.builder()
+                .tailId(tailId)
+                .parentQuestionId(parentQuestionId)
+                .questionText(questionText)
+                .userAnswer(userAnswer)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    public static TailQuestionEntity fromDomain(TailQuestion tailQuestion) {
+        return TailQuestionEntity.builder()
+                .tailId(tailQuestion.getTailId())
+                .parentQuestionId(tailQuestion.getParentQuestionId())
+                .questionText(tailQuestion.getQuestionText())
+                .userAnswer(tailQuestion.getUserAnswer())
+                .createdAt(tailQuestion.getCreatedAt())
+                .build();
     }
 
     @PrePersist

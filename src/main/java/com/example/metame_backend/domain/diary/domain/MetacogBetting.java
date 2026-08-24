@@ -32,4 +32,10 @@ public class MetacogBetting {
         }
         return 0;
     }
+
+    public MetacogBetting submitResult(double errorMargin, boolean isBankrupt, int rewardCoin) {
+        return this.withErrorMargin(errorMargin)
+                .withIsBankrupt(isBankrupt)
+                .withRewardCoin(rewardCoin);
+    }
 }

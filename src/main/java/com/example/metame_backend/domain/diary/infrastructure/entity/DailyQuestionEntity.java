@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.diary.domain.DailyQuestion;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,7 +22,7 @@ import java.util.stream.Collectors;
 public class DailyQuestionEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "question_id", updatable = false, nullable = false)
     private UUID questionId;
 
@@ -62,19 +63,6 @@ public class DailyQuestionEntity {
     @Column(name = "depth_score", nullable = false)
     private int depthScore;
 
-    public void updateAnswer(AnswerType answerType, String userAnswer, List<String> userAnswerTags,
-                              String emotionTag, String sceneDescription,
-                              boolean isMyselfMoment, String myselfMomentDesc, int depthScore) {
-        this.answerType = answerType;
-        this.userAnswer = userAnswer;
-        setUserAnswerTagsList(userAnswerTags);
-        this.emotionTag = emotionTag;
-        this.sceneDescription = sceneDescription;
-        this.isMyselfMoment = isMyselfMoment;
-        this.myselfMomentDesc = myselfMomentDesc;
-        this.depthScore = depthScore;
-    }
-
     public List<String> getUserAnswerTagsList() {
         if (userAnswerTags == null || userAnswerTags.isBlank()) {
             return Collections.emptyList();
@@ -104,5 +92,23 @@ public class DailyQuestionEntity {
                 .myselfMomentDesc(myselfMomentDesc)
                 .depthScore(depthScore)
                 .build();
+    }
+
+    public static DailyQuestionEntity fromDomain(DailyQuestion question) {
+        DailyQuestionEntity entity = DailyQuestionEntity.builder()
+                .questionId(question.getQuestionId())
+                .recordId(question.getRecordId())
+                .questionType(question.getQuestionType())
+                .questionText(question.getQuestionText())
+                .answerType(question.getAnswerType())
+                .userAnswer(question.getUserAnswer())
+                .emotionTag(question.getEmotionTag())
+                .sceneDescription(question.getSceneDescription())
+                .isMyselfMoment(question.isMyselfMoment())
+                .myselfMomentDesc(question.getMyselfMomentDesc())
+                .depthScore(question.getDepthScore())
+                .build();
+        entity.setUserAnswerTagsList(question.getUserAnswerTags());
+        return entity;
     }
 }

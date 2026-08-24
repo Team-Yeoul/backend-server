@@ -1,8 +1,8 @@
 package com.example.metame_backend.domain.diary.presentation.dto.base;
 
 import com.example.metame_backend.domain.diary.domain.AnswerType;
+import com.example.metame_backend.domain.diary.domain.DailyQuestion;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
 import com.example.metame_backend.domain.metacognition.presentation.dto.MetacognitionSummaryDto;
 
@@ -24,24 +24,24 @@ public record DailyQuestionDto(
         int depthScore,
         MetacognitionSummaryDto metacognition
 ) {
-    public static DailyQuestionDto from(DailyQuestionEntity entity) {
-        return from(entity, null);
+    public static DailyQuestionDto from(DailyQuestion question) {
+        return from(question, null);
     }
 
-    public static DailyQuestionDto from(DailyQuestionEntity entity, MetacognitionSummary metacognition) {
+    public static DailyQuestionDto from(DailyQuestion question, MetacognitionSummary metacognition) {
         return new DailyQuestionDto(
-                entity.getQuestionId(),
-                entity.getRecordId(),
-                entity.getQuestionType(),
-                entity.getQuestionText(),
-                entity.getAnswerType(),
-                entity.getUserAnswer(),
-                entity.getUserAnswerTagsList(),
-                entity.getEmotionTag(),
-                entity.getSceneDescription(),
-                entity.isMyselfMoment(),
-                entity.getMyselfMomentDesc(),
-                entity.getDepthScore(),
+                question.getQuestionId(),
+                question.getRecordId(),
+                question.getQuestionType(),
+                question.getQuestionText(),
+                question.getAnswerType(),
+                question.getUserAnswer(),
+                question.getUserAnswerTags(),
+                question.getEmotionTag(),
+                question.getSceneDescription(),
+                question.isMyselfMoment(),
+                question.getMyselfMomentDesc(),
+                question.getDepthScore(),
                 metacognition != null ? MetacognitionSummaryDto.from(metacognition) : null
         );
     }

@@ -6,8 +6,7 @@ import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogBettingRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
 import com.example.metame_backend.domain.diary.domain.MetacogBetting;
-import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogBettingEntity;
-import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogTriggerEntity;
+import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateMetacogBettingRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.request.SubmitMetacogBettingResultRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.MetacogBettingResponse;
@@ -34,11 +33,11 @@ public class MetacogBettingService implements MetacogBettingUseCase {
     @Override
     @Transactional
     public MetacogBettingResponse createMetacogBetting(UUID userId, CreateMetacogBettingRequest request) {
-        MetacogTriggerEntity trigger = metacogTriggerRepository.findById(request.triggerId())
+        MetacogTrigger trigger = metacogTriggerRepository.findById(request.triggerId())
                 .filter(t -> isTriggerOwner(t, userId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.METACOG_TRIGGER_NOT_FOUND));
 
-        MetacogBettingEntity betting = MetacogBettingEntity.builder()
+        MetacogBetting betting = MetacogBetting.builder()
                 .triggerId(trigger.getTriggerId())
                 .userId(userId)
                 .bettingCoin(request.bettingCoin())
@@ -53,29 +52,28 @@ public class MetacogBettingService implements MetacogBettingUseCase {
     @Transactional
     public MetacogBettingResponse submitMetacogBettingResult(UUID userId, UUID bettingId,
                                                                SubmitMetacogBettingResultRequest request) {
-        MetacogBettingEntity betting = metacogBettingRepository.findById(bettingId)
+        MetacogBetting betting = metacogBettingRepository.findById(bettingId)
                 .filter(b -> b.getUserId().equals(userId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.METACOG_BETTING_NOT_FOUND));
 
-        MetacogTriggerEntity trigger = metacogTriggerRepository.findById(betting.getTriggerId())
+        MetacogTrigger trigger = metacogTriggerRepository.findById(betting.getTriggerId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.METACOG_TRIGGER_NOT_FOUND));
 
-        trigger.submitResult(request.actualScore(), request.actualTimeMin(), request.actualSatisfaction());
+        trigger = trigger.submitResult(request.actualScore(), request.actualTimeMin(), request.actualSatisfaction());
         metacogTriggerRepository.save(trigger);
 
-        double errorMargin = diaryAIPort.calculateBettingErrorMargin(trigger.toDomain());
+        double errorMargin = diaryAIPort.calculateBettingErrorMargin(trigger);
         boolean isBankrupt = !MetacogBetting.isSuccess(errorMargin);
         int rewardCoin = MetacogBetting.calculateRewardCoin(betting.getBettingCoin(), errorMargin);
 
-        betting.submitResult(errorMargin, isBankrupt, rewardCoin);
-        betting = metacogBettingRepository.save(betting);
+        betting = metacogBettingRepository.save(betting.submitResult(errorMargin, isBankrupt, rewardCoin));
 
         log.info("MetacogBetting result submitted: bettingId={}, isBankrupt={}, rewardCoin={}",
                 bettingId, isBankrupt, rewardCoin);
         return MetacogBettingResponse.of(betting);
     }
 
-    private boolean isTriggerOwner(MetacogTriggerEntity trigger, UUID userId) {
+    private boolean isTriggerOwner(MetacogTrigger trigger, UUID userId) {
         return dailyRecordRepository.findById(trigger.getRecordId())
                 .map(record -> record.getUserId().equals(userId))
                 .orElse(false);

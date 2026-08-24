@@ -5,10 +5,10 @@ import com.example.metame_backend.domain.diary.application.port.out.DailyQuestio
 import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
 import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
 import com.example.metame_backend.domain.diary.application.port.out.TailQuestionRepositoryPort;
+import com.example.metame_backend.domain.diary.domain.DailyQuestion;
+import com.example.metame_backend.domain.diary.domain.DailyRecord;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyRecordEntity;
-import com.example.metame_backend.domain.diary.infrastructure.entity.TailQuestionEntity;
+import com.example.metame_backend.domain.diary.domain.TailQuestion;
 import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateTailAnswerRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.TailQuestionResponse;
 import com.example.metame_backend.domain.diary.presentation.dto.response.TodayQuestionResponse;
@@ -51,12 +51,12 @@ public class DailyQuestionService implements DailyQuestionUseCase {
     @Override
     @Transactional
     public TailQuestionResponse createTailQuestion(UUID userId, UUID questionId) {
-        DailyQuestionEntity parentQuestion = findOwnedQuestion(userId, questionId);
+        DailyQuestion parentQuestion = findOwnedQuestion(userId, questionId);
         String questionText = diaryAIPort.generateTailQuestion(
                 parentQuestion.getQuestionText(),
                 parentQuestion.getUserAnswer()
         );
-        TailQuestionEntity tailQuestion = TailQuestionEntity.builder()
+        TailQuestion tailQuestion = TailQuestion.builder()
                 .parentQuestionId(questionId)
                 .questionText(questionText)
                 .build();
@@ -71,15 +71,14 @@ public class DailyQuestionService implements DailyQuestionUseCase {
             UUID tailId,
             UpdateTailAnswerRequest request
     ) {
-        DailyQuestionEntity parentQuestion = findOwnedQuestion(userId, questionId);
-        DailyRecordEntity record = findOwnedRecord(parentQuestion, userId);
-        TailQuestionEntity tailQuestion = tailQuestionRepository.findById(tailId)
+        DailyQuestion parentQuestion = findOwnedQuestion(userId, questionId);
+        DailyRecord record = findOwnedRecord(parentQuestion, userId);
+        TailQuestion tailQuestion = tailQuestionRepository.findById(tailId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TAIL_QUESTION_NOT_FOUND));
         if (!tailQuestion.getParentQuestionId().equals(questionId)) {
             throw new BusinessException(ErrorCode.TAIL_QUESTION_NOT_FOUND);
         }
-        tailQuestion.updateAnswer(request.userAnswer());
-        tailQuestion = tailQuestionRepository.save(tailQuestion);
+        tailQuestion = tailQuestionRepository.save(tailQuestion.withUserAnswer(request.userAnswer()));
         MetacognitionSummary metacognition = metacognitionAnalysisService.analyzeAndSave(
                 userId,
                 record.getRecordId(),
@@ -90,15 +89,15 @@ public class DailyQuestionService implements DailyQuestionUseCase {
         return TailQuestionResponse.of(tailQuestion, metacognition);
     }
 
-    private DailyQuestionEntity findOwnedQuestion(UUID userId, UUID questionId) {
-        DailyQuestionEntity question = dailyQuestionRepository.findById(questionId)
+    private DailyQuestion findOwnedQuestion(UUID userId, UUID questionId) {
+        DailyQuestion question = dailyQuestionRepository.findById(questionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DAILY_QUESTION_NOT_FOUND));
         findOwnedRecord(question, userId);
         return question;
     }
 
-    private DailyRecordEntity findOwnedRecord(DailyQuestionEntity question, UUID userId) {
-        DailyRecordEntity record = dailyRecordRepository.findById(question.getRecordId())
+    private DailyRecord findOwnedRecord(DailyQuestion question, UUID userId) {
+        DailyRecord record = dailyRecordRepository.findById(question.getRecordId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
         if (!record.getUserId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
