@@ -32,6 +32,12 @@ import java.util.concurrent.TimeUnit;
 @Transactional(readOnly = true)
 public class AuthService implements AuthUseCase {
 
+    private static final int LOGIN_MAX_ATTEMPTS = 5;
+    private static final long LOGIN_LOCKOUT_MINUTES = 15;
+    private static final int PASSWORD_RESET_MAX_ATTEMPTS = 5;
+    private static final long PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES = 10;
+    private static final long PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS = 60;
+
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
@@ -72,12 +78,19 @@ public class AuthService implements AuthUseCase {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        UserEntity user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
+        String loginFailKey = RedisKeyConstants.LOGIN_FAIL_PREFIX + request.email();
+        String failCount = redisTemplate.opsForValue().get(loginFailKey);
+        if (failCount != null && Integer.parseInt(failCount) >= LOGIN_MAX_ATTEMPTS) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        Optional<UserEntity> userOpt = userRepository.findByEmail(request.email());
+        if (userOpt.isEmpty() || !passwordEncoder.matches(request.password(), userOpt.get().getPasswordHash())) {
+            recordLoginFailure(loginFailKey);
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
+        UserEntity user = userOpt.get();
+        redisTemplate.delete(loginFailKey);
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
@@ -125,6 +138,13 @@ public class AuthService implements AuthUseCase {
 
     @Override
     public void requestPasswordReset(PasswordResetRequest request) {
+        String cooldownKey = RedisKeyConstants.PASSWORD_RESET_REQUEST_PREFIX + request.email();
+        Boolean firstRequest = redisTemplate.opsForValue()
+                .setIfAbsent(cooldownKey, "1", PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS, TimeUnit.SECONDS);
+        if (Boolean.FALSE.equals(firstRequest)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+
         // User Enumeration 방지 — 계정 존재 여부와 무관하게 동일 응답 반환
         Optional<UserEntity> userOpt = userRepository.findByEmail(request.email());
         if (userOpt.isEmpty()) {
@@ -147,7 +167,19 @@ public class AuthService implements AuthUseCase {
     @Override
     @Transactional
     public void confirmPasswordReset(PasswordResetConfirmRequest request) {
-        String storedOtp = redisTemplate.opsForValue().get(RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email());
+        String otpKey = RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email();
+        String attemptKey = RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + request.email();
+
+        Long attempts = redisTemplate.opsForValue().increment(attemptKey);
+        if (attempts != null && attempts == 1L) {
+            redisTemplate.expire(attemptKey, PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES, TimeUnit.MINUTES);
+        }
+        if (attempts != null && attempts > PASSWORD_RESET_MAX_ATTEMPTS) {
+            redisTemplate.delete(otpKey);
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+
+        String storedOtp = redisTemplate.opsForValue().get(otpKey);
         if (storedOtp == null || !storedOtp.equals(request.code())) {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
@@ -157,9 +189,17 @@ public class AuthService implements AuthUseCase {
 
         user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        redisTemplate.delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email());
+        redisTemplate.delete(otpKey);
+        redisTemplate.delete(attemptKey);
 
         log.info("Password reset confirmed for userId={}", user.getUserId());
+    }
+
+    private void recordLoginFailure(String loginFailKey) {
+        Long count = redisTemplate.opsForValue().increment(loginFailKey);
+        if (count != null && count == 1L) {
+            redisTemplate.expire(loginFailKey, LOGIN_LOCKOUT_MINUTES, TimeUnit.MINUTES);
+        }
     }
 
     private String generateOtp() {
