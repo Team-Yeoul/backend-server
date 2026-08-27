@@ -98,9 +98,9 @@ public class UserService implements UserUseCase {
         userProfileRepository.deleteByUserId(userId);
         accuracyLogRepository.deleteByUserId(userId);
         nicknameRepository.deleteByUserId(userId);
-        userRepository.delete(user);
+        userRepository.save(user.withdraw());
 
-        log.info("User account deleted: userId={}", userId);
+        log.info("User account soft-deleted: userId={}", userId);
     }
 
     @Override

@@ -18,7 +18,7 @@ public class User {
     @With private final String passwordHash;
     private final UserRole role;
     private final LocalDate birthDate;
-    private final LocalDateTime deletedAt;
+    @With private final LocalDateTime deletedAt;
     private final LocalDateTime guardianConsentAt;
     private final LocalDateTime createdAt;
 
@@ -39,5 +39,10 @@ public class User {
 
     public boolean isDeleted() {
         return deletedAt != null;
+    }
+
+    public User withdraw() {
+        return this.withEmail("withdrawn_" + userId + "@deleted.metame.local")
+                .withDeletedAt(LocalDateTime.now());
     }
 }

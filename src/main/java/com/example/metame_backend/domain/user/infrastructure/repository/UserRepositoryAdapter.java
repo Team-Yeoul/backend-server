@@ -17,7 +17,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
     @Override
     public Optional<User> findById(UUID userId) {
-        return jpaUserRepository.findById(userId).map(UserEntity::toDomain);
+        return jpaUserRepository.findByUserIdAndDeletedAtIsNull(userId).map(UserEntity::toDomain);
     }
 
     @Override
@@ -27,7 +27,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
     @Override
     public boolean existsById(UUID userId) {
-        return jpaUserRepository.existsById(userId);
+        return jpaUserRepository.existsByUserIdAndDeletedAtIsNull(userId);
     }
 
     @Override
@@ -38,10 +38,5 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     @Override
     public User save(User user) {
         return jpaUserRepository.save(UserEntity.fromDomain(user)).toDomain();
-    }
-
-    @Override
-    public void delete(User user) {
-        jpaUserRepository.deleteById(user.getUserId());
     }
 }
