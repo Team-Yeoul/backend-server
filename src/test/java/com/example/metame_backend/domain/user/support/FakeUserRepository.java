@@ -14,7 +14,7 @@ public class FakeUserRepository implements UserRepositoryPort {
 
     @Override
     public Optional<User> findById(UUID userId) {
-        return Optional.ofNullable(store.get(userId));
+        return Optional.ofNullable(store.get(userId)).filter(u -> !u.isDeleted());
     }
 
     @Override
@@ -26,7 +26,7 @@ public class FakeUserRepository implements UserRepositoryPort {
 
     @Override
     public boolean existsById(UUID userId) {
-        return store.containsKey(userId);
+        return findById(userId).isPresent();
     }
 
     @Override
@@ -50,10 +50,5 @@ public class FakeUserRepository implements UserRepositoryPort {
                 .build();
         store.put(id, saved);
         return saved;
-    }
-
-    @Override
-    public void delete(User user) {
-        store.remove(user.getUserId());
     }
 }

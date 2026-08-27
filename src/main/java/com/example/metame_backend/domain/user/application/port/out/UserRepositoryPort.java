@@ -16,6 +16,4 @@ public interface UserRepositoryPort {
     boolean existsByEmail(String email);
 
     User save(User user);
-
-    void delete(User user);
 }
