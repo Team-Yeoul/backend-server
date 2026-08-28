@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.objective.application.port.out.MirrorMonsterRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.in.NicknameUseCase;
 import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
@@ -31,12 +32,16 @@ public class NicknameService implements NicknameUseCase {
 
     private final NicknameRepositoryPort nicknameRepository;
     private final UserRepositoryPort userRepository;
+    private final MirrorMonsterRepositoryPort mirrorMonsterRepository;
 
     @Override
     @Transactional
     public NicknameResponse createNickname(UUID targetUserId, UUID createdByUserId, CreateNicknameRequest request) {
         if (!userRepository.existsById(targetUserId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        if (mirrorMonsterRepository.findById(request.monsterId()).isEmpty()) {
+            throw new BusinessException(ErrorCode.MIRROR_MONSTER_NOT_FOUND);
         }
         NicknameType type = request.nicknameType();
         if (!type.isManuallyCreatable()) {

@@ -29,27 +29,15 @@ public class NotificationSettings {
                 .build();
     }
 
-    public NotificationSettings update(boolean dailyQuestionEnabled, boolean reportEnabled, boolean marketingEnabled) {
+    public NotificationSettings update(boolean pushEnabled, LocalTime dailyQuestionTime, String timezone, boolean marketingConsent) {
         return NotificationSettings.builder()
                 .settingId(settingId)
                 .userId(userId)
-                .pushEnabled(dailyQuestionEnabled || reportEnabled)
+                .pushEnabled(pushEnabled)
                 .dailyQuestionTime(dailyQuestionTime)
                 .timezone(timezone)
-                .marketingConsent(marketingEnabled)
+                .marketingConsent(marketingConsent)
                 .updatedAt(LocalDateTime.now())
                 .build();
-    }
-
-    public boolean isDailyQuestionEnabled() {
-        return pushEnabled;
-    }
-
-    public boolean isReportEnabled() {
-        return pushEnabled;
-    }
-
-    public boolean isMarketingEnabled() {
-        return marketingConsent;
     }
 }

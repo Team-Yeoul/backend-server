@@ -208,4 +208,33 @@ class ObjectiveMirrorServiceTest {
                             .isEqualTo(ErrorCode.FORBIDDEN));
         }
     }
+
+    @Nested
+    @DisplayName("객관화 미러 목록 조회")
+    class ListObjectiveMirrors {
+
+        @Test
+        @DisplayName("생성된 미러가 하나도 없으면 빈 목록을 반환한다")
+        void empty_returnsEmptyList() {
+            com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorListResponse response =
+                    service.listObjectiveMirrors(userId, 1, 20);
+
+            assertThat(response.mirrors()).isEmpty();
+            assertThat(response.pageInfo().totalElements()).isEqualTo(0);
+        }
+
+        @Test
+        @DisplayName("생성된 미러를 최신순으로 반환한다")
+        void success() {
+            DailyRecord record = savedRecord(userId);
+            given(objectiveAIPort.analyze(any())).willReturn(new ObjectiveAnalysisResult("fact", Map.of()));
+            service.createObjectiveMirror(userId, new CreateObjectiveMirrorRequest(record.getRecordId(), "text1"));
+            service.createObjectiveMirror(userId, new CreateObjectiveMirrorRequest(record.getRecordId(), "text2"));
+
+            var response = service.listObjectiveMirrors(userId, 1, 20);
+
+            assertThat(response.mirrors()).hasSize(2);
+            assertThat(response.pageInfo().totalElements()).isEqualTo(2);
+        }
+    }
 }

@@ -149,7 +149,7 @@ class DailyRecordServiceTest {
                     userId, 1, 20, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 30));
 
             assertThat(response.records()).hasSize(1);
-            assertThat(response.records().get(0).createdAt()).isEqualTo(LocalDateTime.of(2026, 6, 1, 10, 0));
+            assertThat(response.records().get(0).recordedAt()).isEqualTo(LocalDateTime.of(2026, 6, 1, 10, 0));
         }
 
         @Test

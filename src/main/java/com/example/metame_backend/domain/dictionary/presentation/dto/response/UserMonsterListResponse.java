@@ -7,6 +7,7 @@ import java.util.List;
 
 public record UserMonsterListResponse(
         PageInfo pageInfo,
+        long totalCount,
         List<UserMonsterDto> monsters
 ) {
 }

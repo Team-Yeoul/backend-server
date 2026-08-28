@@ -53,8 +53,8 @@ class UserControllerTest {
 
     private AccountResponse mockAccountResponse() {
         return AccountResponse.of(new UserDto(
-                testUserId, "test@example.com", UserRole.USER.name(),
-                LocalDate.of(1995, 1, 1), LocalDateTime.now()));
+                testUserId, "test@example.com", "메타미123456", UserRole.USER.name(),
+                LocalDate.of(1995, 1, 1), "FREE", LocalDateTime.now()));
     }
 
     @Nested

@@ -56,12 +56,14 @@ class DailyRecordControllerTest {
     private final UUID testUserId = UUID.randomUUID();
 
     private DailyRecordDetailResponse mockDetailResponse(UUID recordId) {
-        DailyRecordDto recordDto = new DailyRecordDto(recordId, testUserId, LocalDateTime.now());
+        DailyRecordDto recordDto = new DailyRecordDto(
+                recordId, testUserId, LocalDateTime.now(), java.time.LocalDate.now());
         return new DailyRecordDetailResponse(recordDto, List.of(), List.of());
     }
 
     private DailyRecordListResponse mockListResponse() {
-        DailyRecordDto recordDto = new DailyRecordDto(UUID.randomUUID(), testUserId, LocalDateTime.now());
+        DailyRecordDto recordDto = new DailyRecordDto(
+                UUID.randomUUID(), testUserId, LocalDateTime.now(), java.time.LocalDate.now());
         PageInfo pageInfo = new PageInfo(1, 1, 1, 20);
         return new DailyRecordListResponse(pageInfo, List.of(recordDto));
     }
@@ -83,7 +85,9 @@ class DailyRecordControllerTest {
                             .content("{\"answer_type\":\"TEXT\",\"user_answer\":\"오늘의 답변\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.record.record_id").value(recordId.toString()))
-                    .andExpect(jsonPath("$.record.user_id").value(testUserId.toString()));
+                    .andExpect(jsonPath("$.record.user_id").value(testUserId.toString()))
+                    .andExpect(jsonPath("$.record.recorded_at").exists())
+                    .andExpect(jsonPath("$.record.recorded_date").exists());
         }
 
         @Test
