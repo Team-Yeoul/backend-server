@@ -6,9 +6,9 @@ import com.example.metame_backend.domain.user.application.port.out.NicknameRepos
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
-import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
+import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.base.AccuracyLogDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserDto;
@@ -46,10 +46,10 @@ public class UserService implements UserUseCase {
 
     @Override
     public UserProfileResponse getMyProfile(UUID userId) {
-        UserEntity user = findUserById(userId);
+        User user = findUserById(userId);
         var profile = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ONBOARDING_NOT_FOUND));
-        AccuracyLogEntity latestAccuracy = accuracyLogRepository
+        AccuracyLog latestAccuracy = accuracyLogRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
 
         return UserProfileResponse.of(
@@ -67,19 +67,19 @@ public class UserService implements UserUseCase {
     @Override
     @Transactional
     public AccountResponse updateMyAccount(UUID userId, UpdateAccountRequest request) {
-        UserEntity user = findUserById(userId);
+        User user = findUserById(userId);
         if (!user.getEmail().equalsIgnoreCase(request.email())
                 && userRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
         }
-        user.updateEmail(request.email());
-        return AccountResponse.of(UserDto.from(user));
+        User updated = userRepository.save(user.withEmail(request.email()));
+        return AccountResponse.of(UserDto.from(updated));
     }
 
     @Override
     @Transactional
     public void deleteMyAccount(UUID userId, String accessToken) {
-        UserEntity user = findUserById(userId);
+        User user = findUserById(userId);
 
         try {
             redisTemplate.delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
@@ -98,9 +98,9 @@ public class UserService implements UserUseCase {
         userProfileRepository.deleteByUserId(userId);
         accuracyLogRepository.deleteByUserId(userId);
         nicknameRepository.deleteByUserId(userId);
-        userRepository.delete(user);
+        userRepository.save(user.withdraw());
 
-        log.info("User account deleted: userId={}", userId);
+        log.info("User account soft-deleted: userId={}", userId);
     }
 
     @Override
@@ -110,7 +110,7 @@ public class UserService implements UserUseCase {
 
     @Override
     public CurrentAccuracyResponse getMyAccuracy(UUID userId) {
-        AccuracyLogEntity latestLog = accuracyLogRepository
+        AccuracyLog latestLog = accuracyLogRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
         return CurrentAccuracyResponse.of(
                 latestLog != null ? latestLog.getAccuracyPercent() : BigDecimal.ZERO,
@@ -120,22 +120,23 @@ public class UserService implements UserUseCase {
 
     @Override
     public NotificationSettingDto getMyNotificationSettings(UUID userId) {
-        UserNotificationSettingsEntity settings = notificationSettingsRepository.findByUserId(userId)
-                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
+        NotificationSettings settings = notificationSettingsRepository.findByUserId(userId)
+                .orElseGet(() -> NotificationSettings.defaultFor(userId));
         return NotificationSettingDto.from(settings);
     }
 
     @Override
     @Transactional
     public NotificationSettingDto updateMyNotificationSettings(UUID userId, UpdateNotificationSettingsRequest request) {
-        UserNotificationSettingsEntity settings = notificationSettingsRepository.findByUserId(userId)
-                .orElseGet(() -> UserNotificationSettingsEntity.defaultFor(userId));
-        settings.update(request.dailyQuestionEnabled(), request.reportEnabled(), request.marketingEnabled());
-        UserNotificationSettingsEntity saved = notificationSettingsRepository.save(settings);
+        NotificationSettings settings = notificationSettingsRepository.findByUserId(userId)
+                .orElseGet(() -> NotificationSettings.defaultFor(userId));
+        NotificationSettings updated = settings.update(
+                request.dailyQuestionEnabled(), request.reportEnabled(), request.marketingEnabled());
+        NotificationSettings saved = notificationSettingsRepository.save(updated);
         return NotificationSettingDto.from(saved);
     }
 
-    private UserEntity findUserById(UUID userId) {
+    private User findUserById(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }

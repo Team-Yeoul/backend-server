@@ -1,12 +1,11 @@
 package com.example.metame_backend.domain.metacognition.application.service;
 
 import com.example.metame_backend.domain.metacognition.application.port.out.MetacognitionAIPort;
+import com.example.metame_backend.domain.metacognition.application.port.out.MetacognitionTagRepositoryPort;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionScorer;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSourceType;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionTag;
-import com.example.metame_backend.domain.metacognition.infrastructure.entity.MetacognitionTagEntity;
-import com.example.metame_backend.domain.metacognition.infrastructure.repository.MetacognitionTagRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +21,7 @@ import java.util.UUID;
 public class MetacognitionAnalysisService {
 
     private final MetacognitionAIPort metacognitionAIPort;
-    private final MetacognitionTagRepository tagRepository;
+    private final MetacognitionTagRepositoryPort tagRepository;
 
     @Transactional
     public MetacognitionSummary analyzeAndSave(
@@ -34,18 +33,12 @@ public class MetacognitionAnalysisService {
     ) {
         tagRepository.deleteBySourceTypeAndSourceId(sourceType, sourceId);
         List<MetacognitionTag> tags = metacognitionAIPort.analyze(text);
-        List<MetacognitionTagEntity> entities = tags.stream()
-                .map(tag -> MetacognitionTagEntity.fromDomain(userId, recordId, sourceType, sourceId, tag))
-                .toList();
-        tagRepository.saveAll(entities);
+        tagRepository.saveAll(userId, recordId, sourceType, sourceId, tags);
         return MetacognitionScorer.summarize(tags);
     }
 
     public MetacognitionSummary getSourceSummary(MetacognitionSourceType sourceType, UUID sourceId) {
-        List<MetacognitionTag> tags = tagRepository.findBySourceTypeAndSourceIdOrderByLensAsc(sourceType, sourceId)
-                .stream()
-                .map(MetacognitionTagEntity::toDomain)
-                .toList();
+        List<MetacognitionTag> tags = tagRepository.findBySourceTypeAndSourceIdOrderByLensAsc(sourceType, sourceId);
         return MetacognitionScorer.summarize(tags);
     }
 
@@ -53,13 +46,10 @@ public class MetacognitionAnalysisService {
         LocalDate effectiveStart = startDate != null ? startDate : LocalDate.of(2000, 1, 1);
         LocalDate effectiveEnd = endDate != null ? endDate : LocalDate.now();
         List<MetacognitionTag> tags = tagRepository.findByUserIdAndRecordCreatedAtBetween(
-                        userId,
-                        effectiveStart.atStartOfDay(),
-                        effectiveEnd.atTime(LocalTime.MAX)
-                )
-                .stream()
-                .map(MetacognitionTagEntity::toDomain)
-                .toList();
+                userId,
+                effectiveStart.atStartOfDay(),
+                effectiveEnd.atTime(LocalTime.MAX)
+        );
         return MetacognitionScorer.summarize(tags);
     }
 }

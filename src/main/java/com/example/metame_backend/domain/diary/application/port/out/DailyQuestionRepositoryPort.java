@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.diary.application.port.out;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
+import com.example.metame_backend.domain.diary.domain.DailyQuestion;
 
 import java.util.List;
 import java.util.Optional;
@@ -8,9 +8,9 @@ import java.util.UUID;
 
 public interface DailyQuestionRepositoryPort {
 
-    DailyQuestionEntity save(DailyQuestionEntity entity);
+    DailyQuestion save(DailyQuestion question);
 
-    Optional<DailyQuestionEntity> findById(UUID questionId);
+    Optional<DailyQuestion> findById(UUID questionId);
 
-    List<DailyQuestionEntity> findByRecordId(UUID recordId);
+    List<DailyQuestion> findByRecordId(UUID recordId);
 }

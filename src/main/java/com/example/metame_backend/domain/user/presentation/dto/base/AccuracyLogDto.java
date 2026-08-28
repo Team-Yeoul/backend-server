@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.base;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -15,15 +15,15 @@ public record AccuracyLogDto(
         String scoreBasis,
         LocalDateTime createdAt
 ) {
-    public static AccuracyLogDto from(AccuracyLogEntity entity) {
+    public static AccuracyLogDto from(AccuracyLog accuracyLog) {
         return new AccuracyLogDto(
-                entity.getLogId(),
-                entity.getUserId(),
-                entity.getAccuracyPercent(),
-                entity.getXpDelta(),
-                entity.getMaeDelta(),
-                entity.getScoreBasis().name(),
-                entity.getCreatedAt()
+                accuracyLog.getLogId(),
+                accuracyLog.getUserId(),
+                accuracyLog.getAccuracyPercent(),
+                accuracyLog.getXpDelta(),
+                accuracyLog.getMaeDelta(),
+                accuracyLog.getScoreBasis().name(),
+                accuracyLog.getCreatedAt()
         );
     }
 }

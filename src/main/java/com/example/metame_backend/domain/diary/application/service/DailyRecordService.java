@@ -6,10 +6,9 @@ import com.example.metame_backend.domain.diary.application.port.out.DailyRecordR
 import com.example.metame_backend.domain.diary.application.port.out.DiaryAIPort;
 import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
 import com.example.metame_backend.domain.diary.domain.DailyQuestion;
+import com.example.metame_backend.domain.diary.domain.DailyRecord;
+import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 import com.example.metame_backend.domain.diary.domain.QuestionType;
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyQuestionEntity;
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyRecordEntity;
-import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogTriggerEntity;
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateDailyRecordRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateDailyRecordRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRecordDetailResponse;
@@ -58,7 +57,7 @@ public class DailyRecordService implements DailyRecordUseCase {
             throw new BusinessException(ErrorCode.DIARY_RECORD_ALREADY_EXISTS);
         }
 
-        DailyRecordEntity record = DailyRecordEntity.builder()
+        DailyRecord record = DailyRecord.builder()
                 .userId(userId)
                 .build();
         record = dailyRecordRepository.save(record);
@@ -68,20 +67,20 @@ public class DailyRecordService implements DailyRecordUseCase {
 
         int depthScore = DailyQuestion.calculateDepthScore(request.userAnswer());
 
-        DailyQuestionEntity question = DailyQuestionEntity.builder()
+        DailyQuestion question = DailyQuestion.builder()
                 .recordId(record.getRecordId())
                 .questionType(questionType)
                 .questionText(questionText)
                 .answerType(request.resolvedAnswerType())
                 .userAnswer(request.userAnswer())
+                .userAnswerTags(request.userAnswerTags())
                 .emotionTag(request.emotionTag())
                 .sceneDescription(request.sceneDescription())
                 .isMyselfMoment(Boolean.TRUE.equals(request.isMyselfMoment()))
                 .myselfMomentDesc(request.myselfMomentDesc())
                 .depthScore(depthScore)
                 .build();
-        question.setUserAnswerTagsList(request.userAnswerTags());
-        dailyQuestionRepository.save(question);
+        question = dailyQuestionRepository.save(question);
         MetacognitionSummary metacognition = metacognitionAnalysisService.analyzeAndSave(
                 userId,
                 record.getRecordId(),
@@ -106,7 +105,7 @@ public class DailyRecordService implements DailyRecordUseCase {
         int safeSize = Math.min(Math.max(1, size), 100);
         PageRequest pageable = PageRequest.of(safePage - 1, safeSize);
 
-        Page<DailyRecordEntity> recordPage;
+        Page<DailyRecord> recordPage;
         if (startDate != null || endDate != null) {
             LocalDateTime startAt = startDate != null
                     ? startDate.atStartOfDay()
@@ -124,57 +123,57 @@ public class DailyRecordService implements DailyRecordUseCase {
 
     @Override
     public DailyRecordDetailResponse getDailyRecord(UUID userId, UUID recordId) {
-        DailyRecordEntity record = findRecord(recordId, userId);
-        List<DailyQuestionEntity> questions = dailyQuestionRepository.findByRecordId(recordId);
-        List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
+        DailyRecord record = findRecord(recordId, userId);
+        List<DailyQuestion> questions = dailyQuestionRepository.findByRecordId(recordId);
+        List<MetacogTrigger> triggers = metacogTriggerRepository.findByRecordId(recordId);
         return DailyRecordDetailResponse.of(record, questions, triggers, getMetacognitionByQuestionId(questions));
     }
 
     @Override
     @Transactional
     public DailyRecordDetailResponse updateDailyRecord(UUID userId, UUID recordId, UpdateDailyRecordRequest request) {
-        DailyRecordEntity record = findRecord(recordId, userId);
-        List<DailyQuestionEntity> questions = dailyQuestionRepository.findByRecordId(recordId);
+        DailyRecord record = findRecord(recordId, userId);
+        List<DailyQuestion> questions = dailyQuestionRepository.findByRecordId(recordId);
 
         if (!questions.isEmpty()) {
-            DailyQuestionEntity question = questions.get(0);
+            DailyQuestion question = questions.get(0);
             String userAnswer = request.userAnswer() != null ? request.userAnswer() : question.getUserAnswer();
             int depthScore = DailyQuestion.calculateDepthScore(userAnswer);
 
-            question.updateAnswer(
+            DailyQuestion updated = question.updateAnswer(
                     request.answerType() != null ? request.answerType() : question.getAnswerType(),
                     userAnswer,
-                    request.userAnswerTags() != null ? request.userAnswerTags() : question.getUserAnswerTagsList(),
+                    request.userAnswerTags() != null ? request.userAnswerTags() : question.getUserAnswerTags(),
                     request.emotionTag() != null ? request.emotionTag() : question.getEmotionTag(),
                     request.sceneDescription() != null ? request.sceneDescription() : question.getSceneDescription(),
                     request.isMyselfMoment() != null ? request.isMyselfMoment() : question.isMyselfMoment(),
                     request.myselfMomentDesc() != null ? request.myselfMomentDesc() : question.getMyselfMomentDesc(),
                     depthScore
             );
-            dailyQuestionRepository.save(question);
+            questions = List.of(dailyQuestionRepository.save(updated));
             metacognitionAnalysisService.analyzeAndSave(
                     userId,
                     recordId,
                     MetacognitionSourceType.DAILY_QUESTION,
-                    question.getQuestionId(),
+                    updated.getQuestionId(),
                     userAnswer
             );
         }
 
-        List<MetacogTriggerEntity> triggers = metacogTriggerRepository.findByRecordId(recordId);
+        List<MetacogTrigger> triggers = metacogTriggerRepository.findByRecordId(recordId);
         return DailyRecordDetailResponse.of(record, questions, triggers, getMetacognitionByQuestionId(questions));
     }
 
     @Override
     @Transactional
     public void deleteDailyRecord(UUID userId, UUID recordId) {
-        DailyRecordEntity record = findRecord(recordId, userId);
+        DailyRecord record = findRecord(recordId, userId);
         dailyRecordRepository.delete(record);
         log.info("DailyRecord deleted: userId={}, recordId={}", userId, recordId);
     }
 
-    private DailyRecordEntity findRecord(UUID recordId, UUID userId) {
-        DailyRecordEntity record = dailyRecordRepository.findById(recordId)
+    private DailyRecord findRecord(UUID recordId, UUID userId) {
+        DailyRecord record = dailyRecordRepository.findById(recordId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
         if (!record.getUserId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
@@ -182,10 +181,10 @@ public class DailyRecordService implements DailyRecordUseCase {
         return record;
     }
 
-    private Map<UUID, MetacognitionSummary> getMetacognitionByQuestionId(List<DailyQuestionEntity> questions) {
+    private Map<UUID, MetacognitionSummary> getMetacognitionByQuestionId(List<DailyQuestion> questions) {
         return questions.stream()
                 .collect(Collectors.toMap(
-                        DailyQuestionEntity::getQuestionId,
+                        DailyQuestion::getQuestionId,
                         question -> metacognitionAnalysisService.getSourceSummary(
                                 MetacognitionSourceType.DAILY_QUESTION,
                                 question.getQuestionId()

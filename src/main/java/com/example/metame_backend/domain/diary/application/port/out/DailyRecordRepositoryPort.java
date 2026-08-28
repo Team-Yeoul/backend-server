@@ -1,25 +1,26 @@
 package com.example.metame_backend.domain.diary.application.port.out;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.DailyRecordEntity;
+import com.example.metame_backend.domain.diary.domain.DailyRecord;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface DailyRecordRepositoryPort {
 
-    DailyRecordEntity save(DailyRecordEntity entity);
+    DailyRecord save(DailyRecord record);
 
-    Optional<DailyRecordEntity> findById(UUID recordId);
+    Optional<DailyRecord> findById(UUID recordId);
 
     boolean existsByUserIdAndCreatedAtDate(UUID userId, LocalDate date);
 
-    Page<DailyRecordEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+    Page<DailyRecord> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
-    Page<DailyRecordEntity> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
-            UUID userId, java.time.LocalDateTime startAt, java.time.LocalDateTime endAt, Pageable pageable);
+    Page<DailyRecord> findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+            UUID userId, LocalDateTime startAt, LocalDateTime endAt, Pageable pageable);
 
-    void delete(DailyRecordEntity entity);
+    void delete(DailyRecord record);
 }

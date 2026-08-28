@@ -54,7 +54,7 @@ spring:
             required: true
 
 jwt:
-  secret: ${JWT_SECRET:default-secret-key-for-dev-only-change-in-production-must-be-256-bits}
+  secret: ${JWT_SECRET}
   access-token-expiration: 3600000      # 1 hour
   refresh-token-expiration: 604800000   # 7 days
 

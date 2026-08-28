@@ -6,6 +6,7 @@ import com.example.metame_backend.domain.metacognition.domain.MetacognitionTag;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
@@ -21,7 +22,7 @@ import java.util.UUID;
 public class MetacognitionTagEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "tag_id", updatable = false, nullable = false)
     private UUID tagId;
 

@@ -1,7 +1,7 @@
 package com.example.metame_backend.domain.user.application.port.out;
 
+import com.example.metame_backend.domain.user.domain.Nickname;
 import com.example.metame_backend.domain.user.domain.NicknameType;
-import com.example.metame_backend.domain.user.infrastructure.entity.NicknameEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -9,11 +9,11 @@ import java.util.UUID;
 
 public interface NicknameRepositoryPort {
 
-    Page<NicknameEntity> findByUserId(UUID userId, Pageable pageable);
+    Page<Nickname> findByUserId(UUID userId, Pageable pageable);
 
-    Page<NicknameEntity> findByUserIdAndNicknameType(UUID userId, NicknameType type, Pageable pageable);
+    Page<Nickname> findByUserIdAndNicknameType(UUID userId, NicknameType type, Pageable pageable);
 
-    NicknameEntity save(NicknameEntity nickname);
+    Nickname save(Nickname nickname);
 
     void deleteByUserId(UUID userId);
 }

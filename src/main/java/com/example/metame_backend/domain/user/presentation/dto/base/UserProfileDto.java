@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.dto.base;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 
 import java.util.UUID;
 
@@ -12,14 +12,14 @@ public record UserProfileDto(
         String favoriteThing,
         String aiFirstSentence
 ) {
-    public static UserProfileDto from(UserProfileEntity entity) {
+    public static UserProfileDto from(UserProfile profile) {
         return new UserProfileDto(
-                entity.getProfileId(),
-                entity.getUserId(),
-                entity.getSelfStrength(),
-                entity.getOthersFeedback(),
-                entity.getFavoriteThing(),
-                entity.getAiFirstSentence()
+                profile.getProfileId(),
+                profile.getUserId(),
+                profile.getSelfStrength(),
+                profile.getOthersFeedback(),
+                profile.getFavoriteThing(),
+                profile.getAiFirstSentence()
         );
     }
 }

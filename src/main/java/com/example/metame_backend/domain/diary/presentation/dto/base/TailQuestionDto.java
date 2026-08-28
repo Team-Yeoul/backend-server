@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.diary.presentation.dto.base;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.TailQuestionEntity;
+import com.example.metame_backend.domain.diary.domain.TailQuestion;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
 import com.example.metame_backend.domain.metacognition.presentation.dto.MetacognitionSummaryDto;
 
@@ -15,17 +15,17 @@ public record TailQuestionDto(
         LocalDateTime createdAt,
         MetacognitionSummaryDto metacognition
 ) {
-    public static TailQuestionDto from(TailQuestionEntity entity) {
-        return from(entity, null);
+    public static TailQuestionDto from(TailQuestion tailQuestion) {
+        return from(tailQuestion, null);
     }
 
-    public static TailQuestionDto from(TailQuestionEntity entity, MetacognitionSummary metacognition) {
+    public static TailQuestionDto from(TailQuestion tailQuestion, MetacognitionSummary metacognition) {
         return new TailQuestionDto(
-                entity.getTailId(),
-                entity.getParentQuestionId(),
-                entity.getQuestionText(),
-                entity.getUserAnswer(),
-                entity.getCreatedAt(),
+                tailQuestion.getTailId(),
+                tailQuestion.getParentQuestionId(),
+                tailQuestion.getQuestionText(),
+                tailQuestion.getUserAnswer(),
+                tailQuestion.getCreatedAt(),
                 metacognition != null ? MetacognitionSummaryDto.from(metacognition) : null
         );
     }

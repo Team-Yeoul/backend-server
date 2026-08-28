@@ -1,0 +1,123 @@
+package com.example.metame_backend.domain.objective.application.service;
+
+import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
+import com.example.metame_backend.domain.objective.application.port.in.ObjectiveMirrorUseCase;
+import com.example.metame_backend.domain.objective.application.port.out.MirrorMonsterDetectionRepositoryPort;
+import com.example.metame_backend.domain.objective.application.port.out.MirrorMonsterRepositoryPort;
+import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAIPort;
+import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAnalysisResult;
+import com.example.metame_backend.domain.objective.application.port.out.ObjectiveMirrorRepositoryPort;
+import com.example.metame_backend.domain.objective.application.port.out.UserMonsterRepositoryPort;
+import com.example.metame_backend.domain.objective.domain.ConditionType;
+import com.example.metame_backend.domain.objective.domain.MirrorMonster;
+import com.example.metame_backend.domain.objective.domain.MirrorMonsterDetection;
+import com.example.metame_backend.domain.objective.domain.MonsterCode;
+import com.example.metame_backend.domain.objective.domain.ObjectiveMirror;
+import com.example.metame_backend.domain.objective.domain.UserMonster;
+import com.example.metame_backend.domain.objective.presentation.dto.base.MirrorMonsterDetectionDto;
+import com.example.metame_backend.domain.objective.presentation.dto.request.CreateObjectiveMirrorRequest;
+import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorResponse;
+import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
+
+    private final ObjectiveMirrorRepositoryPort objectiveMirrorRepository;
+    private final MirrorMonsterRepositoryPort mirrorMonsterRepository;
+    private final MirrorMonsterDetectionRepositoryPort mirrorMonsterDetectionRepository;
+    private final UserMonsterRepositoryPort userMonsterRepository;
+    private final ObjectiveAIPort objectiveAIPort;
+    private final DailyRecordRepositoryPort dailyRecordRepository;
+
+    @Override
+    @Transactional
+    public ObjectiveMirrorResponse createObjectiveMirror(UUID userId, CreateObjectiveMirrorRequest request) {
+        dailyRecordRepository.findById(request.recordId())
+                .filter(record -> record.getUserId().equals(userId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
+
+        ObjectiveAnalysisResult analysis = objectiveAIPort.analyze(request.originalEmotion());
+
+        ObjectiveMirror mirror = objectiveMirrorRepository.save(ObjectiveMirror.builder()
+                .userId(userId)
+                .recordId(request.recordId())
+                .originalEmotion(request.originalEmotion())
+                .objectiveFact(analysis.objectiveFact())
+                .build());
+
+        List<MirrorMonsterDetectionDto> unlockedMonsters = detectMonsters(userId, mirror, analysis.tagOccurrences());
+
+        log.info("ObjectiveMirror created: userId={}, mirrorId={}", userId, mirror.getMirrorId());
+        return ObjectiveMirrorResponse.of(mirror, unlockedMonsters);
+    }
+
+    @Override
+    public ObjectiveMirrorResponse getObjectiveMirror(UUID userId, UUID mirrorId) {
+        ObjectiveMirror mirror = objectiveMirrorRepository.findById(mirrorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.OBJECTIVE_MIRROR_NOT_FOUND));
+        if (!mirror.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+
+        List<MirrorMonsterDetectionDto> detections = mirrorMonsterDetectionRepository.findByMirrorId(mirrorId).stream()
+                .map(detection -> MirrorMonsterDetectionDto.of(detection, findMonster(detection.getMonsterId())))
+                .toList();
+        return ObjectiveMirrorResponse.of(mirror, detections);
+    }
+
+    private List<MirrorMonsterDetectionDto> detectMonsters(UUID userId, ObjectiveMirror mirror, Map<MonsterCode, Integer> tagOccurrences) {
+        if (tagOccurrences.isEmpty()) {
+            return List.of();
+        }
+
+        List<MirrorMonsterDetectionDto> unlocked = new ArrayList<>();
+        for (MirrorMonster monster : mirrorMonsterRepository.findAllByConditionType(ConditionType.PATTERN_COUNT)) {
+            int matchedCount = monster.getConditionTags().stream()
+                    .mapToInt(tag -> tagOccurrences.getOrDefault(tag, 0))
+                    .max()
+                    .orElse(0);
+            if (matchedCount < monster.getMinCount()) {
+                continue;
+            }
+
+            MirrorMonsterDetection detection = mirrorMonsterDetectionRepository.save(MirrorMonsterDetection.builder()
+                    .mirrorId(mirror.getMirrorId())
+                    .monsterId(monster.getMonsterId())
+                    .detectedMonsterCount(matchedCount)
+                    .build());
+            upsertUserMonster(userId, monster);
+            unlocked.add(MirrorMonsterDetectionDto.of(detection, monster));
+        }
+        return unlocked;
+    }
+
+    private void upsertUserMonster(UUID userId, MirrorMonster monster) {
+        UserMonster existing = userMonsterRepository.findByUserIdAndMonsterId(userId, monster.getMonsterId())
+                .orElse(null);
+        UserMonster updated = UserMonster.capture(
+                existing == null ? null : existing.getUserMonsterId(),
+                userId,
+                monster.getMonsterId(),
+                existing == null ? 0 : existing.getMonsterCount(),
+                monster);
+        userMonsterRepository.save(updated);
+    }
+
+    private MirrorMonster findMonster(UUID monsterId) {
+        return mirrorMonsterRepository.findById(monsterId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MIRROR_MONSTER_NOT_FOUND));
+    }
+}

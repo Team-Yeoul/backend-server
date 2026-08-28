@@ -1,7 +1,7 @@
 package com.example.metame_backend.domain.user.support;
 
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -10,17 +10,27 @@ import java.util.UUID;
 
 public class FakeNotificationSettingsRepository implements NotificationSettingsRepositoryPort {
 
-    private final Map<UUID, UserNotificationSettingsEntity> store = new LinkedHashMap<>();
+    private final Map<UUID, NotificationSettings> store = new LinkedHashMap<>();
 
     @Override
-    public Optional<UserNotificationSettingsEntity> findByUserId(UUID userId) {
+    public Optional<NotificationSettings> findByUserId(UUID userId) {
         return Optional.ofNullable(store.get(userId));
     }
 
     @Override
-    public UserNotificationSettingsEntity save(UserNotificationSettingsEntity settings) {
-        store.put(settings.getUserId(), settings);
-        return settings;
+    public NotificationSettings save(NotificationSettings settings) {
+        UUID id = settings.getSettingId() != null ? settings.getSettingId() : UUID.randomUUID();
+        NotificationSettings saved = NotificationSettings.builder()
+                .settingId(id)
+                .userId(settings.getUserId())
+                .pushEnabled(settings.isPushEnabled())
+                .dailyQuestionTime(settings.getDailyQuestionTime())
+                .timezone(settings.getTimezone())
+                .marketingConsent(settings.isMarketingConsent())
+                .updatedAt(settings.getUpdatedAt())
+                .build();
+        store.put(settings.getUserId(), saved);
+        return saved;
     }
 
     @Override

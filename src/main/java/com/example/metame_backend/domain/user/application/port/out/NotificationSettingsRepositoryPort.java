@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.user.application.port.out;
 
-import com.example.metame_backend.domain.user.infrastructure.entity.UserNotificationSettingsEntity;
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -10,9 +10,9 @@ import java.util.UUID;
  */
 public interface NotificationSettingsRepositoryPort {
 
-    Optional<UserNotificationSettingsEntity> findByUserId(UUID userId);
+    Optional<NotificationSettings> findByUserId(UUID userId);
 
-    UserNotificationSettingsEntity save(UserNotificationSettingsEntity settings);
+    NotificationSettings save(NotificationSettings settings);
 
     void deleteByUserId(UUID userId);
 }

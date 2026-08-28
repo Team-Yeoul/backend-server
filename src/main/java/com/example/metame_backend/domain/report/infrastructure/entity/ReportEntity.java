@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.report.domain.ReportType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
@@ -21,7 +22,7 @@ import java.util.UUID;
 public class ReportEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "report_id", updatable = false, nullable = false)
     private UUID reportId;
 

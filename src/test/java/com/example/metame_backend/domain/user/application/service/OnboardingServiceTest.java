@@ -2,9 +2,9 @@ package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.ai_client.StubAIGenerationClient;
-import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.OnboardingResultResponse;
 import com.example.metame_backend.domain.user.support.FakeAccuracyLogRepository;
@@ -54,7 +54,7 @@ class OnboardingServiceTest {
     }
 
     private void registerUser(UUID userId) {
-        userRepository.save(UserEntity.builder()
+        userRepository.save(User.builder()
                 .userId(userId)
                 .email("user@example.com")
                 .passwordHash("hash")
@@ -118,14 +118,14 @@ class OnboardingServiceTest {
         @Test
         @DisplayName("온보딩 결과 조회 시 프로필의 AI 문장과 최신 정확도를 반환한다")
         void success() {
-            userProfileRepository.save(UserProfileEntity.builder()
+            userProfileRepository.save(UserProfile.builder()
                     .userId(testUserId)
                     .selfStrength("문제 해결 능력")
                     .othersFeedback("침착하다")
                     .favoriteThing("코딩")
                     .aiFirstSentence("나는 문제를 해결하는 사람이다.")
                     .build());
-            accuracyLogRepository.save(AccuracyLogEntity.builder()
+            accuracyLogRepository.save(AccuracyLog.builder()
                     .userId(testUserId).accuracyPercent(java.math.BigDecimal.valueOf(45))
                     .xpDelta(10.0).maeDelta(5.0)
                     .scoreBasis(com.example.metame_backend.domain.user.domain.ScoreBasis.BOTH).build());

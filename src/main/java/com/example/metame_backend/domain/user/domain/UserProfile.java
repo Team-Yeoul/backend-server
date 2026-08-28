@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.user.domain;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.With;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -22,6 +23,7 @@ public class UserProfile {
     private final String selfStrength;       // 내가 생각하는 내 장점
     private final String othersFeedback;     // 남한테 자주 듣는 말
     private final String favoriteThing;      // 내가 좋아한다고 생각하는 것
+    @With
     private final String aiFirstSentence;    // AI가 생성한 첫 문장
     private final Map<String, Object> accumulatedInsight;
     private final LocalDateTime insightUpdatedAt;

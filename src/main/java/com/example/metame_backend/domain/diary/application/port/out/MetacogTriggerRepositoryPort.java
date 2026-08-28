@@ -1,6 +1,6 @@
 package com.example.metame_backend.domain.diary.application.port.out;
 
-import com.example.metame_backend.domain.diary.infrastructure.entity.MetacogTriggerEntity;
+import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 
 import java.util.List;
 import java.util.Optional;
@@ -8,9 +8,9 @@ import java.util.UUID;
 
 public interface MetacogTriggerRepositoryPort {
 
-    MetacogTriggerEntity save(MetacogTriggerEntity entity);
+    MetacogTrigger save(MetacogTrigger trigger);
 
-    Optional<MetacogTriggerEntity> findById(UUID triggerId);
+    Optional<MetacogTrigger> findById(UUID triggerId);
 
-    List<MetacogTriggerEntity> findByRecordId(UUID recordId);
+    List<MetacogTrigger> findByRecordId(UUID recordId);
 }

@@ -1,8 +1,7 @@
 package com.example.metame_backend.domain.user.support;
 
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
-import org.springframework.test.util.ReflectionTestUtils;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,10 +10,10 @@ import java.util.UUID;
 
 public class FakeUserProfileRepository implements UserProfileRepositoryPort {
 
-    private final Map<UUID, UserProfileEntity> store = new LinkedHashMap<>();
+    private final Map<UUID, UserProfile> store = new LinkedHashMap<>();
 
     @Override
-    public Optional<UserProfileEntity> findByUserId(UUID userId) {
+    public Optional<UserProfile> findByUserId(UUID userId) {
         return Optional.ofNullable(store.get(userId));
     }
 
@@ -24,12 +23,21 @@ public class FakeUserProfileRepository implements UserProfileRepositoryPort {
     }
 
     @Override
-    public UserProfileEntity save(UserProfileEntity profile) {
-        if (profile.getProfileId() == null) {
-            ReflectionTestUtils.setField(profile, "profileId", UUID.randomUUID());
-        }
-        store.put(profile.getUserId(), profile);
-        return profile;
+    public UserProfile save(UserProfile profile) {
+        UUID id = profile.getProfileId() != null ? profile.getProfileId() : UUID.randomUUID();
+        UserProfile saved = UserProfile.builder()
+                .profileId(id)
+                .userId(profile.getUserId())
+                .userFirstSentence(profile.getUserFirstSentence())
+                .selfStrength(profile.getSelfStrength())
+                .othersFeedback(profile.getOthersFeedback())
+                .favoriteThing(profile.getFavoriteThing())
+                .aiFirstSentence(profile.getAiFirstSentence())
+                .accumulatedInsight(profile.getAccumulatedInsight())
+                .insightUpdatedAt(profile.getInsightUpdatedAt())
+                .build();
+        store.put(profile.getUserId(), saved);
+        return saved;
     }
 
     @Override

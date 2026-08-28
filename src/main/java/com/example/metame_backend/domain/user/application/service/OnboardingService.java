@@ -5,9 +5,9 @@ import com.example.metame_backend.domain.user.application.port.out.AIGenerationP
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
+import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
-import com.example.metame_backend.domain.user.infrastructure.entity.AccuracyLogEntity;
-import com.example.metame_backend.domain.user.infrastructure.entity.UserProfileEntity;
+import com.example.metame_backend.domain.user.domain.UserProfile;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.OnboardingResultResponse;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -49,11 +49,10 @@ public class OnboardingService implements OnboardingUseCase {
                 request.favoriteThing()
         );
 
-        UserProfileEntity profile = request.toEntity(userId);
-        profile.updateAiFirstSentence(aiFirstSentence);
+        UserProfile profile = request.toDomain(userId).withAiFirstSentence(aiFirstSentence);
         userProfileRepository.save(profile);
 
-        AccuracyLogEntity accuracyLog = AccuracyLogEntity.builder()
+        AccuracyLog accuracyLog = AccuracyLog.builder()
                 .userId(userId)
                 .accuracyPercent(INITIAL_ACCURACY_PERCENT)
                 .xpDelta(0.0)
@@ -68,10 +67,10 @@ public class OnboardingService implements OnboardingUseCase {
 
     @Override
     public OnboardingResultResponse getOnboardingResult(UUID userId) {
-        UserProfileEntity profile = userProfileRepository.findByUserId(userId)
+        UserProfile profile = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ONBOARDING_NOT_FOUND));
 
-        AccuracyLogEntity latestLog = accuracyLogRepository
+        AccuracyLog latestLog = accuracyLogRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
 
         BigDecimal accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;

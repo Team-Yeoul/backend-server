@@ -37,4 +37,23 @@ public class DailyQuestion {
         if (length <= 200) return 3;
         return 4;
     }
+
+    public DailyQuestion updateAnswer(AnswerType answerType, String userAnswer, List<String> userAnswerTags,
+                                       String emotionTag, String sceneDescription,
+                                       boolean isMyselfMoment, String myselfMomentDesc, int depthScore) {
+        return DailyQuestion.builder()
+                .questionId(questionId)
+                .recordId(recordId)
+                .questionType(questionType)
+                .questionText(questionText)
+                .answerType(answerType)
+                .userAnswer(userAnswer)
+                .userAnswerTags(userAnswerTags)
+                .emotionTag(emotionTag)
+                .sceneDescription(sceneDescription)
+                .isMyselfMoment(isMyselfMoment)
+                .myselfMomentDesc(myselfMomentDesc)
+                .depthScore(depthScore)
+                .build();
+    }
 }

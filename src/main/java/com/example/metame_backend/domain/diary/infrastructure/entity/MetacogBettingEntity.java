@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.diary.infrastructure.entity;
 import com.example.metame_backend.domain.diary.domain.MetacogBetting;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -19,7 +20,7 @@ import java.util.UUID;
 public class MetacogBettingEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "betting_id", updatable = false, nullable = false)
     private UUID bettingId;
 
@@ -45,12 +46,6 @@ public class MetacogBettingEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public void submitResult(double errorMargin, boolean isBankrupt, int rewardCoin) {
-        this.errorMargin = errorMargin;
-        this.isBankrupt = isBankrupt;
-        this.rewardCoin = rewardCoin;
-    }
-
     public MetacogBetting toDomain() {
         return MetacogBetting.builder()
                 .bettingId(bettingId)
@@ -61,6 +56,19 @@ public class MetacogBettingEntity {
                 .isBankrupt(isBankrupt)
                 .rewardCoin(rewardCoin)
                 .createdAt(createdAt)
+                .build();
+    }
+
+    public static MetacogBettingEntity fromDomain(MetacogBetting betting) {
+        return MetacogBettingEntity.builder()
+                .bettingId(betting.getBettingId())
+                .triggerId(betting.getTriggerId())
+                .userId(betting.getUserId())
+                .bettingCoin(betting.getBettingCoin())
+                .errorMargin(betting.getErrorMargin())
+                .isBankrupt(betting.getIsBankrupt())
+                .rewardCoin(betting.getRewardCoin())
+                .createdAt(betting.getCreatedAt())
                 .build();
     }
 }

@@ -1,7 +1,9 @@
 package com.example.metame_backend.domain.objective.infrastructure.entity;
 
+import com.example.metame_backend.domain.objective.domain.UserMonster;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.util.UUID;
 
@@ -16,7 +18,7 @@ import java.util.UUID;
 public class UserMirrorMonsterEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "user_monster_id", updatable = false, nullable = false)
     private UUID userMonsterId;
 
@@ -36,4 +38,26 @@ public class UserMirrorMonsterEntity {
 
     @Column(name = "effective_rarity")
     private String effectiveRarity;
+
+    public UserMonster toDomain() {
+        return UserMonster.builder()
+                .userMonsterId(userMonsterId)
+                .userId(userId)
+                .monsterId(monsterId)
+                .monsterCount(monsterCount)
+                .titleStage(titleStage)
+                .effectiveRarity(effectiveRarity)
+                .build();
+    }
+
+    public static UserMirrorMonsterEntity fromDomain(UserMonster userMonster) {
+        return UserMirrorMonsterEntity.builder()
+                .userMonsterId(userMonster.getUserMonsterId())
+                .userId(userMonster.getUserId())
+                .monsterId(userMonster.getMonsterId())
+                .monsterCount(userMonster.getMonsterCount())
+                .titleStage(userMonster.getTitleStage())
+                .effectiveRarity(userMonster.getEffectiveRarity())
+                .build();
+    }
 }
