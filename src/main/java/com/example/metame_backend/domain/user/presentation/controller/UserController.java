@@ -43,11 +43,12 @@ public class UserController {
     @DeleteMapping("/account")
     public ResponseEntity<MessageResponse> deleteMyAccount(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(name = "fast_delete", defaultValue = "false") boolean fastDelete,
             HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
         String accessToken = (authHeader != null && authHeader.startsWith("Bearer "))
                 ? authHeader.substring(7) : null;
-        userUseCase.deleteMyAccount(userDetails.getUserId(), accessToken);
+        userUseCase.deleteMyAccount(userDetails.getUserId(), accessToken, fastDelete);
         return ResponseEntity.ok(MessageResponse.success());
     }
 

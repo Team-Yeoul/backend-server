@@ -44,8 +44,9 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
     @Override
     public List<User> findAllDueForPurge(LocalDateTime referenceTime) {
-        return jpaUserRepository.findAllByPurgeScheduledAtLessThanEqual(referenceTime).stream()
+        return jpaUserRepository.findAllByDeletedAtIsNotNull().stream()
                 .map(UserEntity::toDomain)
+                .filter(user -> user.isPurgeDue(referenceTime))
                 .toList();
     }
 

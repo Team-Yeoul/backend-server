@@ -129,25 +129,28 @@ class UserTest {
         }
 
         @Test
-        @DisplayName("일반 삭제를 신청하면 120일 뒤로 완전 삭제가 예약된다")
-        void normalDelete_schedulesPurgeIn120Days() {
+        @DisplayName("탈퇴를 신청하면 deletedAt이 기록된다")
+        void schedulesDeletion() {
             User withdrawn = user().requestWithdrawal(false);
 
             assertThat(withdrawn.isDeleted()).isTrue();
-            assertThat(withdrawn.getPurgeScheduledAt())
-                    .isAfter(withdrawn.getDeletedAt().plusDays(119))
-                    .isBefore(withdrawn.getDeletedAt().plusDays(121));
+            assertThat(withdrawn.getDeletedAt()).isNotNull();
         }
 
         @Test
-        @DisplayName("빠른 삭제를 신청하면 30일 뒤로 완전 삭제가 예약된다")
-        void fastDelete_schedulesPurgeIn30Days() {
+        @DisplayName("일반 삭제를 신청하면 fastDeleteRequested가 false로 기록된다")
+        void normalDelete_recordsFastDeleteRequestedFalse() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.isFastDeleteRequested()).isFalse();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청하면 fastDeleteRequested가 true로 기록된다")
+        void fastDelete_recordsFastDeleteRequestedTrue() {
             User withdrawn = user().requestWithdrawal(true);
 
-            assertThat(withdrawn.isDeleted()).isTrue();
-            assertThat(withdrawn.getPurgeScheduledAt())
-                    .isAfter(withdrawn.getDeletedAt().plusDays(29))
-                    .isBefore(withdrawn.getDeletedAt().plusDays(31));
+            assertThat(withdrawn.isFastDeleteRequested()).isTrue();
         }
 
         @Test
@@ -165,30 +168,28 @@ class UserTest {
     class IsPurgeDueTest {
 
         @Test
-        @DisplayName("예약된 삭제 시각이 지났으면 true를 반환한다")
-        void purgeScheduledAtPassed_returnsTrue() {
+        @DisplayName("탈퇴 후 120일이 지났으면 true를 반환한다")
+        void retentionPeriodPassed_returnsTrue() {
             User user = User.builder()
                     .userId(UUID.randomUUID())
                     .email("user@example.com")
                     .passwordHash("hash")
                     .role(UserRole.USER)
                     .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
-                    .purgeScheduledAt(LocalDateTime.of(2026, 5, 1, 0, 0))
                     .build();
 
             assertThat(user.isPurgeDue(LocalDateTime.of(2026, 5, 2, 0, 0))).isTrue();
         }
 
         @Test
-        @DisplayName("예약된 삭제 시각이 아직 안 지났으면 false를 반환한다")
-        void purgeScheduledAtNotPassed_returnsFalse() {
+        @DisplayName("탈퇴 후 120일이 아직 안 지났으면 false를 반환한다")
+        void retentionPeriodNotPassed_returnsFalse() {
             User user = User.builder()
                     .userId(UUID.randomUUID())
                     .email("user@example.com")
                     .passwordHash("hash")
                     .role(UserRole.USER)
                     .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
-                    .purgeScheduledAt(LocalDateTime.of(2026, 5, 1, 0, 0))
                     .build();
 
             assertThat(user.isPurgeDue(LocalDateTime.of(2026, 4, 30, 0, 0))).isFalse();
@@ -205,6 +206,22 @@ class UserTest {
                     .build();
 
             assertThat(user.isPurgeDue(LocalDateTime.now())).isFalse();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청했으면 30일만 지나도 true를 반환한다")
+        void fastDeleteRequested_retentionIs30Days() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .fastDeleteRequested(true)
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 1, 29, 0, 0))).isFalse();
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 1, 31, 0, 0))).isTrue();
         }
     }
 }

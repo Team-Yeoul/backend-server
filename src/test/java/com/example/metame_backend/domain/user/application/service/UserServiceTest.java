@@ -200,7 +200,7 @@ class UserServiceTest {
             given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            userService.deleteMyAccount(userId, "accessToken");
+            userService.deleteMyAccount(userId, "accessToken", false);
 
             assertThat(userRepository.existsById(userId)).isFalse();
             assertThat(userProfileRepository.existsByUserId(userId)).isTrue();
@@ -210,21 +210,37 @@ class UserServiceTest {
         }
 
         @Test
-        @DisplayName("탈퇴 신청 시 보관 기간(120일) 후로 완전 삭제가 예약된다")
-        void schedulesPurgeAfter120Days() {
+        @DisplayName("일반 삭제를 신청하면 120일이 지나야 완전 삭제 대상이 된다")
+        void normalDelete_becomesDueForPurgeAfter120Days() {
             userRepository.save(user);
             given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
 
-            userService.deleteMyAccount(userId, "accessToken");
+            userService.deleteMyAccount(userId, "accessToken", false);
 
+            assertThat(userRepository.findAllDueForPurge(java.time.LocalDateTime.now().plusDays(119)))
+                    .isEmpty();
             User withdrawn = userRepository.findAllDueForPurge(
                             java.time.LocalDateTime.now().plusDays(121))
                     .stream().filter(u -> u.getUserId().equals(userId)).findFirst().orElseThrow();
             assertThat(withdrawn.isDeleted()).isTrue();
-            assertThat(withdrawn.getPurgeScheduledAt())
-                    .isAfter(java.time.LocalDateTime.now().plusDays(119))
-                    .isBefore(java.time.LocalDateTime.now().plusDays(121));
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청하면 30일이 지나면 완전 삭제 대상이 된다")
+        void fastDelete_becomesDueForPurgeAfter30Days() {
+            userRepository.save(user);
+            given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
+            userService.deleteMyAccount(userId, "accessToken", true);
+
+            assertThat(userRepository.findAllDueForPurge(java.time.LocalDateTime.now().plusDays(29)))
+                    .isEmpty();
+            User withdrawn = userRepository.findAllDueForPurge(
+                            java.time.LocalDateTime.now().plusDays(31))
+                    .stream().filter(u -> u.getUserId().equals(userId)).findFirst().orElseThrow();
+            assertThat(withdrawn.isDeleted()).isTrue();
         }
     }
 

@@ -22,7 +22,7 @@ public class User {
     private final UserRole role;
     private final LocalDate birthDate;
     @With private final LocalDateTime deletedAt;
-    @With private final LocalDateTime purgeScheduledAt;
+    @With private final boolean fastDeleteRequested;
     private final LocalDateTime guardianConsentAt;
     private final LocalDateTime createdAt;
 
@@ -47,14 +47,16 @@ public class User {
 
     // 탈퇴 신청 — 데이터는 즉시 삭제되지 않고 보관 기간(빠른 삭제 30일 / 일반 삭제 120일) 후 배치로 완전 삭제된다
     public User requestWithdrawal(boolean fastDelete) {
-        LocalDateTime requestedAt = LocalDateTime.now();
-        int retentionDays = fastDelete ? FAST_DELETE_RETENTION_DAYS : NORMAL_DELETE_RETENTION_DAYS;
         return this.withEmail("withdrawn_" + userId + "@deleted.metame.local")
-                .withDeletedAt(requestedAt)
-                .withPurgeScheduledAt(requestedAt.plusDays(retentionDays));
+                .withDeletedAt(LocalDateTime.now())
+                .withFastDeleteRequested(fastDelete);
     }
 
     public boolean isPurgeDue(LocalDateTime referenceTime) {
-        return purgeScheduledAt != null && !purgeScheduledAt.isAfter(referenceTime);
+        if (deletedAt == null) {
+            return false;
+        }
+        int retentionDays = fastDeleteRequested ? FAST_DELETE_RETENTION_DAYS : NORMAL_DELETE_RETENTION_DAYS;
+        return !deletedAt.plusDays(retentionDays).isAfter(referenceTime);
     }
 }

@@ -47,7 +47,7 @@ public class FakeUserRepository implements UserRepositoryPort {
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())
-                .purgeScheduledAt(user.getPurgeScheduledAt())
+                .fastDeleteRequested(user.isFastDeleteRequested())
                 .guardianConsentAt(user.getGuardianConsentAt())
                 .createdAt(user.getCreatedAt())
                 .build();

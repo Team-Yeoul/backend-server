@@ -46,14 +46,18 @@ class AccountPurgeSchedulerTest {
         userId = UUID.randomUUID();
     }
 
-    private User withdrawnUser(LocalDateTime purgeScheduledAt) {
+    private User withdrawnUser(LocalDateTime deletedAt) {
+        return withdrawnUser(deletedAt, false);
+    }
+
+    private User withdrawnUser(LocalDateTime deletedAt, boolean fastDeleteRequested) {
         return User.builder()
                 .userId(userId)
                 .email("withdrawn_" + userId + "@deleted.metame.local")
                 .passwordHash("hash")
                 .role(UserRole.USER)
-                .deletedAt(LocalDateTime.now().minusDays(120))
-                .purgeScheduledAt(purgeScheduledAt)
+                .deletedAt(deletedAt)
+                .fastDeleteRequested(fastDeleteRequested)
                 .build();
     }
 
@@ -64,7 +68,7 @@ class AccountPurgeSchedulerTest {
         @Test
         @DisplayName("보관 기간이 지난 계정과 관련 데이터를 전부 삭제한다")
         void success() {
-            userRepository.save(withdrawnUser(LocalDateTime.now().minusDays(1)));
+            userRepository.save(withdrawnUser(LocalDateTime.now().minusDays(121)));
             userProfileRepository.save(UserProfile.builder().userId(userId).selfStrength("강점").build());
             accuracyLogRepository.save(AccuracyLog.builder()
                     .userId(userId).accuracyPercent(BigDecimal.valueOf(50)).xpDelta(1.0).maeDelta(1.0)
@@ -84,12 +88,12 @@ class AccountPurgeSchedulerTest {
         @Test
         @DisplayName("보관 기간이 아직 지나지 않은 계정은 삭제하지 않는다")
         void notYetDue_doesNotPurge() {
-            userRepository.save(withdrawnUser(LocalDateTime.now().plusDays(1)));
+            userRepository.save(withdrawnUser(LocalDateTime.now().minusDays(10)));
 
             scheduler.purgeDueAccounts();
 
             assertThat(userRepository.findById(userId)).isEmpty(); // 탈퇴 신청 상태라 findById로는 여전히 안 보임
-            assertThat(userRepository.findAllDueForPurge(LocalDateTime.now().plusDays(2))).hasSize(1);
+            assertThat(userRepository.findAllDueForPurge(LocalDateTime.now().plusDays(111))).hasSize(1);
         }
 
         @Test
@@ -102,6 +106,26 @@ class AccountPurgeSchedulerTest {
             scheduler.purgeDueAccounts();
 
             assertThat(userRepository.existsById(userId)).isTrue();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청한 계정은 30일만 지나도 삭제 대상이 된다")
+        void fastDeleteAccount_dueAfter30Days() {
+            userRepository.save(withdrawnUser(LocalDateTime.now().minusDays(31), true));
+
+            scheduler.purgeDueAccounts();
+
+            assertThat(userRepository.findAllDueForPurge(LocalDateTime.now().plusDays(1))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청했어도 30일이 안 지났으면 삭제하지 않는다")
+        void fastDeleteAccount_notYetDue() {
+            userRepository.save(withdrawnUser(LocalDateTime.now().minusDays(10), true));
+
+            scheduler.purgeDueAccounts();
+
+            assertThat(userRepository.findAllDueForPurge(LocalDateTime.now().plusDays(21))).hasSize(1);
         }
     }
 }

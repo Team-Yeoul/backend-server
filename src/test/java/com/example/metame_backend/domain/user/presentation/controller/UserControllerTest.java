@@ -27,8 +27,11 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -116,12 +119,28 @@ class UserControllerTest {
         @Test
         @DisplayName("회원 탈퇴 시 200을 반환한다")
         void success() throws Exception {
-            willDoNothing().given(userUseCase).deleteMyAccount(any(), any());
+            willDoNothing().given(userUseCase).deleteMyAccount(any(), any(), anyBoolean());
 
             mockMvc.perform(delete("/v1/users/me/account")
                             .header("Authorization", "Bearer token")
                             .with(user(testUser)))
                     .andExpect(status().isOk());
+
+            verify(userUseCase).deleteMyAccount(eq(testUserId), any(), eq(false));
+        }
+
+        @Test
+        @DisplayName("fast_delete=true로 요청하면 빠른 삭제로 처리된다")
+        void fastDelete_passesTrueToUseCase() throws Exception {
+            willDoNothing().given(userUseCase).deleteMyAccount(any(), any(), anyBoolean());
+
+            mockMvc.perform(delete("/v1/users/me/account")
+                            .queryParam("fast_delete", "true")
+                            .header("Authorization", "Bearer token")
+                            .with(user(testUser)))
+                    .andExpect(status().isOk());
+
+            verify(userUseCase).deleteMyAccount(eq(testUserId), any(), eq(true));
         }
     }
 

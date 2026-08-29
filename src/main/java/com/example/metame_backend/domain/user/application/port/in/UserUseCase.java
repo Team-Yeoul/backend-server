@@ -15,7 +15,7 @@ public interface UserUseCase {
 
     AccountResponse updateMyAccount(UUID userId, UpdateAccountRequest request);
 
-    void deleteMyAccount(UUID userId, String accessToken);
+    void deleteMyAccount(UUID userId, String accessToken, boolean fastDelete);
 
     TermsResponse getTerms();
 
