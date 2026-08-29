@@ -3,7 +3,6 @@ package com.example.metame_backend.domain.user.infrastructure.repository;
 import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,5 +17,5 @@ public interface JpaUserRepository extends JpaRepository<UserEntity, UUID> {
 
     boolean existsByUserIdAndDeletedAtIsNull(UUID userId);
 
-    List<UserEntity> findAllByPurgeScheduledAtLessThanEqual(LocalDateTime referenceTime);
+    List<UserEntity> findAllByDeletedAtIsNotNull();
 }

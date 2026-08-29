@@ -76,7 +76,7 @@ public class UserService implements UserUseCase {
 
     @Override
     @Transactional
-    public void deleteMyAccount(UUID userId, String accessToken) {
+    public void deleteMyAccount(UUID userId, String accessToken, boolean fastDelete) {
         User user = findUserById(userId);
 
         try {
@@ -94,11 +94,10 @@ public class UserService implements UserUseCase {
         }
 
         // 탈퇴 즉시 데이터가 삭제되지는 않음 — 접근만 차단하고, 실제 데이터 완전 삭제는
-        // AccountPurgeScheduler가 보관 기간(일반 120일) 경과 후 배치로 처리한다
-        User withdrawn = userRepository.save(user.requestWithdrawal(false));
+        // AccountPurgeScheduler가 보관 기간(빠른 삭제 30일 / 일반 삭제 120일) 경과 후 배치로 처리한다
+        userRepository.save(user.requestWithdrawal(fastDelete));
 
-        log.info("Account withdrawal requested: userId={}, purgeScheduledAt={}",
-                userId, withdrawn.getPurgeScheduledAt());
+        log.info("Account withdrawal requested: userId={}, fastDelete={}", userId, fastDelete);
     }
 
     @Override

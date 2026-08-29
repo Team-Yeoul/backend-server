@@ -46,8 +46,9 @@ public class UserEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    @Column(name = "purge_scheduled_at")
-    private LocalDateTime purgeScheduledAt;
+    @Column(name = "fast_delete_requested", nullable = false)
+    @Builder.Default
+    private boolean fastDeleteRequested = false;
 
     @Column(name = "guardian_consent_at")
     private LocalDateTime guardianConsentAt;
@@ -73,7 +74,7 @@ public class UserEntity {
                 .role(role)
                 .birthDate(birthDate)
                 .deletedAt(deletedAt)
-                .purgeScheduledAt(purgeScheduledAt)
+                .fastDeleteRequested(fastDeleteRequested)
                 .guardianConsentAt(guardianConsentAt)
                 .createdAt(createdAt)
                 .build();
@@ -88,7 +89,7 @@ public class UserEntity {
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())
-                .purgeScheduledAt(user.getPurgeScheduledAt())
+                .fastDeleteRequested(user.isFastDeleteRequested())
                 .guardianConsentAt(user.getGuardianConsentAt())
                 .build();
     }
