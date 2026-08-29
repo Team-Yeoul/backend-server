@@ -67,7 +67,7 @@ class UserServiceTest {
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
         userService = new UserService(
                 userRepository, userProfileRepository, accuracyLogRepository,
-                nicknameRepository, notificationSettingsRepository, redisTemplate, jwtProvider);
+                notificationSettingsRepository, redisTemplate, jwtProvider);
 
         userId = UUID.randomUUID();
         user = User.builder()
@@ -186,7 +186,7 @@ class UserServiceTest {
     class DeleteMyAccount {
 
         @Test
-        @DisplayName("탈퇴 후 사용자와 모든 관련 데이터가 삭제된다")
+        @DisplayName("탈퇴 신청 시 계정 접근은 즉시 차단되지만, 관련 데이터는 보관 기간이 지나기 전까지 삭제되지 않는다")
         void success() {
             userRepository.save(user);
             userProfileRepository.save(profile);
@@ -203,10 +203,28 @@ class UserServiceTest {
             userService.deleteMyAccount(userId, "accessToken");
 
             assertThat(userRepository.existsById(userId)).isFalse();
-            assertThat(userProfileRepository.existsByUserId(userId)).isFalse();
-            assertThat(accuracyLogRepository.findTopByUserIdOrderByCreatedAtDesc(userId)).isEmpty();
-            assertThat(nicknameRepository.findByUserId(userId, org.springframework.data.domain.PageRequest.of(0, 10)).getContent()).isEmpty();
+            assertThat(userProfileRepository.existsByUserId(userId)).isTrue();
+            assertThat(accuracyLogRepository.findTopByUserIdOrderByCreatedAtDesc(userId)).isPresent();
+            assertThat(nicknameRepository.findByUserId(userId, org.springframework.data.domain.PageRequest.of(0, 10)).getContent()).isNotEmpty();
             verify(redisTemplate).delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
+        }
+
+        @Test
+        @DisplayName("탈퇴 신청 시 보관 기간(120일) 후로 완전 삭제가 예약된다")
+        void schedulesPurgeAfter120Days() {
+            userRepository.save(user);
+            given(jwtProvider.getRemainingExpiration(anyString())).willReturn(3600000L);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
+            userService.deleteMyAccount(userId, "accessToken");
+
+            User withdrawn = userRepository.findAllDueForPurge(
+                            java.time.LocalDateTime.now().plusDays(121))
+                    .stream().filter(u -> u.getUserId().equals(userId)).findFirst().orElseThrow();
+            assertThat(withdrawn.isDeleted()).isTrue();
+            assertThat(withdrawn.getPurgeScheduledAt())
+                    .isAfter(java.time.LocalDateTime.now().plusDays(119))
+                    .isBefore(java.time.LocalDateTime.now().plusDays(121));
         }
     }
 
@@ -232,6 +250,60 @@ class UserServiceTest {
             CurrentAccuracyResponse response = userService.getMyAccuracy(userId);
 
             assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("알림 설정 조회")
+    class GetMyNotificationSettings {
+
+        @Test
+        @DisplayName("설정이 없으면 기본값을 반환한다")
+        void noSettings_returnsDefault() {
+            com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto response =
+                    userService.getMyNotificationSettings(userId);
+
+            assertThat(response.pushEnabled()).isTrue();
+            assertThat(response.dailyQuestionTime()).isEqualTo(java.time.LocalTime.of(21, 0));
+            assertThat(response.timezone()).isEqualTo("Asia/Seoul");
+            assertThat(response.marketingConsent()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("알림 설정 수정")
+    class UpdateMyNotificationSettings {
+
+        @Test
+        @DisplayName("false 값도 그대로 저장되고 반환된다")
+        void falseValues_arePersisted() {
+            var request = new com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest(
+                    false, java.time.LocalTime.of(9, 30), "UTC", false);
+
+            var response = userService.updateMyNotificationSettings(userId, request);
+
+            assertThat(response.pushEnabled()).isFalse();
+            assertThat(response.dailyQuestionTime()).isEqualTo(java.time.LocalTime.of(9, 30));
+            assertThat(response.timezone()).isEqualTo("UTC");
+            assertThat(response.marketingConsent()).isFalse();
+
+            var reloaded = userService.getMyNotificationSettings(userId);
+            assertThat(reloaded.pushEnabled()).isFalse();
+        }
+
+        @Test
+        @DisplayName("true였던 값을 false로 바꾸면 반영된다")
+        void togglingToFalse_isReflected() {
+            userService.updateMyNotificationSettings(userId,
+                    new com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest(
+                            true, java.time.LocalTime.of(21, 0), "Asia/Seoul", true));
+
+            var response = userService.updateMyNotificationSettings(userId,
+                    new com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest(
+                            false, java.time.LocalTime.of(21, 0), "Asia/Seoul", false));
+
+            assertThat(response.pushEnabled()).isFalse();
+            assertThat(response.marketingConsent()).isFalse();
         }
     }
 }

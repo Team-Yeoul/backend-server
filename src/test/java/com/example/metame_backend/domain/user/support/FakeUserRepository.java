@@ -3,7 +3,9 @@ package com.example.metame_backend.domain.user.support;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.User;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,10 +47,23 @@ public class FakeUserRepository implements UserRepositoryPort {
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())
+                .purgeScheduledAt(user.getPurgeScheduledAt())
                 .guardianConsentAt(user.getGuardianConsentAt())
                 .createdAt(user.getCreatedAt())
                 .build();
         store.put(id, saved);
         return saved;
+    }
+
+    @Override
+    public List<User> findAllDueForPurge(LocalDateTime referenceTime) {
+        return store.values().stream()
+                .filter(u -> u.isPurgeDue(referenceTime))
+                .toList();
+    }
+
+    @Override
+    public void purge(UUID userId) {
+        store.remove(userId);
     }
 }

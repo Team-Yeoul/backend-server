@@ -87,6 +87,8 @@ class AuthServiceTest {
 
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.refreshToken()).isEqualTo("refreshToken");
+            User saved = userRepository.findByEmail("new@example.com").orElseThrow();
+            assertThat(saved.getUsername()).isNotBlank();
         }
 
         @Test

@@ -6,6 +6,8 @@ import com.example.metame_backend.domain.user.infrastructure.entity.UserEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,5 +40,17 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     @Override
     public User save(User user) {
         return jpaUserRepository.save(UserEntity.fromDomain(user)).toDomain();
+    }
+
+    @Override
+    public List<User> findAllDueForPurge(LocalDateTime referenceTime) {
+        return jpaUserRepository.findAllByPurgeScheduledAtLessThanEqual(referenceTime).stream()
+                .map(UserEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public void purge(UUID userId) {
+        jpaUserRepository.deleteById(userId);
     }
 }

@@ -113,4 +113,98 @@ class UserTest {
             assertThat(user.isAdmin()).isFalse();
         }
     }
+
+    @Nested
+    @DisplayName("탈퇴 신청")
+    class RequestWithdrawalTest {
+
+        private User user() {
+            return User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+        }
+
+        @Test
+        @DisplayName("일반 삭제를 신청하면 120일 뒤로 완전 삭제가 예약된다")
+        void normalDelete_schedulesPurgeIn120Days() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.isDeleted()).isTrue();
+            assertThat(withdrawn.getPurgeScheduledAt())
+                    .isAfter(withdrawn.getDeletedAt().plusDays(119))
+                    .isBefore(withdrawn.getDeletedAt().plusDays(121));
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청하면 30일 뒤로 완전 삭제가 예약된다")
+        void fastDelete_schedulesPurgeIn30Days() {
+            User withdrawn = user().requestWithdrawal(true);
+
+            assertThat(withdrawn.isDeleted()).isTrue();
+            assertThat(withdrawn.getPurgeScheduledAt())
+                    .isAfter(withdrawn.getDeletedAt().plusDays(29))
+                    .isBefore(withdrawn.getDeletedAt().plusDays(31));
+        }
+
+        @Test
+        @DisplayName("탈퇴 신청 시 이메일이 마스킹되어 원래 이메일을 재사용할 수 있다")
+        void masksEmail() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.getEmail()).isNotEqualTo("user@example.com");
+            assertThat(withdrawn.getEmail()).contains(withdrawn.getUserId().toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("완전 삭제 대상 여부 확인")
+    class IsPurgeDueTest {
+
+        @Test
+        @DisplayName("예약된 삭제 시각이 지났으면 true를 반환한다")
+        void purgeScheduledAtPassed_returnsTrue() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .purgeScheduledAt(LocalDateTime.of(2026, 5, 1, 0, 0))
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 5, 2, 0, 0))).isTrue();
+        }
+
+        @Test
+        @DisplayName("예약된 삭제 시각이 아직 안 지났으면 false를 반환한다")
+        void purgeScheduledAtNotPassed_returnsFalse() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .purgeScheduledAt(LocalDateTime.of(2026, 5, 1, 0, 0))
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 4, 30, 0, 0))).isFalse();
+        }
+
+        @Test
+        @DisplayName("탈퇴 신청을 하지 않았으면 false를 반환한다")
+        void notWithdrawn_returnsFalse() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.now())).isFalse();
+        }
+    }
 }

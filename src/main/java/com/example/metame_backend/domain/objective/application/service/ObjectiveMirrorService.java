@@ -16,11 +16,14 @@ import com.example.metame_backend.domain.objective.domain.ObjectiveMirror;
 import com.example.metame_backend.domain.objective.domain.UserMonster;
 import com.example.metame_backend.domain.objective.presentation.dto.base.MirrorMonsterDetectionDto;
 import com.example.metame_backend.domain.objective.presentation.dto.request.CreateObjectiveMirrorRequest;
+import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorListResponse;
 import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorResponse;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,6 +79,14 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
                 .map(detection -> MirrorMonsterDetectionDto.of(detection, findMonster(detection.getMonsterId())))
                 .toList();
         return ObjectiveMirrorResponse.of(mirror, detections);
+    }
+
+    @Override
+    public ObjectiveMirrorListResponse listObjectiveMirrors(UUID userId, int page, int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        var pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return ObjectiveMirrorListResponse.of(objectiveMirrorRepository.findAllByUserId(userId, pageable));
     }
 
     private List<MirrorMonsterDetectionDto> detectMonsters(UUID userId, ObjectiveMirror mirror, Map<MonsterCode, Integer> tagOccurrences) {

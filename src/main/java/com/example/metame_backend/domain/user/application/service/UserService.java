@@ -2,7 +2,6 @@ package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
-import com.example.metame_backend.domain.user.application.port.out.NicknameRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
@@ -39,7 +38,6 @@ public class UserService implements UserUseCase {
     private final UserRepositoryPort userRepository;
     private final UserProfileRepositoryPort userProfileRepository;
     private final AccuracyLogRepositoryPort accuracyLogRepository;
-    private final NicknameRepositoryPort nicknameRepository;
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
     private final StringRedisTemplate redisTemplate;
     private final JwtProvider jwtProvider;
@@ -95,12 +93,12 @@ public class UserService implements UserUseCase {
             log.warn("Redis unavailable during account deletion, proceeding anyway: {}", e.getMessage());
         }
 
-        userProfileRepository.deleteByUserId(userId);
-        accuracyLogRepository.deleteByUserId(userId);
-        nicknameRepository.deleteByUserId(userId);
-        userRepository.save(user.withdraw());
+        // 탈퇴 즉시 데이터가 삭제되지는 않음 — 접근만 차단하고, 실제 데이터 완전 삭제는
+        // AccountPurgeScheduler가 보관 기간(일반 120일) 경과 후 배치로 처리한다
+        User withdrawn = userRepository.save(user.requestWithdrawal(false));
 
-        log.info("User account soft-deleted: userId={}", userId);
+        log.info("Account withdrawal requested: userId={}, purgeScheduledAt={}",
+                userId, withdrawn.getPurgeScheduledAt());
     }
 
     @Override
@@ -131,7 +129,7 @@ public class UserService implements UserUseCase {
         NotificationSettings settings = notificationSettingsRepository.findByUserId(userId)
                 .orElseGet(() -> NotificationSettings.defaultFor(userId));
         NotificationSettings updated = settings.update(
-                request.dailyQuestionEnabled(), request.reportEnabled(), request.marketingEnabled());
+                request.pushEnabled(), request.dailyQuestionTime(), request.timezone(), request.marketingConsent());
         NotificationSettings saved = notificationSettingsRepository.save(updated);
         return NotificationSettingDto.from(saved);
     }

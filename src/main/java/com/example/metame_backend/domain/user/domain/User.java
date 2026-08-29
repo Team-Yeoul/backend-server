@@ -12,6 +12,9 @@ import java.util.UUID;
 @Builder
 public class User {
 
+    private static final int FAST_DELETE_RETENTION_DAYS = 30;
+    private static final int NORMAL_DELETE_RETENTION_DAYS = 120;
+
     private final UUID userId;
     private final String username;
     @With private final String email;
@@ -19,6 +22,7 @@ public class User {
     private final UserRole role;
     private final LocalDate birthDate;
     @With private final LocalDateTime deletedAt;
+    @With private final LocalDateTime purgeScheduledAt;
     private final LocalDateTime guardianConsentAt;
     private final LocalDateTime createdAt;
 
@@ -41,8 +45,16 @@ public class User {
         return deletedAt != null;
     }
 
-    public User withdraw() {
+    // 탈퇴 신청 — 데이터는 즉시 삭제되지 않고 보관 기간(빠른 삭제 30일 / 일반 삭제 120일) 후 배치로 완전 삭제된다
+    public User requestWithdrawal(boolean fastDelete) {
+        LocalDateTime requestedAt = LocalDateTime.now();
+        int retentionDays = fastDelete ? FAST_DELETE_RETENTION_DAYS : NORMAL_DELETE_RETENTION_DAYS;
         return this.withEmail("withdrawn_" + userId + "@deleted.metame.local")
-                .withDeletedAt(LocalDateTime.now());
+                .withDeletedAt(requestedAt)
+                .withPurgeScheduledAt(requestedAt.plusDays(retentionDays));
+    }
+
+    public boolean isPurgeDue(LocalDateTime referenceTime) {
+        return purgeScheduledAt != null && !purgeScheduledAt.isAfter(referenceTime);
     }
 }

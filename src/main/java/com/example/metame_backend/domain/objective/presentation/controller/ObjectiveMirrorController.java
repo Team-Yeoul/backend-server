@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.objective.presentation.controller;
 
 import com.example.metame_backend.domain.objective.application.port.in.ObjectiveMirrorUseCase;
 import com.example.metame_backend.domain.objective.presentation.dto.request.CreateObjectiveMirrorRequest;
+import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorListResponse;
 import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
 import jakarta.validation.Valid;
@@ -34,5 +35,13 @@ public class ObjectiveMirrorController {
             @PathVariable UUID mirrorId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(objectiveMirrorUseCase.getObjectiveMirror(userDetails.getUserId(), mirrorId));
+    }
+
+    @GetMapping
+    public ResponseEntity<ObjectiveMirrorListResponse> listObjectiveMirrors(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(objectiveMirrorUseCase.listObjectiveMirrors(userDetails.getUserId(), page, size));
     }
 }
