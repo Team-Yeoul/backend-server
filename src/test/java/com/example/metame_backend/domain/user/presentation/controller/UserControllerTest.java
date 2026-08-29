@@ -160,4 +160,37 @@ class UserControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("PATCH /v1/users/me/notification-settings")
+    class UpdateMyNotificationSettings {
+
+        @Test
+        @DisplayName("유효한 IANA timezone이면 200을 반환한다")
+        void validTimezone_returns200() throws Exception {
+            given(userUseCase.updateMyNotificationSettings(any(), any())).willReturn(
+                    new com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto(
+                            true, java.time.LocalTime.of(21, 0), "Asia/Seoul", false));
+
+            mockMvc.perform(patch("/v1/users/me/notification-settings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"push_enabled":true,"daily_question_time":"21:00","timezone":"Asia/Seoul","marketing_consent":false}
+                                    """)
+                            .with(user(testUser)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("유효하지 않은 timezone이면 400을 반환한다")
+        void invalidTimezone_returns400() throws Exception {
+            mockMvc.perform(patch("/v1/users/me/notification-settings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"push_enabled":true,"daily_question_time":"21:00","timezone":"Mars/Olympus","marketing_consent":false}
+                                    """)
+                            .with(user(testUser)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
 }
