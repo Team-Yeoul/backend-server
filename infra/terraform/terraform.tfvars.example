@@ -1,0 +1,7 @@
+# cp terraform.tfvars.example terraform.tfvars 후 실제 값으로 채워서 사용하세요.
+# terraform.tfvars는 계정별 리소스 ID를 담으므로 커밋하지 않는 걸 권장합니다.
+
+aws_region        = "ap-northeast-2"
+vpc_id            = "vpc-xxxxxxxx"
+public_subnet_ids = ["subnet-xxxxxxxx", "subnet-yyyyyyyy"]
+ec2_instance_id   = "i-xxxxxxxxxxxxxxxxx"
