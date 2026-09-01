@@ -14,6 +14,8 @@ ENV_FILE="/opt/metame/.env"
 CONTAINER_NAME="metame-backend"
 PREVIOUS_CONTAINER="metame-backend-previous"
 HEALTH_URL="http://127.0.0.1:8080/actuator/health"
+LOG_GROUP="/metame-backend/app"
+LOG_STREAM="metame-backend"
 
 echo "배포 시작: ${IMAGE_URI}"
 
@@ -49,8 +51,13 @@ if docker container inspect "${CONTAINER_NAME}" >/dev/null 2>&1; then
   docker rename "${CONTAINER_NAME}" "${PREVIOUS_CONTAINER}"
 fi
 
-echo "새 컨테이너 시작"
-docker run -d --name "${CONTAINER_NAME}" --restart unless-stopped --env-file "${ENV_FILE}" -p 127.0.0.1:8080:8080 "${IMAGE_URI}"
+echo "새 컨테이너 시작 (로그는 CloudWatch Logs ${LOG_GROUP}/${LOG_STREAM}로 전송됨)"
+docker run -d --name "${CONTAINER_NAME}" --restart unless-stopped --env-file "${ENV_FILE}" \
+  --log-driver=awslogs \
+  --log-opt awslogs-region="${AWS_REGION}" \
+  --log-opt awslogs-group="${LOG_GROUP}" \
+  --log-opt awslogs-stream="${LOG_STREAM}" \
+  -p 127.0.0.1:8080:8080 "${IMAGE_URI}"
 
 echo "애플리케이션 헬스체크 대기"
 
@@ -69,7 +76,7 @@ done
 if [[ "${DEPLOY_SUCCESS}" != "true" ]]; then
   echo "새 버전 헬스체크 실패" >&2
 
-  echo "새 컨테이너 로그:"
+  echo "새 컨테이너 로그 (awslogs 드라이버라 docker logs로는 안 보일 수 있음 — CloudWatch Logs ${LOG_GROUP}/${LOG_STREAM} 확인):"
   docker logs --tail 200 "${CONTAINER_NAME}" || true
 
   echo "실패한 새 컨테이너 제거"
