@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  stdout으로 JSON 구조화 로그를 출력한다.
+  ECS 태스크의 awslogs 로그 드라이버가 stdout을 그대로 CloudWatch Logs로 전송하므로,
+  애플리케이션이 CloudWatch를 직접 호출할 필요는 없다.
+-->
+<configuration>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"service":"metame-backend"}</customFields>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>
