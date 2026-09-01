@@ -1,18 +1,25 @@
 # 현재 EC2 IP(13.125.210.6)를 직접 노출하던 구조를 ALB 뒤로 옮긴다.
 # WAF는 ALB/CloudFront/API Gateway에만 붙일 수 있어 ALB가 선행 조건이다.
-# HTTPS는 별도 도메인 검증(ACM 인증서)이 필요해 이번 범위에서는 제외 — HTTP 리스너만 생성한다.
+# 커스텀 도메인이 없어 ALB 자체엔 HTTPS를 못 붙이고, cloudfront.tf에서 ALB 앞에
+# CloudFront(자체 기본 인증서)를 둬서 HTTPS를 제공한다. 그래서 ALB는 CloudFront에서
+# 오는 트래픽만 받도록 좁힌다 — 누군가 CloudFront/WAF를 건너뛰고 ALB로 직접 접근하는 걸 차단.
+
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
 
 resource "aws_security_group" "alb" {
-  name        = "${var.name_prefix}-alb-sg"
-  description = "ALB 인바운드(HTTP) 허용, EC2로는 app_port만 전달"
+  # create_before_destroy라 name을 고정하면 신규/기존이 이름 충돌 남 — name_prefix로 랜덤 접미사 부여
+  name_prefix = "${var.name_prefix}-alb-sg-"
+  description = "Allow inbound HTTP to ALB from CloudFront only, forward app_port only to EC2"
   vpc_id      = var.vpc_id
 
   ingress {
-    description = "HTTP from internet"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "HTTP from CloudFront only"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
 
   egress {
@@ -24,6 +31,10 @@ resource "aws_security_group" "alb" {
 
   tags = {
     Name = "${var.name_prefix}-alb-sg"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 

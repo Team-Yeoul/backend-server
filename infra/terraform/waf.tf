@@ -1,6 +1,6 @@
 resource "aws_wafv2_web_acl" "backend" {
   name        = "${var.name_prefix}-waf"
-  description = "MetaMe 백엔드 ALB 보호용 WebACL"
+  description = "WebACL protecting the MetaMe backend ALB"
   scope       = "REGIONAL" # ALB에 붙이는 WAF는 REGIONAL, CloudFront는 CLOUDFRONT
 
   default_action {
