@@ -91,3 +91,54 @@ resource "aws_wafv2_web_acl_association" "backend" {
   resource_arn = aws_lb.backend.arn
   web_acl_arn  = aws_wafv2_web_acl.backend.arn
 }
+
+# CloudWatch 메트릭(집계 카운트)과는 별개로, 개별 요청 단위 상세 로그(어떤 규칙에 왜 걸렸는지 등)를
+# 보려면 WAF 로깅을 별도로 켜야 한다. 로그 그룹 이름은 AWS 요구사항상 "aws-waf-logs-"로 시작해야 함.
+data "aws_caller_identity" "current" {}
+
+resource "aws_cloudwatch_log_group" "waf" {
+  name              = "aws-waf-logs-${var.name_prefix}"
+  retention_in_days = 30
+
+  tags = {
+    Name = "${var.name_prefix}-waf-logs"
+  }
+}
+
+resource "aws_cloudwatch_log_resource_policy" "waf" {
+  policy_name = "${var.name_prefix}-waf-logs-policy"
+
+  policy_document = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AWSWAFLogging"
+        Effect = "Allow"
+        Principal = {
+          Service = "delivery.logs.amazonaws.com"
+        }
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.waf.arn}:*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = aws_wafv2_web_acl.backend.arn
+          }
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "backend" {
+  resource_arn            = aws_wafv2_web_acl.backend.arn
+  log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
+
+  depends_on = [aws_cloudwatch_log_resource_policy.waf]
+}
+
+output "waf_log_group_name" {
+  value = aws_cloudwatch_log_group.waf.name
+}
