@@ -130,7 +130,7 @@ resource "aws_cloudwatch_dashboard" "backend" {
           title  = "최근 WAF 차단 요청"
           region = var.aws_region
           view   = "table"
-          query  = "SOURCE '${aws_cloudwatch_log_group.waf.name}' | fields @timestamp, httpRequest.clientIp, terminatingRuleId, httpRequest.uri | filter action = \"BLOCK\" | sort @timestamp desc | limit 20"
+          query  = "SOURCE '${aws_cloudwatch_log_group.waf.name}' | fields @timestamp, terminatingRuleId | filter action = \"BLOCK\" | sort @timestamp desc | limit 20"
         }
       }
     ]
