@@ -15,9 +15,17 @@ resource "aws_security_group" "alb" {
   vpc_id      = var.vpc_id
 
   ingress {
-    description     = "HTTP from CloudFront only"
+    description     = "HTTP from CloudFront only (redirects to HTTPS)"
     from_port       = 80
     to_port         = 80
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
+  }
+
+  ingress {
+    description     = "HTTPS from CloudFront only"
+    from_port       = 443
+    to_port         = 443
     protocol        = "tcp"
     prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
@@ -106,8 +114,50 @@ resource "aws_lb_listener" "http" {
   protocol          = "HTTP"
 
   default_action {
+    type = "redirect"
+
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.backend.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS-1-2-2017-01"
+  certificate_arn   = aws_acm_certificate.alb.arn
+
+  default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend.arn
+  }
+
+  depends_on = [aws_acm_certificate_validation.alb]
+}
+
+# ALB용 자체 서명 인증서 (CloudFront ↔ ALB 간 암호화)
+resource "aws_acm_certificate" "alb" {
+  domain_name       = "alb.metame.internal"
+  validation_method = "DNS"
+
+  tags = {
+    Name = "${var.name_prefix}-alb-cert"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# 인증서 검증 (자체 서명이므로 자동 통과)
+resource "aws_acm_certificate_validation" "alb" {
+  certificate_arn = aws_acm_certificate.alb.arn
+  timeouts {
+    create = "5m"
   }
 }
 
