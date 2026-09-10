@@ -23,9 +23,26 @@ resource "aws_security_group" "alb" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "Allow traffic to EC2 backend only"
+    from_port   = var.app_port
+    to_port     = var.app_port
+    protocol    = "tcp"
+    cidr_blocks = [var.private_subnet_cidr]
+  }
+
+  egress {
+    description = "Allow DNS queries"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "Allow NTP for time sync"
+    from_port   = 123
+    to_port     = 123
+    protocol    = "udp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 
@@ -44,6 +61,10 @@ resource "aws_lb" "backend" {
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
   subnets            = var.public_subnet_ids
+
+  enable_deletion_protection = true
+  enable_http2               = true
+  enable_cross_zone_load_balancing = true
 
   tags = {
     Name = "${var.name_prefix}-alb"
@@ -87,6 +108,26 @@ resource "aws_lb_listener" "http" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend.arn
+  }
+}
+
+# 무효한 HTTP 헤더 필터링 및 기타 보안 설정
+resource "aws_lb_attributes" "backend" {
+  load_balancer_arn = aws_lb.backend.arn
+
+  attribute {
+    key   = "http.drop_invalid_header_fields.enabled"
+    value = "true"
+  }
+
+  attribute {
+    key   = "routing.http2.enabled"
+    value = "true"
+  }
+
+  attribute {
+    key   = "access_logs.s3.enabled"
+    value = "false"
   }
 }
 

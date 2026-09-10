@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-AWS_REGION="ap-northeast-2"
-AWS_ACCOUNT_ID="452670588646"
-ECR_REPOSITORY="yeoul/metame-backend"
-SECRET_ID="yeoul/metame/backend/prod"
+AWS_REGION="${AWS_REGION:-ap-northeast-2}"
+AWS_ACCOUNT_ID="${AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}"
+ECR_REPOSITORY="${ECR_REPOSITORY:-yeoul/metame-backend}"
+SECRET_NAME_PREFIX="${SECRET_NAME_PREFIX:-yeoul/metame}"
+ENVIRONMENT="${ENVIRONMENT:-prod}"
+SECRET_ID="${SECRET_NAME_PREFIX}/backend/${ENVIRONMENT}"
 
 IMAGE_TAG="${1:?배포할 이미지 태그를 입력해야 합니다.}"
 ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"

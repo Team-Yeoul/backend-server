@@ -25,19 +25,23 @@ import software.amazon.awssdk.services.bedrockruntime.model.Message;
 public class BedrockClaudeClient {
 
     private final BedrockRuntimeClient client;
-    private final String modelId;
+    private final String defaultModelId;
 
     public BedrockClaudeClient(
             @Value("${ai.bedrock.region}") String region,
             @Value("${ai.bedrock.model-id}") String modelId) {
-        this.modelId = modelId;
+        this.defaultModelId = modelId;
         this.client = BedrockRuntimeClient.builder()
                 .region(Region.of(region))
                 .build();
-        log.info("BedrockClaudeClient initialized: region={}, modelId={}", region, modelId);
+        log.info("BedrockClaudeClient initialized: region={}, defaultModelId={}", region, modelId);
     }
 
     public String invoke(String prompt, int maxTokens) {
+        return invoke(prompt, maxTokens, defaultModelId);
+    }
+
+    public String invoke(String prompt, int maxTokens, String modelId) {
         Message message = Message.builder()
                 .role(ConversationRole.USER)
                 .content(ContentBlock.fromText(prompt))
@@ -53,17 +57,18 @@ public class BedrockClaudeClient {
             ConverseResponse response = client.converse(request);
             var content = response.output().message().content();
             if (content.isEmpty()) {
-                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "Bedrock 응답이 비어있습니다.");
+                log.warn("Bedrock returned empty response");
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스가 응답하지 않았습니다. 잠시 후 다시 시도해주세요.");
             }
             return content.get(0).text().trim();
         } catch (BedrockRuntimeException e) {
-            log.error("Bedrock API error", e);
-            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "Bedrock 호출 실패: " + e.getMessage());
+            log.error("Bedrock runtime error: {}", e.getClass().getSimpleName(), e);
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스 일시 오류. 잠시 후 다시 시도해주세요.");
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
             log.error("Bedrock unexpected error", e);
-            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "Bedrock 호출 중 오류 발생: " + e.getMessage());
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스 처리 중 오류가 발생했습니다. 관리자에게 문의해주세요.");
         }
     }
 }

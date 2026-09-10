@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.objective.infrastructure.ai_client;
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAIPort;
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAnalysisResult;
 import com.example.metame_backend.domain.objective.domain.MonsterCode;
+import com.example.metame_backend.global.ai.AnonymizationService;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,11 +37,16 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             """;
 
     private final BedrockClaudeClient bedrockClaudeClient;
+    private final AnonymizationService anonymizationService;
     private final ObjectMapper objectMapper;
     private final StubObjectiveAIClient fallback;
 
-    public BedrockObjectiveAIClient(BedrockClaudeClient bedrockClaudeClient, ObjectMapper objectMapper) {
+    public BedrockObjectiveAIClient(
+            BedrockClaudeClient bedrockClaudeClient,
+            AnonymizationService anonymizationService,
+            ObjectMapper objectMapper) {
         this.bedrockClaudeClient = bedrockClaudeClient;
+        this.anonymizationService = anonymizationService;
         this.objectMapper = objectMapper;
         this.fallback = new StubObjectiveAIClient();
     }
@@ -48,7 +54,15 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
     @Override
     public ObjectiveAnalysisResult analyze(String originalEmotion) {
         try {
-            String raw = bedrockClaudeClient.invoke(buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + originalEmotion, 800);
+            // 1. 원본을 익명화
+            String anonymized = anonymizationService.anonymize(originalEmotion);
+            log.debug("Text anonymized for analysis");
+
+            // 2. 익명화된 텍스트로 분석 수행
+            String raw = bedrockClaudeClient.invoke(
+                    buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + anonymized,
+                    800
+            );
             AnalysisPayload payload = objectMapper.readValue(stripCodeFence(raw), AnalysisPayload.class);
             Map<MonsterCode, Integer> tagOccurrences = new LinkedHashMap<>();
             if (payload.tagCounts() != null) {
@@ -65,7 +79,7 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             }
             String objectiveFact = payload.objectiveFact() != null
                     ? payload.objectiveFact()
-                    : originalEmotion;
+                    : anonymized;
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
         } catch (Exception e) {
             log.warn("Bedrock objective analysis failed. Falling back to stub: {}", e.getMessage());
