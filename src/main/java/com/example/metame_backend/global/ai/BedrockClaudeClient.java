@@ -25,19 +25,23 @@ import software.amazon.awssdk.services.bedrockruntime.model.Message;
 public class BedrockClaudeClient {
 
     private final BedrockRuntimeClient client;
-    private final String modelId;
+    private final String defaultModelId;
 
     public BedrockClaudeClient(
             @Value("${ai.bedrock.region}") String region,
             @Value("${ai.bedrock.model-id}") String modelId) {
-        this.modelId = modelId;
+        this.defaultModelId = modelId;
         this.client = BedrockRuntimeClient.builder()
                 .region(Region.of(region))
                 .build();
-        log.info("BedrockClaudeClient initialized: region={}, modelId={}", region, modelId);
+        log.info("BedrockClaudeClient initialized: region={}, defaultModelId={}", region, modelId);
     }
 
     public String invoke(String prompt, int maxTokens) {
+        return invoke(prompt, maxTokens, defaultModelId);
+    }
+
+    public String invoke(String prompt, int maxTokens, String modelId) {
         Message message = Message.builder()
                 .role(ConversationRole.USER)
                 .content(ContentBlock.fromText(prompt))
