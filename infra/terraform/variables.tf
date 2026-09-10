@@ -42,3 +42,8 @@ variable "waf_rate_limit_per_5min" {
   type        = number
   default     = 2000
 }
+
+variable "private_subnet_cidr" {
+  description = "EC2가 있는 프라이빗 서브넷의 CIDR (예: 172.31.32.0/20)"
+  type        = string
+}

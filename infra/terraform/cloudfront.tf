@@ -7,15 +7,18 @@ resource "aws_cloudfront_distribution" "backend" {
   enabled = true
   comment = "MetaMe backend API (HTTPS edge for ALB, no custom domain needed)"
 
+  # WAF Web ACL 연결 (HIGH 보안 이슈 해결)
+  web_acl_id = aws_wafv2_web_acl.backend.arn
+
   origin {
     domain_name = aws_lb.backend.dns_name
     origin_id   = "backend-alb"
 
     custom_origin_config {
-      http_port                = 80
-      https_port                = 443
-      origin_protocol_policy    = "http-only"
-      origin_ssl_protocols      = ["TLSv1.2"]
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2", "TLSv1.3"]
     }
   }
 
@@ -40,6 +43,8 @@ resource "aws_cloudfront_distribution" "backend" {
 
   viewer_certificate {
     cloudfront_default_certificate = true
+    # 최신 TLS 버전만 사용 (HIGH 보안 이슈: outdated SSL/TLS 해결)
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 
   tags = {
