@@ -161,25 +161,9 @@ resource "aws_acm_certificate_validation" "alb" {
   }
 }
 
-# 무효한 HTTP 헤더 필터링 및 기타 보안 설정
-resource "aws_lb_attributes" "backend" {
-  load_balancer_arn = aws_lb.backend.arn
-
-  attribute {
-    key   = "http.drop_invalid_header_fields.enabled"
-    value = "true"
-  }
-
-  attribute {
-    key   = "routing.http2.enabled"
-    value = "true"
-  }
-
-  attribute {
-    key   = "access_logs.s3.enabled"
-    value = "false"
-  }
-}
+# 주의: ALB 속성 (http.drop_invalid_header_fields, http2 등)은
+# Terraform aws_lb_attributes 리소스가 없어 AWS 콘솔에서 수동 설정해야 함
+# EC2 → Load Balancers → metame-alb → Actions → Edit load balancer attributes
 
 # 반드시 확인/적용할 것: 기존 EC2 인스턴스의 보안 그룹에서
 # app_port(기본 8080) 인바운드를 aws_security_group.alb.id 소스로만 허용하도록 변경해야 한다.
