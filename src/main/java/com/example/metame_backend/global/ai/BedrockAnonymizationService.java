@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "ai.provider", havingValue = "bedrock")
+@ConditionalOnProperty(name = "ai.anonymization.type", havingValue = "bedrock")
 public class BedrockAnonymizationService implements AnonymizationService {
 
     private final BedrockClaudeClient bedrockClaudeClient;
