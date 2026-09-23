@@ -38,8 +38,9 @@ public class LocalMacAnonymizationService implements AnonymizationService {
             log.debug("Text anonymized successfully by local Mac Ollama");
             return result;
         } catch (Exception e) {
-            log.warn("Local Mac anonymization failed, returning original text: {}", e.getMessage());
-            return originalText;
+            log.error("❌ Local Mac anonymization FAILED on {} with model {} - cannot proceed without PII anonymization: {}",
+                    macBaseUrl, model, e.getMessage(), e);
+            throw new RuntimeException("Text anonymization service temporarily unavailable. PII protection requires local processing.");
         }
     }
 
