@@ -52,7 +52,10 @@ public enum ErrorCode {
     AI_COUNSELING_SESSION_FORBIDDEN(403, "해당 상담 세션에 접근할 수 없습니다."),
     CRISIS_LOG_NOT_FOUND(404, "위기 로그를 찾을 수 없습니다."),
     ADMIN_ORGANIZATION_NOT_FOUND(404, "기관을 찾을 수 없습니다."),
-    EXTERNAL_LLM_FAILED(500, "외부 LLM API 호출에 실패했습니다.");
+    EXTERNAL_LLM_FAILED(500, "외부 LLM API 호출에 실패했습니다."),
+
+    // AI & Security
+    ANONYMIZATION_SERVICE_UNAVAILABLE(503, "개인정보 익명화 서비스를 일시적으로 사용할 수 없습니다.");
 
     private final int status;
     private final String message;
