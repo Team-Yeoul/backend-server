@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.objective.application.port.out.Objectiv
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAnalysisResult;
 import com.example.metame_backend.domain.objective.domain.MonsterCode;
 import com.example.metame_backend.global.ai.AnonymizationService;
+import com.example.metame_backend.global.ai.AnonymizationUnavailableException;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -81,7 +82,12 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
                     ? payload.objectiveFact()
                     : anonymized;
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
+        } catch (AnonymizationUnavailableException e) {
+            // 익명화 실패: fallback 불가 (개인정보 보호 필수)
+            log.error("❌ Anonymization unavailable - cannot proceed with PII protection: {}", e.getMessage());
+            throw e;
         } catch (Exception e) {
+            // Bedrock 분석 실패: 익명화된 결과가 있으면 stub으로 fallback 가능
             log.warn("Bedrock objective analysis failed. Falling back to stub: {}", e.getMessage());
             return fallback.analyze(originalEmotion);
         }

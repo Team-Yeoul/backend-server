@@ -10,6 +10,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -26,22 +27,43 @@ public class LocalMacAnonymizationService implements AnonymizationService {
     @Value("${ai.anonymization.mac.model:mistral}")
     private String model;
 
+    // 정규식 패턴 (전화번호, 이메일, 주민번호 등)
+    private static final Pattern PHONE_PATTERN = Pattern.compile("\\b\\d{2,3}-\\d{3,4}-\\d{4}\\b");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}");
+    private static final Pattern SSN_PATTERN = Pattern.compile("\\d{6}-[1-4]\\d{6}");
+    private static final Pattern BANK_ACCOUNT_PATTERN = Pattern.compile("\\d{3,4}-\\d{2,4}-\\d{6,}");
+    private static final Pattern PASSPORT_PATTERN = Pattern.compile("\\b[A-Z]{2}\\d{7}\\b");
+
     @Override
     public String anonymize(String originalText) {
         if (originalText == null || originalText.isBlank()) {
             return originalText;
         }
 
+        // 1단계: 서버 단계에서 정규식으로 전화번호, 이메일 등 마스킹 (1차 방어)
+        String maskedText = maskSensitiveData(originalText);
+
         try {
-            String prompt = buildAnonymizationPrompt(originalText);
+            // 2단계: Ollama로 추가 익명화 시도 (2차 방어)
+            String prompt = buildAnonymizationPrompt(maskedText);
             String result = callOllamaAPI(prompt);
             log.debug("Text anonymized successfully by local Mac Ollama");
             return result;
         } catch (Exception e) {
             log.error("❌ Local Mac anonymization FAILED on {} with model {} - cannot proceed without PII anonymization: {}",
                     macBaseUrl, model, e.getMessage(), e);
-            throw new RuntimeException("Text anonymization service temporarily unavailable. PII protection requires local processing.");
+            throw new AnonymizationUnavailableException(
+                    "Text anonymization service temporarily unavailable. PII protection requires local processing.", e);
         }
+    }
+
+    private String maskSensitiveData(String text) {
+        text = PHONE_PATTERN.matcher(text).replaceAll("[전화번호]");
+        text = EMAIL_PATTERN.matcher(text).replaceAll("[이메일]");
+        text = SSN_PATTERN.matcher(text).replaceAll("[주민번호]");
+        text = BANK_ACCOUNT_PATTERN.matcher(text).replaceAll("[계좌번호]");
+        text = PASSPORT_PATTERN.matcher(text).replaceAll("[여권번호]");
+        return text;
     }
 
     private String callOllamaAPI(String prompt) throws Exception {
