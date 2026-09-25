@@ -47,6 +47,17 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .headers(headers -> headers
+                        .contentTypeOptions()
+                        .xssProtection()
+                        .frameOptions().deny()
+                        .httpStrictTransportSecurity()
+                                .maxAgeInSeconds(31536000)
+                                .includeSubDomains(true)
+                        .and()
+                        .contentSecurityPolicy()
+                                .policyDirectives("default-src 'none'; script-src 'none'; style-src 'none'; img-src 'none'; font-src 'none'; connect-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'")
+                )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
