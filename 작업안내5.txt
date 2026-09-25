@@ -1,0 +1,52 @@
+== MetaMe Backend - Nginx 설정 작업 ==
+
+[상황]
+- Spring Boot 애플리케이션이 포트 8080에서 정상 실행 중
+- Nginx가 포트 80에서 실행 중이지만 Spring Boot로 proxy 설정 미흡
+- 현재 Nginx가 정적 파일만 서빙하고 있어 404 에러 발생
+
+[작업]
+EC2 세션에서 다음 명령어 실행:
+
+cat > setup-nginx.sh << 'EOF'
+#!/bin/bash
+sudo bash -c 'cat > /etc/nginx/conf.d/spring-upstream.conf << "NGINX"
+upstream spring_app {
+    server 127.0.0.1:8080;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    location / {
+        proxy_pass http://spring_app;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+}
+NGINX'
+
+sudo nginx -t
+sudo systemctl restart nginx
+sleep 2
+curl http://localhost:80/actuator/health
+EOF
+
+bash setup-nginx.sh
+
+[기대 결과]
+- Nginx가 포트 80의 요청을 포트 8080 Spring Boot로 proxy
+- curl http://localhost:80/actuator/health → 정상 응답 (502 해결)
+- CloudFront → ALB → Nginx → Spring Boot 전체 연결 완료
+- API 테스트 가능
+
+[검증]
+1. EC2 세션에서 curl http://localhost:80/actuator/health 성공
+2. CloudFront 캐시 무효화 완료
+3. https://d1oketql0ywckx.cloudfront.net/api/auth/login 등의 API 호출 성공 (502 없음)
