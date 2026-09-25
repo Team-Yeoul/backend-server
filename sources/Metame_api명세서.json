@@ -6132,613 +6132,6 @@
         ]
       }
     },
-    "/v1/subscription-plans": {
-      "get": {
-        "summary": "ListSubscriptionPlans",
-        "deprecated": false,
-        "description": "판매 중인 구독 요금제 목록을 조회합니다.",
-        "operationId": "ListSubscriptionPlans",
-        "tags": [
-          "Payment_Aggregate"
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionPlanListResponse"
-                },
-                "example": {
-                  "plans": [
-                    {
-                      "plan_id": "11111111-1111-4111-8111-111111111111",
-                      "plan_code": "FREE",
-                      "name": "무료",
-                      "price": 0,
-                      "max_ai_questions": 10,
-                      "report_enabled": false,
-                      "is_active": true,
-                      "created_at": "2026-05-10T09:00:00+09:00",
-                      "updated_at": "2026-05-10T09:00:00+09:00"
-                    },
-                    {
-                      "plan_id": "11111111-1111-4111-8111-111111111111",
-                      "plan_code": "PREMIUM",
-                      "name": "프리미엄",
-                      "price": 4900,
-                      "max_ai_questions": 100,
-                      "report_enabled": true,
-                      "is_active": true,
-                      "created_at": "2026-05-10T09:00:00+09:00",
-                      "updated_at": "2026-05-10T09:00:00+09:00"
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {}
-          },
-          "401": {
-            "description": "UNAUTHORIZED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "인증이 필요합니다. Access Token을 확인해주세요.",
-                  "code": "UNAUTHORIZED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "500": {
-            "description": "서버 내부 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "서버 내부 오류가 발생했습니다.",
-                  "code": "INTERNAL_SERVER_ERROR",
-                  "timestamp": "2026-05-10T09:00:00+09:00",
-                  "resolution": "사용자에게 잠시 후 다시 시도하라고 안내합니다."
-                }
-              }
-            },
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-error-codes": [
-          "UNAUTHORIZED",
-          "INTERNAL_SERVER_ERROR"
-        ]
-      }
-    },
-    "/v1/users/me/subscription": {
-      "get": {
-        "summary": "GetMySubscription",
-        "deprecated": false,
-        "description": "현재 사용자의 활성 구독을 조회합니다. 활성 구독이 없으면 FREE 상태를 반환합니다.",
-        "operationId": "GetMySubscription",
-        "tags": [
-          "Payment_Aggregate"
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                },
-                "example": {
-                  "subscription": {
-                    "subscription_id": "11111111-1111-4111-8111-111111111111",
-                    "user_id": "11111111-1111-4111-8111-111111111111",
-                    "plan_id": "11111111-1111-4111-8111-111111111111",
-                    "status": "ACTIVE",
-                    "started_at": "2026-05-10T09:00:00+09:00",
-                    "expires_at": "2026-06-10T09:00:00+09:00",
-                    "auto_renew": true,
-                    "created_at": "2026-05-10T09:00:00+09:00",
-                    "updated_at": "2026-05-10T09:00:00+09:00",
-                    "plan": {
-                      "plan_id": "11111111-1111-4111-8111-111111111111",
-                      "plan_code": "PREMIUM",
-                      "name": "프리미엄",
-                      "price": 4900,
-                      "max_ai_questions": 100,
-                      "report_enabled": true,
-                      "is_active": true,
-                      "created_at": "2026-05-10T09:00:00+09:00",
-                      "updated_at": "2026-05-10T09:00:00+09:00"
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {}
-          },
-          "401": {
-            "description": "UNAUTHORIZED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "인증이 필요합니다. Access Token을 확인해주세요.",
-                  "code": "UNAUTHORIZED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "대상을 찾을 수 없습니다.",
-                  "code": "NOT_FOUND",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "500": {
-            "description": "서버 내부 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "서버 내부 오류가 발생했습니다.",
-                  "code": "INTERNAL_SERVER_ERROR",
-                  "timestamp": "2026-05-10T09:00:00+09:00",
-                  "resolution": "사용자에게 잠시 후 다시 시도하라고 안내합니다."
-                }
-              }
-            },
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-error-codes": [
-          "UNAUTHORIZED",
-          "NOT_FOUND",
-          "INTERNAL_SERVER_ERROR"
-        ]
-      }
-    },
-    "/v1/subscriptions": {
-      "post": {
-        "summary": "CreateSubscription",
-        "deprecated": false,
-        "description": "요금제를 선택해 구독(결제)을 시작합니다.",
-        "operationId": "CreateSubscription",
-        "tags": [
-          "Payment_Aggregate"
-        ],
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                },
-                "example": {
-                  "subscription": {
-                    "subscription_id": "11111111-1111-4111-8111-111111111111",
-                    "user_id": "11111111-1111-4111-8111-111111111111",
-                    "plan_id": "11111111-1111-4111-8111-111111111111",
-                    "status": "ACTIVE",
-                    "started_at": "2026-05-10T09:00:00+09:00",
-                    "expires_at": "2026-06-10T09:00:00+09:00",
-                    "auto_renew": true,
-                    "created_at": "2026-05-10T09:00:00+09:00",
-                    "updated_at": "2026-05-10T09:00:00+09:00",
-                    "plan": {
-                      "plan_id": "11111111-1111-4111-8111-111111111111",
-                      "plan_code": "PREMIUM",
-                      "name": "프리미엄",
-                      "price": 4900,
-                      "max_ai_questions": 100,
-                      "report_enabled": true,
-                      "is_active": true,
-                      "created_at": "2026-05-10T09:00:00+09:00",
-                      "updated_at": "2026-05-10T09:00:00+09:00"
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {}
-          },
-          "400": {
-            "description": "VALIDATION_FAILED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "요청 값 검증에 실패했습니다.",
-                  "code": "VALIDATION_FAILED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "401": {
-            "description": "UNAUTHORIZED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "인증이 필요합니다. Access Token을 확인해주세요.",
-                  "code": "UNAUTHORIZED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "409": {
-            "description": "CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "이미 활성 구독이 존재합니다.",
-                  "code": "CONFLICT",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "500": {
-            "description": "서버 내부 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "서버 내부 오류가 발생했습니다.",
-                  "code": "INTERNAL_SERVER_ERROR",
-                  "timestamp": "2026-05-10T09:00:00+09:00",
-                  "resolution": "사용자에게 잠시 후 다시 시도하라고 안내합니다."
-                }
-              }
-            },
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-error-codes": [
-          "VALIDATION_FAILED",
-          "UNAUTHORIZED",
-          "CONFLICT",
-          "INTERNAL_SERVER_ERROR"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateSubscriptionRequest"
-              },
-              "example": {
-                "plan_id": "11111111-1111-4111-8111-111111111111",
-                "payment_method": "KAKAOPAY",
-                "auto_renew": true
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
-    "/v1/subscriptions/{subscription_id}": {
-      "patch": {
-        "summary": "UpdateSubscription",
-        "deprecated": false,
-        "description": "구독을 해지하거나 자동 갱신 설정을 변경합니다.",
-        "operationId": "UpdateSubscription",
-        "tags": [
-          "Payment_Aggregate"
-        ],
-        "parameters": [
-          {
-            "name": "subscription_id",
-            "in": "path",
-            "description": "구독 ID",
-            "required": true,
-            "example": "11111111-1111-4111-8111-111111111111",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                },
-                "example": {
-                  "subscription": {
-                    "subscription_id": "11111111-1111-4111-8111-111111111111",
-                    "user_id": "11111111-1111-4111-8111-111111111111",
-                    "plan_id": "11111111-1111-4111-8111-111111111111",
-                    "status": "CANCELED",
-                    "started_at": "2026-05-10T09:00:00+09:00",
-                    "expires_at": "2026-06-10T09:00:00+09:00",
-                    "auto_renew": false,
-                    "created_at": "2026-05-10T09:00:00+09:00",
-                    "updated_at": "2026-05-10T09:00:00+09:00",
-                    "plan": {
-                      "plan_id": "11111111-1111-4111-8111-111111111111",
-                      "plan_code": "PREMIUM",
-                      "name": "프리미엄",
-                      "price": 4900,
-                      "max_ai_questions": 100,
-                      "report_enabled": true,
-                      "is_active": true,
-                      "created_at": "2026-05-10T09:00:00+09:00",
-                      "updated_at": "2026-05-10T09:00:00+09:00"
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {}
-          },
-          "400": {
-            "description": "VALIDATION_FAILED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "요청 값 검증에 실패했습니다.",
-                  "code": "VALIDATION_FAILED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "401": {
-            "description": "UNAUTHORIZED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "인증이 필요합니다. Access Token을 확인해주세요.",
-                  "code": "UNAUTHORIZED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "대상을 찾을 수 없습니다.",
-                  "code": "NOT_FOUND",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "500": {
-            "description": "서버 내부 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "서버 내부 오류가 발생했습니다.",
-                  "code": "INTERNAL_SERVER_ERROR",
-                  "timestamp": "2026-05-10T09:00:00+09:00",
-                  "resolution": "사용자에게 잠시 후 다시 시도하라고 안내합니다."
-                }
-              }
-            },
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-error-codes": [
-          "VALIDATION_FAILED",
-          "UNAUTHORIZED",
-          "NOT_FOUND",
-          "INTERNAL_SERVER_ERROR"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateSubscriptionRequest"
-              },
-              "example": {
-                "status": "CANCELED",
-                "auto_renew": false
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
-    "/v1/users/me/payments": {
-      "get": {
-        "summary": "ListMyPayments",
-        "deprecated": false,
-        "description": "현재 사용자의 결제 내역을 조회합니다.",
-        "operationId": "ListMyPayments",
-        "tags": [
-          "Payment_Aggregate"
-        ],
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "description": "페이지 번호(1부터)",
-            "required": false,
-            "example": 1,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "description": "페이지 크기",
-            "required": false,
-            "example": 20,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaymentListResponse"
-                },
-                "example": {
-                  "page_info": {
-                    "current_page": 1,
-                    "total_pages": 1,
-                    "total_elements": 1,
-                    "size": 20
-                  },
-                  "payments": [
-                    {
-                      "payment_id": "11111111-1111-4111-8111-111111111111",
-                      "subscription_id": "11111111-1111-4111-8111-111111111111",
-                      "amount": 4900,
-                      "currency": "KRW",
-                      "payment_method": "KAKAOPAY",
-                      "pg_provider": "tosspayments",
-                      "pg_transaction_id": "tx_20260510_0001",
-                      "status": "PAID",
-                      "paid_at": "2026-05-10T09:00:00+09:00",
-                      "created_at": "2026-05-10T09:00:00+09:00"
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {}
-          },
-          "401": {
-            "description": "UNAUTHORIZED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "인증이 필요합니다. Access Token을 확인해주세요.",
-                  "code": "UNAUTHORIZED",
-                  "timestamp": "2026-05-10T09:00:00+09:00"
-                }
-              }
-            },
-            "headers": {}
-          },
-          "500": {
-            "description": "서버 내부 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "message": "서버 내부 오류가 발생했습니다.",
-                  "code": "INTERNAL_SERVER_ERROR",
-                  "timestamp": "2026-05-10T09:00:00+09:00",
-                  "resolution": "사용자에게 잠시 후 다시 시도하라고 안내합니다."
-                }
-              }
-            },
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-error-codes": [
-          "UNAUTHORIZED",
-          "INTERNAL_SERVER_ERROR"
-        ]
-      }
-    },
     "/v1/counseling-sessions": {
       "post": {
         "summary": "Create Counseling Session",
@@ -7176,6 +6569,268 @@
         "responses": {
           "204": {
             "description": "No Content",
+            "headers": {}
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/subscription-plans": {
+      "get": {
+        "summary": "Get Subscription Plans",
+        "deprecated": false,
+        "description": "모든 활성화된 구독 요금제를 조회합니다.",
+        "operationId": "GetSubscriptionPlans",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlanListResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/subscription-plans/{planId}/features": {
+      "get": {
+        "summary": "Get Plan Features",
+        "deprecated": false,
+        "description": "특정 요금제의 포함된 기능 목록을 조회합니다.",
+        "operationId": "GetPlanFeatures",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "planId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFeaturesResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/subscriptions": {
+      "get": {
+        "summary": "Get User Subscription",
+        "deprecated": false,
+        "description": "현재 사용자의 활성 구독 정보를 조회합니다.",
+        "operationId": "GetUserSubscription",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create Subscription",
+        "deprecated": false,
+        "description": "새로운 구독을 생성하고 결제를 시작합니다.",
+        "operationId": "CreateSubscription",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/subscriptions/{subscriptionId}": {
+      "get": {
+        "summary": "Get Subscription Details",
+        "deprecated": false,
+        "description": "특정 구독의 상세 정보를 조회합니다.",
+        "operationId": "GetSubscription",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Update Subscription",
+        "deprecated": false,
+        "description": "구독을 수정합니다 (해지 또는 자동갱신 토글).",
+        "operationId": "UpdateSubscription",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/payments": {
+      "get": {
+        "summary": "Get User Payments",
+        "deprecated": false,
+        "description": "현재 사용자의 결제 이력을 조회합니다.",
+        "operationId": "GetPayments",
+        "tags": [
+          "Payment_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentListResponse"
+                }
+              }
+            },
             "headers": {}
           }
         },
@@ -9896,355 +9551,6 @@
           "device_token"
         ]
       },
-      "SubscriptionPlan": {
-        "x-apidog-folder": "Payment_Aggregate/base",
-        "type": "object",
-        "description": "구독 요금제입니다. ERD SUBSCRIPTION_PLANS에 대응합니다.",
-        "properties": {
-          "plan_id": {
-            "type": "string",
-            "description": "요금제 식별자",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "plan_code": {
-            "type": "string",
-            "description": "요금제 코드(유일). User.subscription_tier와 매핑됩니다.",
-            "enum": [
-              "FREE",
-              "PREMIUM",
-              "SUPER"
-            ],
-            "example": "PREMIUM"
-          },
-          "name": {
-            "type": "string",
-            "description": "요금제 표시명",
-            "example": "프리미엄"
-          },
-          "price": {
-            "type": "integer",
-            "description": "월 구독 가격(원 단위)",
-            "minimum": 0,
-            "example": 4900
-          },
-          "max_ai_questions": {
-            "type": "integer",
-            "description": "월 AI 질문 제공 한도",
-            "minimum": 0,
-            "example": 100
-          },
-          "report_enabled": {
-            "type": "boolean",
-            "description": "리포트 기능 제공 여부",
-            "example": true
-          },
-          "is_active": {
-            "type": "boolean",
-            "description": "판매 활성 여부",
-            "example": true
-          },
-          "created_at": {
-            "type": "string",
-            "description": "생성 일시",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          },
-          "updated_at": {
-            "type": "string",
-            "description": "수정 일시",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_code",
-          "name",
-          "price",
-          "max_ai_questions",
-          "report_enabled",
-          "is_active",
-          "created_at",
-          "updated_at"
-        ]
-      },
-      "Subscription": {
-        "x-apidog-folder": "Payment_Aggregate/base",
-        "type": "object",
-        "description": "사용자 구독입니다. ERD SUBSCRIPTIONS에 대응합니다.",
-        "properties": {
-          "subscription_id": {
-            "type": "string",
-            "description": "구독 식별자",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "user_id": {
-            "type": "string",
-            "description": "구독자 유저 ID",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "plan_id": {
-            "type": "string",
-            "description": "연결된 요금제 ID",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "status": {
-            "type": "string",
-            "description": "구독 상태",
-            "enum": [
-              "ACTIVE",
-              "CANCELED",
-              "EXPIRED",
-              "PAUSED"
-            ],
-            "example": "ACTIVE"
-          },
-          "started_at": {
-            "type": "string",
-            "description": "구독 시작 시각",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          },
-          "expires_at": {
-            "type": "string",
-            "description": "만료/갱신 예정일",
-            "format": "date-time",
-            "example": "2026-06-10T09:00:00+09:00"
-          },
-          "auto_renew": {
-            "type": "boolean",
-            "description": "자동 갱신 여부",
-            "example": true
-          },
-          "created_at": {
-            "type": "string",
-            "description": "생성 일시",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          },
-          "updated_at": {
-            "type": "string",
-            "description": "수정 일시",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/SubscriptionPlan",
-            "description": "연결된 요금제 상세(표시용)"
-          }
-        },
-        "required": [
-          "subscription_id",
-          "user_id",
-          "plan_id",
-          "status",
-          "started_at",
-          "expires_at",
-          "auto_renew",
-          "created_at",
-          "updated_at"
-        ]
-      },
-      "Payment": {
-        "x-apidog-folder": "Payment_Aggregate/base",
-        "type": "object",
-        "description": "결제 내역입니다. ERD PAYMENTS에 대응합니다.",
-        "properties": {
-          "payment_id": {
-            "type": "string",
-            "description": "결제 식별자",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "subscription_id": {
-            "type": "string",
-            "description": "연결된 구독 ID",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "amount": {
-            "type": "integer",
-            "description": "결제 금액(원 단위)",
-            "minimum": 0,
-            "example": 4900
-          },
-          "currency": {
-            "type": "string",
-            "description": "통화 코드",
-            "default": "KRW",
-            "example": "KRW"
-          },
-          "payment_method": {
-            "type": "string",
-            "description": "결제 수단",
-            "enum": [
-              "CARD",
-              "KAKAOPAY",
-              "TOSS",
-              "NAVERPAY"
-            ],
-            "example": "KAKAOPAY"
-          },
-          "pg_provider": {
-            "type": "string",
-            "description": "PG사 식별자",
-            "example": "tosspayments"
-          },
-          "pg_transaction_id": {
-            "type": "string",
-            "description": "PG 거래 고유 ID. (pg_provider, pg_transaction_id) 조합이 유일합니다.",
-            "example": "tx_20260510_0001"
-          },
-          "status": {
-            "type": "string",
-            "description": "결제 상태",
-            "enum": [
-              "PAID",
-              "FAILED",
-              "REFUNDED",
-              "PENDING"
-            ],
-            "example": "PAID"
-          },
-          "paid_at": {
-            "type": "string",
-            "description": "결제 완료 시각",
-            "format": "date-time",
-            "nullable": true,
-            "example": "2026-05-10T09:00:00+09:00"
-          },
-          "created_at": {
-            "type": "string",
-            "description": "생성 일시",
-            "format": "date-time",
-            "example": "2026-05-10T09:00:00+09:00"
-          }
-        },
-        "required": [
-          "payment_id",
-          "subscription_id",
-          "amount",
-          "currency",
-          "payment_method",
-          "pg_provider",
-          "pg_transaction_id",
-          "status",
-          "created_at"
-        ]
-      },
-      "SubscriptionResponse": {
-        "x-apidog-folder": "Payment_Aggregate/response",
-        "type": "object",
-        "description": "구독 단건 응답입니다.",
-        "properties": {
-          "subscription": {
-            "$ref": "#/components/schemas/Subscription",
-            "description": "subscription"
-          }
-        },
-        "required": [
-          "subscription"
-        ]
-      },
-      "SubscriptionPlanListResponse": {
-        "x-apidog-folder": "Payment_Aggregate/response",
-        "type": "object",
-        "description": "구독 요금제 목록 응답입니다.",
-        "properties": {
-          "plans": {
-            "type": "array",
-            "description": "요금제 목록",
-            "items": {
-              "$ref": "#/components/schemas/SubscriptionPlan"
-            }
-          }
-        },
-        "required": [
-          "plans"
-        ]
-      },
-      "PaymentListResponse": {
-        "x-apidog-folder": "Payment_Aggregate/response",
-        "type": "object",
-        "description": "결제 내역 목록 응답입니다.",
-        "properties": {
-          "page_info": {
-            "$ref": "#/components/schemas/PageInfo"
-          },
-          "payments": {
-            "type": "array",
-            "description": "결제 내역 목록",
-            "items": {
-              "$ref": "#/components/schemas/Payment"
-            }
-          }
-        },
-        "required": [
-          "page_info",
-          "payments"
-        ]
-      },
-      "CreateSubscriptionRequest": {
-        "x-apidog-folder": "Payment_Aggregate/request",
-        "type": "object",
-        "description": "구독 생성(결제 시작) 요청입니다.",
-        "properties": {
-          "plan_id": {
-            "type": "string",
-            "description": "구독할 요금제 ID",
-            "format": "uuid",
-            "example": "11111111-1111-4111-8111-111111111111"
-          },
-          "payment_method": {
-            "type": "string",
-            "description": "결제 수단",
-            "enum": [
-              "CARD",
-              "KAKAOPAY",
-              "TOSS",
-              "NAVERPAY"
-            ],
-            "example": "KAKAOPAY"
-          },
-          "auto_renew": {
-            "type": "boolean",
-            "description": "자동 갱신 여부",
-            "default": true,
-            "example": true
-          }
-        },
-        "required": [
-          "plan_id",
-          "payment_method"
-        ]
-      },
-      "UpdateSubscriptionRequest": {
-        "x-apidog-folder": "Payment_Aggregate/request",
-        "type": "object",
-        "description": "구독 변경 요청입니다. 해지(status=CANCELED) 또는 자동갱신 토글에 사용합니다.",
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "변경할 상태",
-            "enum": [
-              "ACTIVE",
-              "CANCELED",
-              "PAUSED"
-            ],
-            "example": "CANCELED"
-          },
-          "auto_renew": {
-            "type": "boolean",
-            "description": "자동 갱신 여부",
-            "example": false
-          }
-        },
-        "required": []
-      },
       "CreateSessionRequest": {
         "x-apidog-folder": "Counseling_Aggregate/request",
         "type": "object",
@@ -10456,6 +9762,351 @@
         "required": [
           "content"
         ]
+      },
+      "Feature": {
+        "x-apidog-folder": "Payment_Aggregate/model",
+        "type": "object",
+        "description": "구독 기능",
+        "properties": {
+          "feature_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "기능 고유 ID"
+          },
+          "feature_code": {
+            "type": "string",
+            "description": "기능 코드",
+            "enum": [
+              "AI_QUESTION",
+              "REPORT",
+              "AI_COUNSELING",
+              "BRAIN_STRUCTURE",
+              "QUEST"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "기능명"
+          }
+        },
+        "required": [
+          "feature_id",
+          "feature_code",
+          "name"
+        ]
+      },
+      "PlanFeature": {
+        "x-apidog-folder": "Payment_Aggregate/model",
+        "type": "object",
+        "description": "요금제별 기능 설정",
+        "properties": {
+          "plan_feature_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "계획-기능 조합 고유 ID"
+          },
+          "feature": {
+            "$ref": "#/components/schemas/Feature"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "기능 활성화 여부"
+          },
+          "usage_limit": {
+            "type": "integer",
+            "nullable": true,
+            "description": "사용 제한 (null = 무제한)"
+          },
+          "reset_period": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY",
+              "MONTHLY",
+              "NONE"
+            ],
+            "nullable": true,
+            "description": "사용량 초기화 주기"
+          }
+        },
+        "required": [
+          "plan_feature_id",
+          "feature",
+          "enabled"
+        ]
+      },
+      "SubscriptionPlan": {
+        "x-apidog-folder": "Payment_Aggregate/model",
+        "type": "object",
+        "description": "구독 요금제",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_code": {
+            "type": "string",
+            "enum": [
+              "FREE",
+              "PREMIUM",
+              "SUPER"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "integer",
+            "description": "월 가격 (원 단위)"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "plan_id",
+          "plan_code",
+          "name",
+          "price",
+          "is_active"
+        ]
+      },
+      "Subscription": {
+        "x-apidog-folder": "Payment_Aggregate/model",
+        "type": "object",
+        "description": "사용자 구독 정보",
+        "properties": {
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlan"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CANCELED",
+              "EXPIRED",
+              "PAUSED"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "auto_renew": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "subscription_id",
+          "user_id",
+          "plan",
+          "status",
+          "started_at"
+        ]
+      },
+      "Payment": {
+        "x-apidog-folder": "Payment_Aggregate/model",
+        "type": "object",
+        "description": "결제 기록",
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "결제 금액 (원)"
+          },
+          "currency": {
+            "type": "string",
+            "default": "KRW"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "CARD",
+              "KAKAOPAY",
+              "TOSS",
+              "NAVERPAY"
+            ]
+          },
+          "pg_provider": {
+            "type": "string",
+            "description": "PG사 (결제게이트웨이사)"
+          },
+          "pg_transaction_id": {
+            "type": "string",
+            "description": "PG 거래 고유 ID"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "REFUNDED",
+              "PENDING"
+            ]
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "payment_id",
+          "subscription_id",
+          "amount",
+          "status",
+          "created_at"
+        ]
+      },
+      "SubscriptionResponse": {
+        "x-apidog-folder": "Payment_Aggregate/response",
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/Subscription"
+          }
+        },
+        "required": [
+          "subscription"
+        ]
+      },
+      "SubscriptionPlanListResponse": {
+        "x-apidog-folder": "Payment_Aggregate/response",
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionPlan"
+            }
+          }
+        },
+        "required": [
+          "plans"
+        ]
+      },
+      "PlanFeaturesResponse": {
+        "x-apidog-folder": "Payment_Aggregate/response",
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlan"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanFeature"
+            }
+          }
+        },
+        "required": [
+          "plan",
+          "features"
+        ]
+      },
+      "PaymentListResponse": {
+        "x-apidog-folder": "Payment_Aggregate/response",
+        "type": "object",
+        "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payment"
+            }
+          },
+          "total_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payments",
+          "total_count"
+        ]
+      },
+      "CreateSubscriptionRequest": {
+        "x-apidog-folder": "Payment_Aggregate/request",
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "구독할 요금제 ID"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "CARD",
+              "KAKAOPAY",
+              "TOSS",
+              "NAVERPAY"
+            ]
+          },
+          "auto_renew": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "plan_id",
+          "payment_method"
+        ]
+      },
+      "UpdateSubscriptionRequest": {
+        "x-apidog-folder": "Payment_Aggregate/request",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CANCELED",
+              "PAUSED"
+            ]
+          },
+          "auto_renew": {
+            "type": "boolean"
+          }
+        },
+        "required": []
       }
     },
     "responses": {},
