@@ -7,7 +7,7 @@ out
 .DS_Store
 .env
 *.iml
-sources/ignore/a.txt
+sources/ignore/delevopplan.txt
 erd.txt
 metame-api.json
 *.csv
