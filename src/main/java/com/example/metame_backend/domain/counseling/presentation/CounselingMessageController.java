@@ -2,7 +2,7 @@ package com.example.metame_backend.domain.counseling.presentation;
 
 import com.example.metame_backend.domain.counseling.application.ChatMessageService;
 import com.example.metame_backend.domain.counseling.domain.model.*;
-import com.example.metame_backend.global.security.AuthUser;
+import com.example.metame_backend.global.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,7 +22,7 @@ public class CounselingMessageController {
     public ResponseEntity<CreateMessageResponse> createMessage(
             @PathVariable UUID sessionId,
             @RequestBody CreateMessageRequest request,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         ChatMessage message = chatMessageService.createMessage(
                 sessionId,
                 request.getBranchId(),
@@ -36,7 +36,7 @@ public class CounselingMessageController {
     public ResponseEntity<List<MessageListResponse>> getMessages(
             @PathVariable UUID sessionId,
             @RequestParam UUID branchId,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         List<ChatMessage> messages = chatMessageService.getMessagesByBranch(branchId);
         List<MessageListResponse> responses = messages.stream()
                 .map(m -> {
@@ -58,7 +58,7 @@ public class CounselingMessageController {
     public ResponseEntity<MessageDetailResponse> getMessage(
             @PathVariable UUID sessionId,
             @PathVariable UUID messageId,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         ChatMessage message = chatMessageService.getMessage(messageId);
         MessageRevision revision = chatMessageService.getActiveRevision(messageId);
         MessageGeneration generation = chatMessageService.getSelectedGeneration(messageId);
@@ -77,7 +77,7 @@ public class CounselingMessageController {
             @PathVariable UUID sessionId,
             @PathVariable UUID messageId,
             @RequestBody ReviseMessageRequest request,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         chatMessageService.reviseMessage(messageId, request.getContent());
         return ResponseEntity.noContent().build();
     }

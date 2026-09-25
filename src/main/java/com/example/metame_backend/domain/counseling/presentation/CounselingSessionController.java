@@ -2,7 +2,7 @@ package com.example.metame_backend.domain.counseling.presentation;
 
 import com.example.metame_backend.domain.counseling.application.ChatSessionService;
 import com.example.metame_backend.domain.counseling.domain.model.ChatSession;
-import com.example.metame_backend.global.security.AuthUser;
+import com.example.metame_backend.global.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,16 +20,16 @@ public class CounselingSessionController {
 
     @PostMapping
     public ResponseEntity<CreateSessionResponse> createSession(
-            @AuthenticationPrincipal AuthUser authUser,
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody CreateSessionRequest request) {
-        ChatSession session = chatSessionService.createSession(authUser.getUserId(), request.getTitle());
+        ChatSession session = chatSessionService.createSession(userDetails.getUserId(), request.getTitle());
         return ResponseEntity.ok(new CreateSessionResponse(session.getSessionId(), session.getTitle()));
     }
 
     @GetMapping
     public ResponseEntity<List<SessionListResponse>> getUserSessions(
-            @AuthenticationPrincipal AuthUser authUser) {
-        List<ChatSession> sessions = chatSessionService.getUserSessions(authUser.getUserId());
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        List<ChatSession> sessions = chatSessionService.getUserSessions(userDetails.getUserId());
         List<SessionListResponse> responses = sessions.stream()
                 .map(s -> new SessionListResponse(s.getSessionId(), s.getTitle(), s.getUpdatedAt()))
                 .collect(Collectors.toList());
@@ -39,7 +39,7 @@ public class CounselingSessionController {
     @GetMapping("/{sessionId}")
     public ResponseEntity<SessionDetailResponse> getSession(
             @PathVariable UUID sessionId,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         ChatSession session = chatSessionService.getSession(sessionId);
         return ResponseEntity.ok(new SessionDetailResponse(session.getSessionId(), session.getUserId(),
                 session.getTitle(), session.getActiveBranchId(), session.getCreatedAt(), session.getUpdatedAt()));
@@ -49,7 +49,7 @@ public class CounselingSessionController {
     public ResponseEntity<Void> updateSession(
             @PathVariable UUID sessionId,
             @RequestBody UpdateSessionRequest request,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         chatSessionService.updateSessionTitle(sessionId, request.getTitle());
         return ResponseEntity.noContent().build();
     }
@@ -57,7 +57,7 @@ public class CounselingSessionController {
     @DeleteMapping("/{sessionId}")
     public ResponseEntity<Void> deleteSession(
             @PathVariable UUID sessionId,
-            @AuthenticationPrincipal AuthUser authUser) {
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
         chatSessionService.deleteSession(sessionId);
         return ResponseEntity.noContent().build();
     }
