@@ -19,6 +19,7 @@
 - [보안 & 인증](#보안--인증)
 - [Redis 키 패턴](#redis-키-패턴)
 - [도메인 모델](#도메인-모델)
+- [배포](#배포)
 - [개발 규칙](#개발-규칙)
 
 ---
@@ -51,38 +52,77 @@ MetaMe는 3가지 "거울"을 통해 자기 인식을 돕는다.
 | 분류 | 기술 |
 |---|---|
 | 언어 / 런타임 | Java 17 |
-| 프레임워크 | Spring Boot 4.0.6 |
-| DB | PostgreSQL (Supabase 호스팅) |
-| 캐시 / 토큰 저장 | Redis (Upstash TLS) |
-| ORM | Spring Data JPA + Hibernate |
+| 프레임워크 | Spring Boot 4.0.6, Spring Security 6.x |
+| DB | PostgreSQL 18 (AWS RDS) |
+| 캐시 / 토큰 저장 | Redis (AWS ElastiCache) |
+| ORM | Spring Data JPA + Hibernate 7.2 |
+| 마이그레이션 | Flyway |
 | 인증 | JWT (JJWT 0.12.6) + BCrypt |
 | 비동기 HTTP | Spring WebFlux (`WebClient`) |
-| AI | Anthropic Claude API / OpenAI API / Stub |
+| AI | AWS Bedrock (Claude 5) / Anthropic API / OpenAI / Stub |
+| 컨테이너 | Docker + ECR (AWS) |
+| 배포 | CodePipeline + CodeBuild → EC2 + ALB |
+| 보안 | AWS WAF + CloudFront + TLS 1.3 |
+| 모니터링 | Spring Actuator + CloudWatch Logs + CloudWatch Metrics |
 | 빌드 | Gradle 9 |
-| 모니터링 | Spring Actuator + Micrometer Prometheus |
 
 ---
 
 ## 아키텍처
 
-**Hexagonal Architecture (Ports & Adapters) + DDD** 를 도메인 단위로 적용.
+**Clean Architecture + Hexagonal Architecture (Ports & Adapters) + DDD** 를 도메인 단위로 적용.
+
+### 계층 구조
 
 ```
-Controller (표현 계층)
-    ↓ calls
-UseCase Interface (port/in)
-    ↓ implemented by
-Service (응용 계층)
-    ↓ calls
-RepositoryPort / AIGenerationPort (port/out)  ←  Domain Model (순수 비즈니스 로직)
-    ↓ implemented by
-JPA Repository / AI Client (인프라 계층)
+┌─────────────────────────────────────────┐
+│   Presentation Layer                    │
+│   (Controller, DTO, Request/Response)   │
+├─────────────────────────────────────────┤
+│   Application Layer                     │
+│   (UseCase/Port-in, Service)            │
+│   ← Domain Model (순수 비즈니스 로직)      │
+├─────────────────────────────────────────┤
+│   Infrastructure Layer                  │
+│   (Repository Adapter, JPA Entity,      │
+│    AI Client, External API)             │
+└─────────────────────────────────────────┘
 ```
 
-**핵심 규칙**:
-- `domain/` 패키지는 외부 의존성(JPA, Spring 등) 없는 순수 Java 객체
-- Service는 `port/out` 인터페이스만 의존, JPA Entity 직접 참조 금지 (현재 일부 미준수 — 개선 중)
-- AI 클라이언트는 `@ConditionalOnProperty`로 `AI_PROVIDER` 환경변수에 따라 런타임에 선택
+### Port-Adapter Pattern
+
+```
+Service (implements UseCase)
+    ↓ depends on
+Port-out Interface (RepositoryPort, AIPort)
+    ↓ implemented by
+Adapter (RepositoryAdapter, AIClient)
+    ↓ uses
+JPA Repository / External API
+    ↓ queries
+Database / LLM API
+```
+
+### 핵심 원칙
+
+1. **Pure Domain** (`domain/` 패키지)
+   - 외부 의존성(JPA, Spring, 프레임워크) 없는 순수 Java 객체
+   - Business logic만 포함
+   - 변경 영향도 최소
+
+2. **Dependency Inversion** (DIP)
+   - Service는 Port-out 인터페이스만 의존
+   - JPA Entity, Repository 직접 참조 금지
+   - Entity ↔ Domain 변환은 Adapter가 담당
+
+3. **Runtime Configuration**
+   - AI 클라이언트: `@ConditionalOnProperty`로 `ai.provider` 환경변수에 따라 선택
+   - Bedrock (프로덕션), Claude API (개발), Stub (로컬)
+
+4. **Transaction & Persistence**
+   - Service 계층에 `@Transactional` 적용
+   - Adapter가 JPA Entity ↔ Domain 변환
+   - Repository는 Entity 수준에서만 동작
 
 ---
 
@@ -187,19 +227,42 @@ cp .env.example .env
 
 `.env` 파일에 설정. `application.yml`이 `optional:file:.env[.properties]`로 자동 로드.
 
+### Database & Cache
+
 | 변수명 | 필수 | 설명 |
 |---|---|---|
-| `METAME_DB_URL` | O | PostgreSQL JDBC URL (Supabase pooler) |
+| `METAME_DB_URL` | O | PostgreSQL JDBC URL (RDS pooler) |
 | `METAME_DB_USERNAME` | O | DB 유저명 |
 | `METAME_DB_PASSWORD` | O | DB 비밀번호 |
 | `METAME_REDIS_URL` | O | Redis URL (TLS: `rediss://`) |
-| `JWT_SECRET` | O | JWT 서명 키 (256비트 이상 권장) |
-| `AI_PROVIDER` | - | `stub` (기본) \| `claude` \| `openai` |
-| `CLAUDE_API_KEY` | AI_PROVIDER=claude 시 | Anthropic API 키 |
-| `CLAUDE_MODEL` | - | 기본값: `claude-sonnet-4-20250514` |
-| `OPENAI_API_KEY` | AI_PROVIDER=openai 시 | OpenAI API 키 |
-| `OPENAI_MODEL` | - | 기본값: `gpt-4o-mini` |
+
+### JWT & Security
+
+| 변수명 | 필수 | 설명 |
+|---|---|---|
+| `JWT_SECRET` | O | JWT 서명 키 (256비트 이상) |
 | `METAME_ALLOWED_ORIGIN_PATTERNS` | - | CORS 허용 오리진 (쉼표 구분, 기본: localhost:3000,5173) |
+
+### AI Provider
+
+| 변수명 | 필수 | 설명 |
+|---|---|---|
+| `AI_PROVIDER` | - | `bedrock` (프로덕션) \| `claude` (개발) \| `openai` \| `stub` (로컬) |
+| `AWS_REGION` | AI_PROVIDER=bedrock | AWS 리전 (기본: ap-northeast-2) |
+| `AWS_ACCESS_KEY_ID` | AI_PROVIDER=bedrock | AWS IAM 액세스 키 |
+| `AWS_SECRET_ACCESS_KEY` | AI_PROVIDER=bedrock | AWS IAM 시크릿 키 |
+| `BEDROCK_MODEL_ID` | - | Bedrock 모델 (기본: claude-5-sonnet) |
+| `CLAUDE_API_KEY` | AI_PROVIDER=claude | Anthropic Claude API 키 |
+| `CLAUDE_MODEL` | - | Claude 모델 (기본: claude-opus-5) |
+| `OPENAI_API_KEY` | AI_PROVIDER=openai | OpenAI API 키 |
+| `OPENAI_MODEL` | - | OpenAI 모델 (기본: gpt-4o-mini) |
+
+### Logging & Monitoring
+
+| 변수명 | 필수 | 설명 |
+|---|---|---|
+| `AWS_LOGS_GROUP` | - | CloudWatch Logs 그룹 (기본: /metame-backend/app) |
+| `AWS_LOGS_STREAM` | - | CloudWatch Logs 스트림 (기본: metame-backend) |
 
 ---
 
@@ -356,10 +419,160 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 
 ---
 
+## 배포
+
+### 배포 아키텍처
+
+```
+GitHub Push (commit SHA)
+    ↓
+GitHub Actions → CodePipeline
+    ↓
+CodeBuild (Docker 이미지 빌드)
+    ↓
+ECR (Docker 이미지 저장)
+    ↓
+CodePipeline → EC2 배포 (deploy.sh 실행)
+    ↓
+ALB (로드 밸런싱)
+    ↓
+CloudFront (CDN + WAF)
+```
+
+### Docker & ECR
+
+**빌드:**
+```bash
+# Dockerfile 기반 이미지 빌드
+./gradlew build -x test
+docker build -t yeoul/metame-backend:${COMMIT_SHA} .
+docker push ${AWS_ACCOUNT_ID}.dkr.ecr.ap-northeast-2.amazonaws.com/yeoul/metame-backend:${COMMIT_SHA}
+```
+
+**이미지 구성:**
+- Base: `eclipse-temurin:17-jdk-jammy`
+- Entrypoint: `java -jar /app/metame-backend.jar`
+- 로그: awslogs 드라이버 → CloudWatch Logs
+
+### EC2 배포 (deploy.sh)
+
+**배포 프로세스:**
+1. Secrets Manager에서 환경변수 다운로드 (`yeoul/metame/backend/prod`)
+2. ECR 로그인
+3. 새 Docker 이미지 Pull
+4. 기존 컨테이너 정지 & 백업
+5. 새 컨테이너 시작 (포트 8080)
+6. 헬스체크 대기 (최대 300초)
+7. 실패 시 자동 롤백
+
+**수동 배포:**
+```bash
+aws ssm send-command \
+  --document-name "AWS-RunShellScript" \
+  --parameters "commands=/opt/metame/deploy.sh ${COMMIT_SHA}" \
+  --instance-ids i-xxxxxxxx
+```
+
+### 데이터베이스 마이그레이션
+
+**Flyway 자동 마이그레이션:**
+- 위치: `src/main/resources/db/migration/`
+- 패턴: `V{버전}__{설명}.sql` (예: V15__create_ai_counseling_tables.sql)
+- Spring Boot 시작 시 자동 실행
+- `spring.flyway.enabled=true`
+
+**마이그레이션 파일:**
+```sql
+-- src/main/resources/db/migration/V15__create_ai_counseling_tables.sql
+CREATE TABLE ai_chat_sessions (
+    session_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- ... (19개 테이블 생성)
+```
+
+**수동 마이그레이션 (필요시):**
+```bash
+# RDS PostgreSQL 직접 연결
+psql -h ${RDS_ENDPOINT} -U postgres -d postgres \
+  -f src/main/resources/db/migration/V15__create_ai_counseling_tables.sql
+```
+
+### CloudFront + WAF
+
+**구성:**
+- CloudFront Distribution: EC2 ALB를 Origin으로 설정
+- WAF Web ACL: SQL Injection, XSS, Bot 공격 차단
+- TLS 1.3 지원
+- Gzip 압축
+
+**보안 헤더:**
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Strict-Transport-Security: max-age=63072000`
+- `Content-Security-Policy: default-src 'self'`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+
+### 모니터링 & 로깅
+
+**CloudWatch:**
+- Logs: `/metame-backend/app/metame-backend` (JSON 포맷)
+- Metrics: CPU, Memory, ALB 응답 시간, WAF 차단율
+- Dashboard: 주요 지표 통합 모니터링
+
+**헬스체크:**
+- Endpoint: `GET /actuator/health`
+- 배포 후 5초 간격 × 60회 체크
+- 상태: UP/DOWN
+
+---
+
 ## 개발 규칙
 
-- **브랜치 전략**: `feature/*` → `dev` (PR) → `main` (PR)
-- **JPA DDL**: `ddl-auto: update` — 운영 전 `validate` 또는 Flyway 전환 필요
-- **이메일 발송**: `requestPasswordReset()`은 현재 토큰을 로그로만 출력 (TODO: 실제 메일 연동)
-- **JSON**: 전체 응답 snake_case, null 필드 미포함 (`non_null`)
-- **에러**: 모든 비즈니스 예외는 `BusinessException(ErrorCode)` 던지기 → `GlobalExceptionHandler`가 처리
+### Git Workflow
+
+- **브랜치 전략**: `feature/*` 또는 도메인별(`user`, `diary`, `counseling`) → `dev` (PR) → `main` (PR)
+- **커밋 메시지**: `feat:` / `fix:` / `docs:` / `refactor:` / `chore:` 프리픽스 사용
+- **PR 리뷰**: 최소 1명 승인 필수
+
+### Database
+
+- **Flyway 사용**: 모든 스키마 변경은 마이그레이션 파일로 관리
+- **파일명**: `V{번호}__{설명}.sql` (예: V15__create_ai_counseling_tables.sql)
+- **자동 실행**: Spring Boot 시작 시 `spring.flyway.enabled=true` → 자동 마이그레이션
+- **수동 확인**: Flyway 테이블 `flyway_schema_history` 확인
+
+### Code Style & Architecture
+
+- **JPA DDL**: `ddl-auto: validate` (프로덕션 안전성)
+- **Domain Entities**: 외부 의존성(JPA, Spring) 제거 — 순수 Java 객체만
+- **JSON 응답**: snake_case, null 필드 제외 (`@JsonInclude(NON_NULL)`)
+- **에러 처리**: 모든 예외는 `BusinessException(ErrorCode)` → `GlobalExceptionHandler`
+
+### AI Integration
+
+- **프로바이더 전환**: `ai.provider` 환경변수 변경만으로 런타임 교체 (Bedrock ↔ Claude ↔ Stub)
+- **Bedrock**: 프로덕션 기본값 (Claude 5 모델)
+- **로컬 개발**: `ai.provider=stub` (더미 응답, API 키 불필요)
+
+### Monitoring & Logging
+
+- **구조화된 로그**: JSON 포맷 (Logback + Logstash encoder) → CloudWatch Logs
+- **로그 레벨**: INFO (프로덕션), DEBUG (개발)
+- **민감정보**: PII masking (regex + Ollama + fail-closed)
+
+### Security
+
+- **JWT**: Access Token 1시간, Refresh Token 7일
+- **CORS**: `METAME_ALLOWED_ORIGIN_PATTERNS`로 제어
+- **HTTPS**: ALB + CloudFront TLS 1.3 필수
+- **WAF**: CloudFront에 연결 (SQL Injection, XSS, DDoS 차단)
+- **OWASP Headers**: CSP, X-Frame-Options, HSTS 등 설정
+
+### Testing (TODO)
+
+- 단위 테스트: Service, Domain 로직 테스트
+- 통합 테스트: Controller → Service → Repository 엔드-투-엔드
+- 테스트 DB: H2 또는 Testcontainers PostgreSQL
