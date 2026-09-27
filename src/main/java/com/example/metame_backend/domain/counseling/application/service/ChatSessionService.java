@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.CreateChatSessionUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.UpdateChatSessionUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.ChatSession;
@@ -21,7 +22,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ChatSessionService implements CreateChatSessionUseCase, GetChatSessionUseCase {
+public class ChatSessionService implements CreateChatSessionUseCase, GetChatSessionUseCase, UpdateChatSessionUseCase {
 
     private final ChatSessionRepositoryPort chatSessionRepository;
     private final ChatBranchRepositoryPort chatBranchRepository;
@@ -66,5 +67,22 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
     @Override
     public List<ChatSession> listUserSessions(UUID userId) {
         return chatSessionRepository.findByUserId(userId);
+    }
+
+    @Override
+    @Transactional
+    public void updateSession(UUID sessionId, String title) {
+        ChatSession session = getSession(sessionId);
+        ChatSession updated = session.updateTitle(title, LocalDateTime.now());
+        chatSessionRepository.save(updated);
+        log.info("Chat session updated: sessionId={}, title={}", sessionId, title);
+    }
+
+    @Override
+    @Transactional
+    public void deleteSession(UUID sessionId) {
+        getSession(sessionId);
+        chatSessionRepository.deleteById(sessionId);
+        log.info("Chat session deleted: sessionId={}", sessionId);
     }
 }
