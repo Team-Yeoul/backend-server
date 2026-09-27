@@ -12,9 +12,8 @@
 - [기술 스택](#기술-스택)
 - [아키텍처](#아키텍처)
 - [프로젝트 구조](#프로젝트-구조)
-- [빠른 시작](#빠른-시작)
 - [환경 변수](#환경-변수)
-- [AI 프로바이더 설정](#ai-프로바이더-설정)
+- [AI Integration](#ai-integration)
 - [API 개요](#api-개요)
 - [보안 & 인증](#보안--인증)
 - [Redis 키 패턴](#redis-키-패턴)
@@ -203,26 +202,6 @@ src/main/java/com/example/metame_backend/
 
 ---
 
-## 빠른 시작
-
-```bash
-# 1. 저장소 클론
-git clone <repo-url>
-cd MetaMe_Backend
-
-# 2. 환경 변수 파일 생성 (.env 섹션 참고)
-cp .env.example .env
-
-# 3. 실행 (Gradle Wrapper 사용)
-./gradlew bootRun
-```
-
-- 기본 포트: `8080` (`SERVER_PORT` 환경변수로 변경 가능)
-- 개발 시 `AI_PROVIDER=stub`으로 두면 AI API 키 없이 실행 가능
-- DB는 Supabase PostgreSQL, 캐시는 Upstash Redis에 연결 (`.env` 설정 필요)
-
----
-
 ## 환경 변수
 
 `.env` 파일에 설정. `application.yml`이 `optional:file:.env[.properties]`로 자동 로드.
@@ -266,17 +245,130 @@ cp .env.example .env
 
 ---
 
-## AI 프로바이더 설정
+## AI Integration
 
-`AI_PROVIDER` 환경변수 하나로 AI 클라이언트를 교체할 수 있다.
+### 프로바이더 선택
 
+`ai.provider` 환경변수로 런타임에 AI 클라이언트 자동 선택:
+
+| Provider | 환경변수 | 설명 | 용도 |
+|---|---|---|---|
+| **Bedrock** | `bedrock` | AWS Bedrock Claude 5 (프로덕션) | 프로덕션 기본값 |
+| **Claude API** | `claude` | Anthropic Claude API | 개발/테스트 |
+| **OpenAI** | `openai` | OpenAI GPT API | 대안 (비활성) |
+| **Stub** | `stub` | 더미 응답 (로컬용) | 로컬 개발 |
+
+### 구현 구조
+
+**Port 정의** (`application/port/out/`):
+```java
+public interface AIGenerationPort {
+    String generateText(String prompt, String context) throws AIException;
+    // 온보딩, 일기, 상담 등 도메인마다 별도 Port 존재
+}
 ```
-AI_PROVIDER=stub    → StubAIGenerationClient (더미 응답, API 키 불필요)
-AI_PROVIDER=claude  → ClaudeAIGenerationClient (Anthropic Claude API)
-AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
+
+**클라이언트 구현** (`infrastructure/ai_client/`):
+```java
+@Component
+@ConditionalOnProperty(name = "ai.provider", havingValue = "bedrock")
+public class BedrockAIClient implements AIGenerationPort {
+    private final BedrockRuntimeClient bedrockClient;
+    
+    @Override
+    public String generateText(String prompt, String context) {
+        // AWS Bedrock Claude 5 호출
+        InvokeModelRequest request = ...
+        return bedrockClient.invokeModel(request).body().asUtf8String();
+    }
+}
 ```
 
-`@ConditionalOnProperty` + `@Primary`로 구현. 새 프로바이더 추가 시 `AIGenerationPort`를 구현하고 `@ConditionalOnProperty(name = "ai.provider", havingValue = "xxx")`를 붙이면 된다.
+**Service에서 사용**:
+```java
+@Service
+@Transactional
+public class OnboardingService implements OnboardingUseCase {
+    private final AIGenerationPort aiClient;  // Port만 의존
+    
+    public UserProfile generateProfile(String selfStrength, ...) {
+        String prompt = buildPrompt(selfStrength, ...);
+        String aiSentence = aiClient.generateText(prompt, "onboarding");
+        return UserProfile.of(selfStrength, ..., aiSentence);
+    }
+}
+```
+
+### Bedrock 설정 (프로덕션)
+
+**필요한 AWS 권한:**
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "bedrock:InvokeModel",
+                "bedrock:InvokeModelWithResponseStream"
+            ],
+            "Resource": "arn:aws:bedrock:ap-northeast-2::foundation-model/anthropic.claude-*"
+        }
+    ]
+}
+```
+
+**환경 변수:**
+```
+AI_PROVIDER=bedrock
+AWS_REGION=ap-northeast-2
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+BEDROCK_MODEL_ID=anthropic.claude-opus-5-sonnet-20250514
+```
+
+**모델별 특성:**
+- Claude Opus: 가장 강력 (느림, 비쌈)
+- Claude Sonnet: 균형잡힘 (기본값)
+- Claude Haiku: 빠름 (약함, 저비용)
+
+### Claude API 설정 (개발)
+
+**환경 변수:**
+```
+AI_PROVIDER=claude
+CLAUDE_API_KEY=sk-...
+CLAUDE_MODEL=claude-opus-5
+```
+
+**Rate Limiting:**
+- 프로덕션: RPM 10,000
+- 개발: RPM 50
+
+### 에러 처리
+
+**Fail-Closed 정책:**
+```java
+try {
+    String response = aiClient.generateText(prompt, context);
+} catch (AIException e) {
+    // AI 호출 실패 → 기본 템플릿 사용 또는 작업 스킵
+    log.error("AI generation failed, using fallback", e);
+    return Fallback.getTemplate(context);
+}
+```
+
+**PII 마스킹:**
+- 정규식 + Ollama 기반 masking
+- Ollama 실패 시 정규식만 사용 (fail-close)
+
+### 도메인별 AI 사용
+
+| 도메인 | Port | 사용처 | 모델 |
+|---|---|---|---|
+| **user** | `AIGenerationPort` | 온보딩 AI 문장 생성 | Sonnet |
+| **diary** | `DiaryAIPort` | 일일 질문, 꼬리 질문, 인사이트 | Sonnet |
+| **counseling** | `CounselingAIPort` | 상담 응답 생성 (향후) | Opus |
 
 ---
 
@@ -357,65 +449,133 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 
 ## 도메인 모델
 
-### User
+### User Domain
+
+#### User
 - `userId` (UUID PK), `email`, `passwordHash`, `role`, `birthDate`, `subscriptionTier`
 - `SubscriptionTier`: `FREE` | `PREMIUM` | `SUPER`
 
-### UserProfile (온보딩 데이터)
+#### UserProfile (온보딩 결과)
+- `userProfileId` (UUID PK), `userId`
 - `selfStrength` — 내가 생각하는 내 장점
 - `othersFeedback` — 남한테 자주 듣는 말
 - `favoriteThing` — 내가 좋아한다고 생각하는 것
 - `userFirstSentence` — 사용자가 직접 쓴 첫 문장
 - `aiFirstSentence` — AI가 위 3가지를 분석해 생성한 문장
 
-### AccuracyLog (정확도 시계열)
-- `accuracyPercent` — 현재 정확도 스냅샷 (0~100)
+#### AccuracyLog (정확도 시계열)
+- `logId` (UUID PK), `userId`
+- `accuracyPercent` — 현재 정확도 (0~100)
 - `xpDelta` — 이번 기록으로 인한 XP 증감
-- `maeDelta` — MAE(Mean Absolute Error) 편차 감소량
-- `scoreBasis` — 점수 산출 근거 (`RECORD_DEPTH` 등)
+- `maeDelta` — MAE 편차 감소량
+- `scoreBasis` — 점수 산출 근거 (`RECORD_DEPTH`, `TRIGGER_MAE` 등)
+- `createdAt` — 기록 시점
 
-### Nickname (3거울 별명)
+#### Nickname (3거울 별명)
+- `nicknameId` (UUID PK), `userId`
 - `nicknameType`: `SELF` | `AI` | `OTHERS`
 - `nickname` — 별명 텍스트
 - `reason` — 별명 이유
 - `createdBy` — 작성자 UUID (AI 생성 시 null)
+- `unlockedAt` — 언락 시점 (정확도 80% 달성)
 
-### DailyRecord (데일리 기록)
-- `recordId` (UUID PK), `userId`, `createdAt`
-- 하루 1건 원칙 — 동일 날짜 중복 생성 시 `DIARY_RECORD_ALREADY_EXISTS(409)` 반환
+### Diary Domain
 
-### DailyQuestion (오늘의 질문)
-- `questionType`: `TIME_CONTEXT` | `GROWTH_CONTEXT` | `DISCOVERY_CONTEXT` — AI 질문 생성 3축
+#### DailyRecord (데일리 기록)
+- `recordId` (UUID PK), `userId`, `recordDate`
+- `content` — 기록 내용
+- `depthScore` — 1~4 (XP 산출 기준)
+- `isMyselfMoment` — 나다움 발견 여부
+- `myselfMomentDesc` — 나다움 설명
+- **제약**: 사용자당 날짜당 1건 (UNIQUE)
+
+#### DailyQuestion (오늘의 질문)
+- `questionId` (UUID PK), `userId`, `questionDate`
+- `questionType`: `TIME_CONTEXT` | `GROWTH_CONTEXT` | `DISCOVERY_CONTEXT`
 - `answerType`: `TEXT` | `TAG`
-- `depthScore`: 1(태그만) ~ 4(사고 과정 포함) — XP 산출 기반 기록 깊이 점수
-- `isMyselfMoment` / `myselfMomentDesc` — 나다움 발견 여부 및 서술
+- `questionText` — AI가 생성한 질문
+- `answerText` — 사용자 답변 (optional)
 
-### TailQuestion (꼬리 질문)
-- `parentQuestionId` — 파생된 원본 질문 ID
-- `userAnswer` — 생성 직후 null, PATCH 후 답변 저장
+#### TailQuestion (꼬리 질문)
+- `tailQuestionId` (UUID PK), `parentQuestionId`
+- `tailQuestionText` — AI가 생성한 꼬리 질문
+- `userAnswer` — 사용자 답변 (optional)
 
-### MetacogTrigger (메타인지 트리거)
-- `domain`: `STUDY` | `WORK` | `HOBBY` | `RELATION`
-- 사전 예측: `predictedScore`, `predictedTimeMin`, `predictedSatisfaction`
-- 사후 실제: `actualScore`, `actualTimeMin`, `actualSatisfaction`
-- MAE(편차): `maeScore`, `maeTime`, `maeSatisfaction` — 결과 제출 시 자동 계산
+#### MetacogTrigger (메타인지 트리거)
+- `triggerId` (UUID PK), `userId`, `domain`: `STUDY` | `WORK` | `HOBBY` | `RELATION`
+- **사전 예측**: `predictedScore`, `predictedTimeMin`, `predictedSatisfaction`
+- **사후 실제**: `actualScore`, `actualTimeMin`, `actualSatisfaction`
+- **MAE**: `maeScore`, `maeTime`, `maeSatisfaction` (결과 입력 시 자동 계산)
+- `reportText` — AI 인사이트 + 조언
 
-### MetacogBetting (메타인지 베팅)
-- `triggerId` — 연결된 트리거
+#### MetacogBetting (메타인지 베팅)
+- `bettingId` (UUID PK), `triggerId`, `userId`
 - `bettingCoin` — 베팅 코인 (1~100,000)
-- `errorMargin` — AI 판정 오차율
-- `isBankrupt` — 오차 10% 초과 시 true (파산)
-- `rewardCoin` — 성공 시 최대 2배 정산
+- `predictedResult` — 사전 예측 (성공/실패)
+- `actualResult` — 실제 결과
+- `errorMargin` — 오차율 (%)
+- `isBankrupt` — 오차 10% 초과 시 true
+- `rewardCoin` — 정산 코인 (최대 2배)
 
-### ChatSession (AI 상담 세션)
+### Objective Domain
+
+#### ObjectiveMirror (객관화 미러)
+- `mirrorId` (UUID PK), `userId`
+- `description` — 거울 설명
+- `mirrorType`: `SELF` | `AI` | `OTHERS`
+- `createdAt`
+
+#### MirrorMonster (거울 몬스터)
+- `monsterId` (UUID PK), `mirrorId`
+- `monsterName` — 몬스터 이름
+- `traits` — 특성 (JSON)
+- `successCount` — 성공 횟수
+- `failCount` — 실패 횟수
+
+### Dictionary Domain
+
+#### Monster (도감 몬스터)
+- `monsterDexId` (UUID PK), `monsterBaseId`
+- `name`, `description`, `rarity`: `COMMON` | `RARE` | `EPIC` | `LEGENDARY`
+- `baseStats` — 공/방/체 (JSON)
+- `evolution` — 진화 정보 (JSON)
+
+#### UserMonster (보유 몬스터)
+- `userMonsterId` (UUID PK), `userId`, `monsterDexId`
+- `level` — 1~100
+- `experience` — 경험치
+- `nickname` — 사용자 지정 이름 (optional)
+- `isActive` — 활성 상태
+
+### Counseling Domain
+
+#### ChatSession (상담 세션)
 - `sessionId` (UUID PK), `userId`, `title`
-- `activeBranchId` — 현재 활성 브랜치 (메인 브랜치 기본값)
-- `timestamps` — createdAt, updatedAt
+- `activeBranchId` — 현재 활성 분기 (메인 기본값)
+- `createdAt`, `updatedAt`
 
-### ChatMessage (상담 메시지)
-- `messageId` (UUID PK), `role`: `USER` | `ASSISTANT`
-- `activeRevisionId` — 현재 활성 revision (첫 생성 시 자동)
-- `selectedGenerationId` — 선택된 AI 응답 generation (optional)
+#### ChatMessage (상담 메시지)
+- `messageId` (UUID PK), `sessionId`, `branchId`
+- `role`: `USER` | `ASSISTANT`
+- `activeRevisionId` — 현재 활성 revision
+- `selectedGenerationId` — 선택된 AI 응답 (optional)
+- `createdAt`
+
+#### MessageRevision (메시지 버전)
+- `revisionId` (UUID PK), `messageId`, `revisionNo`
+- `content` — 메시지 내용
+- **UNIQUE**: (messageId, revisionNo)
+
+#### MessageGeneration (AI 응답 변형)
+- `generationId` (UUID PK), `messageId`, `generationNo`
+- `content` — AI 응답 내용
+- `isSelected` — 선택 여부 (최대 1개만 true)
+- **UNIQUE**: (messageId, generationNo)
+
+#### ChatBranch (상담 분기)
+- `branchId` (UUID PK), `sessionId`, `parentBranchId`
+- `forkMessageId` — 분기 지점 메시지 ID
+- `createdAt`
 
 ---
 
