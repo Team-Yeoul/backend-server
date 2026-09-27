@@ -35,11 +35,12 @@ MetaMe는 3가지 "거울"을 통해 자기 인식을 돕는다.
 
 **정확도(Accuracy)**: 자기 인식이 실제와 얼마나 일치하는지를 0~100%로 추적. 온보딩 시 12%에서 시작하며, 일기 기록 등 활동에 따라 갱신된다. 80% 달성 시 별명(Nickname) 언락.
 
-**계획된 도메인** (일부는 미구현):
+**계획된 도메인**:
 - `user` — 인증, 온보딩, 닉네임, 정확도 로그 **(구현 완료)**
 - `diary` — 데일리 기록, 꼬리 질문, 메타인지 트리거, 메타인지 베팅 **(구현 완료)**
-- `objective` — 객관화 미러, 미러 몬스터
-- `dictionary` — 몬스터 도감
+- `objective` — 객관화 미러, 미러 몬스터 **(구현 완료)**
+- `dictionary` — 몬스터 도감 **(구현 완료)**
+- `counseling` — AI 상담 세션, 메시지 관리 **(구현 완료)**
 - `report` — 주간/월간 리포트, 퀘스트
 - `crisis` — 위기 로그
 
@@ -256,6 +257,11 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 | `GET` | `/v1/metacog-triggers/{triggerId}/report` | 메타인지 트리거 리포트 + AI 인사이트 조회 |
 | `POST` | `/v1/metacog-bettings` | 메타인지 베팅 생성 |
 | `PATCH` | `/v1/metacog-bettings/{bettingId}/result` | 메타인지 베팅 결과 정산 |
+| `POST` | `/v1/counseling-sessions` | AI 상담 세션 생성 |
+| `GET` | `/v1/counseling-sessions` | 사용자 세션 목록 조회 |
+| `GET` | `/v1/counseling-sessions/{sessionId}` | 세션 상세 조회 |
+| `POST` | `/v1/counseling-sessions/{sessionId}/messages` | 메시지 전송 |
+| `GET` | `/v1/counseling-sessions/{sessionId}/messages` | 메시지 목록 조회 |
 
 ### 어드민 전용
 
@@ -337,6 +343,16 @@ AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
 - `errorMargin` — AI 판정 오차율
 - `isBankrupt` — 오차 10% 초과 시 true (파산)
 - `rewardCoin` — 성공 시 최대 2배 정산
+
+### ChatSession (AI 상담 세션)
+- `sessionId` (UUID PK), `userId`, `title`
+- `activeBranchId` — 현재 활성 브랜치 (메인 브랜치 기본값)
+- `timestamps` — createdAt, updatedAt
+
+### ChatMessage (상담 메시지)
+- `messageId` (UUID PK), `role`: `USER` | `ASSISTANT`
+- `activeRevisionId` — 현재 활성 revision (첫 생성 시 자동)
+- `selectedGenerationId` — 선택된 AI 응답 generation (optional)
 
 ---
 
