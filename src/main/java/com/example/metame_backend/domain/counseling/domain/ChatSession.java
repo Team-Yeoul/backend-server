@@ -15,4 +15,15 @@ public class ChatSession {
     private final UUID activeBranchId;
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
+
+    public ChatSession updateTitle(String newTitle, LocalDateTime updatedAt) {
+        return ChatSession.builder()
+                .sessionId(this.sessionId)
+                .userId(this.userId)
+                .title(newTitle)
+                .activeBranchId(this.activeBranchId)
+                .createdAt(this.createdAt)
+                .updatedAt(updatedAt)
+                .build();
+    }
 }

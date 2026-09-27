@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.SendChat
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.SendMessageRequest;
+import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageListResponse;
 import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
 import jakarta.validation.Valid;
@@ -13,7 +14,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -38,13 +38,13 @@ public class CounselingMessageController {
     }
 
     @GetMapping
-    public ResponseEntity<List<MessageResponse>> listMessages(
+    public ResponseEntity<MessageListResponse> listMessages(
             @PathVariable UUID sessionId,
             @RequestParam UUID branchId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        List<MessageResponse> messages = sendMessageUseCase.listBranchMessages(branchId).stream()
+        var messages = sendMessageUseCase.listBranchMessages(branchId).stream()
                 .map(MessageResponse::of)
                 .toList();
-        return ResponseEntity.ok(messages);
+        return ResponseEntity.ok(MessageListResponse.of(messages));
     }
 }

@@ -2,8 +2,11 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.CreateChatSessionUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.UpdateChatSessionUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
+import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.ChatSession;
+import com.example.metame_backend.domain.counseling.domain.ChatBranch;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -19,24 +22,39 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ChatSessionService implements CreateChatSessionUseCase, GetChatSessionUseCase {
+public class ChatSessionService implements CreateChatSessionUseCase, GetChatSessionUseCase, UpdateChatSessionUseCase {
 
     private final ChatSessionRepositoryPort chatSessionRepository;
+    private final ChatBranchRepositoryPort chatBranchRepository;
 
     @Override
     @Transactional
     public ChatSession createSession(UUID userId, String title) {
+        UUID sessionId = UUID.randomUUID();
+        UUID mainBranchId = UUID.randomUUID();
+
+        // 메인 브랜치 생성 및 저장
+        ChatBranch mainBranch = ChatBranch.builder()
+                .branchId(mainBranchId)
+                .sessionId(sessionId)
+                .parentBranchId(null)
+                .forkMessageId(null)
+                .createdAt(LocalDateTime.now())
+                .build();
+        chatBranchRepository.save(mainBranch);
+
+        // 세션 생성
         ChatSession session = ChatSession.builder()
-                .sessionId(UUID.randomUUID())
+                .sessionId(sessionId)
                 .userId(userId)
                 .title(title)
-                .activeBranchId(UUID.randomUUID()) // main branch ID
+                .activeBranchId(mainBranchId)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
                 .build();
 
         ChatSession saved = chatSessionRepository.save(session);
-        log.info("Chat session created: userId={}, sessionId={}", userId, saved.getSessionId());
+        log.info("Chat session created: userId={}, sessionId={}, mainBranchId={}", userId, saved.getSessionId(), mainBranchId);
         return saved;
     }
 
@@ -49,5 +67,30 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
     @Override
     public List<ChatSession> listUserSessions(UUID userId) {
         return chatSessionRepository.findByUserId(userId);
+    }
+
+    @Override
+    @Transactional
+    public void updateSession(UUID userId, UUID sessionId, String title) {
+        ChatSession session = findSessionByIdAndUserId(sessionId, userId);
+        ChatSession updated = session.updateTitle(title, LocalDateTime.now());
+        chatSessionRepository.save(updated);
+        log.info("Chat session updated: userId={}, sessionId={}, title={}", userId, sessionId, title);
+    }
+
+    @Override
+    @Transactional
+    public void deleteSession(UUID userId, UUID sessionId) {
+        findSessionByIdAndUserId(sessionId, userId);
+        chatSessionRepository.deleteById(sessionId);
+        log.info("Chat session deleted: userId={}, sessionId={}", userId, sessionId);
+    }
+
+    private ChatSession findSessionByIdAndUserId(UUID sessionId, UUID userId) {
+        ChatSession session = getSession(sessionId);
+        if (!session.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return session;
     }
 }
