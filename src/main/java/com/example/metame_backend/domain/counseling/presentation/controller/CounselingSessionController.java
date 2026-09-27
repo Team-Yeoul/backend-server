@@ -57,7 +57,7 @@ public class CounselingSessionController {
             @PathVariable UUID sessionId,
             @Valid @RequestBody UpdateSessionRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        updateSessionUseCase.updateSession(sessionId, request.title());
+        updateSessionUseCase.updateSession(userDetails.getUserId(), sessionId, request.title());
         return ResponseEntity.noContent().build();
     }
 
@@ -65,7 +65,7 @@ public class CounselingSessionController {
     public ResponseEntity<Void> deleteSession(
             @PathVariable UUID sessionId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        updateSessionUseCase.deleteSession(sessionId);
+        updateSessionUseCase.deleteSession(userDetails.getUserId(), sessionId);
         return ResponseEntity.noContent().build();
     }
 }

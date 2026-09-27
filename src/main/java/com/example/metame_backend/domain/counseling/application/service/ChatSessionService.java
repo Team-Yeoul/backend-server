@@ -71,18 +71,26 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
 
     @Override
     @Transactional
-    public void updateSession(UUID sessionId, String title) {
-        ChatSession session = getSession(sessionId);
+    public void updateSession(UUID userId, UUID sessionId, String title) {
+        ChatSession session = findSessionByIdAndUserId(sessionId, userId);
         ChatSession updated = session.updateTitle(title, LocalDateTime.now());
         chatSessionRepository.save(updated);
-        log.info("Chat session updated: sessionId={}, title={}", sessionId, title);
+        log.info("Chat session updated: userId={}, sessionId={}, title={}", userId, sessionId, title);
     }
 
     @Override
     @Transactional
-    public void deleteSession(UUID sessionId) {
-        getSession(sessionId);
+    public void deleteSession(UUID userId, UUID sessionId) {
+        findSessionByIdAndUserId(sessionId, userId);
         chatSessionRepository.deleteById(sessionId);
-        log.info("Chat session deleted: sessionId={}", sessionId);
+        log.info("Chat session deleted: userId={}, sessionId={}", userId, sessionId);
+    }
+
+    private ChatSession findSessionByIdAndUserId(UUID sessionId, UUID userId) {
+        ChatSession session = getSession(sessionId);
+        if (!session.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return session;
     }
 }
