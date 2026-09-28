@@ -62,7 +62,7 @@
 ### Security
 
 - `JWT_SECRET` — JWT 서명 키 (256비트 이상)
-- `METAME_ALLOWED_ORIGIN_PATTERNS` — CORS 허용 오리진
+- `METAME_ALLOWED_ORIGIN_PATTERNS` — 추가 CORS 허용 오리진 (쉼표 구분). `https://metame.kro.kr`은 항상 포함
 
 ### AI (Bedrock - 프로덕션)
 
@@ -131,7 +131,7 @@
 
 - **JWT**: Access Token 1시간, Refresh Token 7일
 - **로그아웃**: RT 삭제 + AT 블랙리스트
-- **CORS**: `METAME_ALLOWED_ORIGIN_PATTERNS` 제어
+- **CORS**: 전체 API(`/**`)에 공통 적용. `https://metame.kro.kr`은 항상 허용하고 `METAME_ALLOWED_ORIGIN_PATTERNS`로 추가 오리진을 설정한다. 기존 localhost/Amplify 목록을 유지한 채 재배포하면 운영 도메인이 함께 허용된다. `https://www.metame.kro.kr`도 사용하는 경우 환경변수에 추가한다. 오리진에는 경로나 끝의 `/`를 넣지 않는다.
 - **HTTPS**: ALB + CloudFront TLS 1.3 필수
 - **WAF**: CloudFront 연결 (SQL Injection, XSS, DDoS 차단)
 - **Headers**: X-Content-Type-Options, X-Frame-Options, HSTS, CSP, Referrer-Policy
