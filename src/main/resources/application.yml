@@ -23,6 +23,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+    defer-datasource-initialization: true
     show-sql: ${SHOW_SQL:false}
     properties:
       hibernate:
