@@ -33,7 +33,18 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
         UUID sessionId = UUID.randomUUID();
         UUID mainBranchId = UUID.randomUUID();
 
-        // 메인 브랜치 생성 및 저장
+        // 세션 먼저 생성 및 저장 (active_branch_id는 FK 제약이 없으므로 미리 설정 가능)
+        ChatSession session = ChatSession.builder()
+                .sessionId(sessionId)
+                .userId(userId)
+                .title(title)
+                .activeBranchId(mainBranchId)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+        ChatSession savedSession = chatSessionRepository.save(session);
+
+        // 메인 브랜치 생성 및 저장 (세션이 존재한 후 저장)
         ChatBranch mainBranch = ChatBranch.builder()
                 .branchId(mainBranchId)
                 .sessionId(sessionId)
@@ -43,19 +54,8 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
                 .build();
         chatBranchRepository.save(mainBranch);
 
-        // 세션 생성
-        ChatSession session = ChatSession.builder()
-                .sessionId(sessionId)
-                .userId(userId)
-                .title(title)
-                .activeBranchId(mainBranchId)
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
-
-        ChatSession saved = chatSessionRepository.save(session);
-        log.info("Chat session created: userId={}, sessionId={}, mainBranchId={}", userId, saved.getSessionId(), mainBranchId);
-        return saved;
+        log.info("Chat session created: userId={}, sessionId={}, mainBranchId={}", userId, sessionId, mainBranchId);
+        return savedSession;
     }
 
     @Override
