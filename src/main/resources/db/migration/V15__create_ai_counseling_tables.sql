@@ -90,7 +90,6 @@ CREATE TABLE IF NOT EXISTS ai_chat_batches (
     summary TEXT,
     semantic_traits JSONB,
     interaction_traits JSONB,
-    embedding vector(1536),
     analysis_version VARCHAR(50),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
