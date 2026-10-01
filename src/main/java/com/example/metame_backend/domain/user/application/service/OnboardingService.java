@@ -43,11 +43,7 @@ public class OnboardingService implements OnboardingUseCase {
             throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
         }
 
-        String aiFirstSentence = aiGenerationPort.generateFirstSentence(
-                request.selfStrength(),
-                request.othersFeedback(),
-                request.favoriteThing()
-        );
+        String aiFirstSentence = generateFirstSentence(userId, request);
 
         UserProfile profile = request.toDomain(userId).withAiFirstSentence(aiFirstSentence);
         userProfileRepository.save(profile);
@@ -63,6 +59,24 @@ public class OnboardingService implements OnboardingUseCase {
 
         log.info("Onboarding submitted: userId={}", userId);
         return OnboardingResultResponse.of(INITIAL_ACCURACY_PERCENT, aiFirstSentence);
+    }
+
+    // AI 장애로 온보딩 자체가 롤백되면 사용자는 결과 조회에서 404만 받게 되므로, 실패 시 대체 문장으로 저장한다
+    private String generateFirstSentence(UUID userId, OnboardingRequest request) {
+        try {
+            String sentence = aiGenerationPort.generateFirstSentence(
+                    request.selfStrength(),
+                    request.othersFeedback(),
+                    request.favoriteThing()
+            );
+            if (sentence != null && !sentence.isBlank()) {
+                return sentence.strip();
+            }
+            log.error("Onboarding AI returned blank sentence, using fallback: userId={}", userId);
+        } catch (RuntimeException e) {
+            log.error("Onboarding AI generation failed, using fallback: userId={}", userId, e);
+        }
+        return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(request.selfStrength().strip());
     }
 
     @Override
