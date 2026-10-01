@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReportRepositoryPort {
+    Page<Report> findByFilters(UUID userId, ReportType reportType, LocalDateTime startAt, LocalDateTime endAt, Pageable pageable);
     boolean existsByUserIdAndCreatedAtDate(UUID userId, java.time.LocalDate date);
     boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
             UUID userId,

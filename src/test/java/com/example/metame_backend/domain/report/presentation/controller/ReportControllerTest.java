@@ -13,6 +13,9 @@ import com.example.metame_backend.global.security.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -31,6 +34,8 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -113,6 +118,26 @@ class ReportControllerTest {
     @Nested
     @DisplayName("GET /v1/reports")
     class ListReports {
+
+        @ParameterizedTest
+        @EnumSource(ReportType.class)
+        void canonicalTypeFiltersAreAccepted(ReportType type) throws Exception {
+            given(reportUseCase.listReports(testUserId, type, 1, 1, null, null))
+                    .willReturn(ReportListResponse.of(org.springframework.data.domain.Page.empty()));
+            mockMvc.perform(get("/v1/reports").param("report_type", type.name()).param("size", "1")
+                            .with(user(new CustomUserDetails(testUserId, "USER"))))
+                    .andExpect(status().isOk());
+            verify(reportUseCase).listReports(testUserId, type, 1, 1, null, null);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"WEEK", "MONTH", "MY_REPORT", "OBJECTIVE_FEEDBACK"})
+        void unsupportedTypesReturn400(String type) throws Exception {
+            mockMvc.perform(get("/v1/reports").param("report_type", type)
+                            .with(user(new CustomUserDetails(testUserId, "USER"))))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(reportUseCase);
+        }
 
         @Test
         @DisplayName("정상 요청 시 200과 리포트 목록을 반환한다")

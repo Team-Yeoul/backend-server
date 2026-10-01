@@ -14,6 +14,21 @@ import java.util.UUID;
 
 public interface ReportJpaRepository extends JpaRepository<ReportEntity, UUID> {
 
+    @Query("""
+            SELECT r FROM ReportEntity r
+            WHERE r.userId = :userId
+              AND (:reportType IS NULL OR r.reportType = :reportType)
+              AND (CAST(:startAt AS timestamp) IS NULL OR r.createdAt >= :startAt)
+              AND (CAST(:endAt AS timestamp) IS NULL OR r.createdAt <= :endAt)
+            ORDER BY r.createdAt DESC
+            """)
+    Page<ReportEntity> findByFilters(
+            @Param("userId") UUID userId,
+            @Param("reportType") ReportType reportType,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            Pageable pageable);
+
     @Query("SELECT COUNT(r) > 0 FROM ReportEntity r WHERE r.userId = :userId AND CAST(r.createdAt AS date) = :date")
     boolean existsByUserIdAndCreatedAtDate(@Param("userId") UUID userId, @Param("date") LocalDate date);
 
