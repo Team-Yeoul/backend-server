@@ -29,6 +29,8 @@ public enum ErrorCode {
     USER_UNDERAGE(403, "만 14세 미만은 보호자 동의가 필요합니다. (개인정보보호법 제22조)"),
     ONBOARDING_ALREADY_SUBMITTED(409, "온보딩은 한 번만 제출할 수 있습니다."),
     ONBOARDING_NOT_FOUND(404, "온보딩을 완료하지 않은 사용자입니다."),
+    FEEDBACK_INVITATION_UNAVAILABLE(410, "만료되었거나 이미 사용된 평가 링크입니다."),
+    DRAFT_CONFLICT(409, "초안이 다른 기기에서 변경되었습니다. 다시 조회해주세요."),
 
     // Diary
     DIARY_RECORD_ALREADY_EXISTS(409, "오늘의 데일리 기록이 이미 존재합니다."),
