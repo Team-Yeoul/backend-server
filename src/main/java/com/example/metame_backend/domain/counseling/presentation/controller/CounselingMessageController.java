@@ -1,11 +1,14 @@
 package com.example.metame_backend.domain.counseling.presentation.controller;
 
+import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
-import com.example.metame_backend.domain.counseling.domain.ChatMessage;
+import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
+import com.example.metame_backend.domain.counseling.presentation.dto.request.GenerateReplyRequest;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.SendMessageRequest;
 import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageListResponse;
 import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageResponse;
+import com.example.metame_backend.domain.counseling.presentation.dto.response.SendMessageResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,19 +25,36 @@ import java.util.UUID;
 public class CounselingMessageController {
 
     private final SendChatMessageUseCase sendMessageUseCase;
+    private final GenerateCounselingReplyUseCase replyUseCase;
 
     @PostMapping
-    public ResponseEntity<MessageResponse> sendMessage(
+    public ResponseEntity<SendMessageResponse> sendMessage(
             @PathVariable UUID sessionId,
             @Valid @RequestBody SendMessageRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        ChatMessage message = sendMessageUseCase.sendMessage(
+        if (request.shouldGenerateReply()) {
+            var result = replyUseCase.sendUserMessage(
+                    userDetails.getUserId(), sessionId, request.branchId(), request.content());
+            return ResponseEntity.status(HttpStatus.CREATED).body(SendMessageResponse.of(result));
+        }
+        ChatMessageResult message = sendMessageUseCase.sendMessage(
+                userDetails.getUserId(),
                 sessionId,
                 request.branchId(),
                 ChatRole.valueOf(request.role()),
                 request.content()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.of(message));
+        return ResponseEntity.status(HttpStatus.CREATED).body(SendMessageResponse.of(message, null, "NOT_REQUESTED"));
+    }
+
+    // 직전 AI 답변 생성이 실패(reply_status=FAILED)했을 때 재시도용
+    @PostMapping("/reply")
+    public ResponseEntity<MessageResponse> generateReply(
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody GenerateReplyRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        ChatMessageResult reply = replyUseCase.replyToLatest(userDetails.getUserId(), sessionId, request.branchId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.of(reply));
     }
 
     @GetMapping
@@ -42,7 +62,7 @@ public class CounselingMessageController {
             @PathVariable UUID sessionId,
             @RequestParam UUID branchId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        var messages = sendMessageUseCase.listBranchMessages(branchId).stream()
+        var messages = sendMessageUseCase.listBranchMessages(userDetails.getUserId(), sessionId, branchId).stream()
                 .map(MessageResponse::of)
                 .toList();
         return ResponseEntity.ok(MessageListResponse.of(messages));

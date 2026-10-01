@@ -48,7 +48,7 @@ public class CounselingSessionController {
     public ResponseEntity<SessionResponse> getSession(
             @PathVariable UUID sessionId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        ChatSession session = getSessionUseCase.getSession(sessionId);
+        ChatSession session = getSessionUseCase.getSession(userDetails.getUserId(), sessionId);
         return ResponseEntity.ok(SessionResponse.of(session));
     }
 
