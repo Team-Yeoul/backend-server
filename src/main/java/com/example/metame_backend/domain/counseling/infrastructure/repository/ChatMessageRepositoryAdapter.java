@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,6 +22,18 @@ public class ChatMessageRepositoryAdapter implements ChatMessageRepositoryPort {
     private final ChatMessageJpaRepository messageJpaRepository;
     private final MessageRevisionJpaRepository revisionJpaRepository;
     private final MessageGenerationJpaRepository generationJpaRepository;
+
+    @Override
+    public List<MessageRevision> findRevisionsByIds(Collection<UUID> revisionIds) {
+        return revisionJpaRepository.findAllById(revisionIds).stream()
+                .map(MessageRevisionEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<MessageGeneration> findGenerationsByIds(Collection<UUID> generationIds) {
+        return generationJpaRepository.findAllById(generationIds).stream()
+                .map(MessageGenerationEntity::toDomain).toList();
+    }
 
     @Override
     public ChatMessage save(ChatMessage message) {

@@ -109,6 +109,23 @@ class OnboardingServiceTest {
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.ONBOARDING_ALREADY_SUBMITTED));
         }
+
+        @Test
+        @DisplayName("AI 호출이 실패해도 대체 문장으로 온보딩이 저장되어 결과 조회가 가능하다")
+        void aiFailure_savesProfileWithFallbackSentence() {
+            registerUser(testUserId);
+            OnboardingService failingAiService = new OnboardingService(
+                    userRepository, userProfileRepository, accuracyLogRepository,
+                    (self, others, favorite) -> {
+                        throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
+                    });
+
+            OnboardingResultResponse submitted = failingAiService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(submitted.aiFirstSentence()).startsWith("나는 ").endsWith("사람이다.");
+            assertThat(failingAiService.getOnboardingResult(testUserId).aiFirstSentence())
+                    .isEqualTo(submitted.aiFirstSentence());
+        }
     }
 
     @Nested

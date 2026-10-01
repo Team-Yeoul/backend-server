@@ -21,6 +21,13 @@ public class ReportRepositoryAdapter implements ReportRepositoryPort {
     private final ReportJpaRepository reportJpaRepository;
 
     @Override
+    public Page<Report> findByFilters(UUID userId, ReportType reportType, LocalDateTime startAt,
+                                    LocalDateTime endAt, Pageable pageable) {
+        return reportJpaRepository.findByFilters(userId, reportType, startAt, endAt, pageable)
+                .map(ReportEntity::toDomain);
+    }
+
+    @Override
     public boolean existsByUserIdAndCreatedAtDate(UUID userId, LocalDate date) {
         return reportJpaRepository.existsByUserIdAndCreatedAtDate(userId, date);
     }

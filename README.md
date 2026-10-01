@@ -127,6 +127,15 @@
 
 ---
 
+## 프론트 연동 계약
+
+- 리포트 생성/목록의 `report_type`은 `WEEKLY | MONTHLY | LIFETIME`이다. 목록의 `start_date`, `end_date`는 생성일 기준이며 유형 필터와 함께 적용된다.
+- 리포트 `content`의 현재 구조는 `sources/Metame_api명세서.json`의 `Report.content`를 따른다. `generated_by=stub-report-ai`는 AI 호출 실패 시의 대체 콘텐츠 또는 stub 모드 결과이다.
+- 상담 메시지 POST의 JSON은 `branch_id`, `role`, `content`를 받는다. `branchId`도 호환되며 GET의 쿼리는 `branchId`이다. POST/GET 응답은 활성 본문 `content`를 포함한다.
+- 상담은 `/v1/counseling-sessions`가 정식 API다. `role=USER` 메시지를 보내면(`generate_reply` 기본 true) 브랜치 최근 20개 대화로 AI 답변을 생성해 ASSISTANT 메시지로 저장하고 `assistant_message`로 함께 반환한다. AI 실패 시 USER 메시지는 저장된 채 `reply_status=FAILED`가 오며 `POST .../messages/reply`로 재시도한다. 세션 소유권과 브랜치 소속을 검사한다. `/v1/ai-counseling/*`는 미구현이며 폐기 예정이다.
+- 온보딩 AI 첫 문장 생성이 실패해도 온보딩은 대체 문장으로 저장된다(실패는 ERROR 로그로 남음). 기동 시 `AI provider configured` 로그로 provider와 API 키 주입 여부를 확인할 수 있다.
+- 회원가입/계정 수정에서 `username`(닉네임)을 받는다. 출석(`/v1/users/me/attendance`), 다이어리 임시저장(`/v1/daily-records/draft`), 친구 평가(`/v1/users/me/peer-feedback`, 비로그인 `/v1/peer-feedback/{token}`)는 명세 참고.
+
 ## 보안 & 인증
 
 - **JWT**: Access Token 1시간, Refresh Token 7일

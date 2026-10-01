@@ -170,6 +170,29 @@ class ReportServiceTest {
     class ListReports {
 
         @Test
+        void combinesTypeAndDateFiltersBeforePagination() {
+            UUID userId = UUID.randomUUID();
+            savedReport(userId, ReportType.WEEKLY, LocalDate.now(), LocalDate.now());
+            savedReport(userId, ReportType.MONTHLY, LocalDate.now(), LocalDate.now());
+            savedReport(UUID.randomUUID(), ReportType.WEEKLY, LocalDate.now(), LocalDate.now());
+
+            ReportListResponse response = reportService.listReports(
+                    userId, ReportType.WEEKLY, 1, 1, LocalDate.now(), LocalDate.now());
+
+            assertThat(response.reports()).hasSize(1);
+            assertThat(response.reports().get(0).reportType()).isEqualTo(ReportType.WEEKLY);
+            assertThat(response.pageInfo().totalElements()).isEqualTo(1);
+        }
+
+        @Test
+        void rejectsReversedDateRange() {
+            assertThatThrownBy(() -> reportService.listReports(UUID.randomUUID(), null, 1, 20,
+                    LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 1)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @Test
         @DisplayName("reportType 필터를 지정하면 해당 타입의 리포트만 반환한다")
         void filterByReportType() {
             UUID userId = UUID.randomUUID();

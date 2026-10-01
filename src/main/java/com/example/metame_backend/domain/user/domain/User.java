@@ -16,7 +16,7 @@ public class User {
     private static final int NORMAL_DELETE_RETENTION_DAYS = 120;
 
     private final UUID userId;
-    private final String username;
+    @With private final String username;
     @With private final String email;
     @With private final String passwordHash;
     private final UserRole role;

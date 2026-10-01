@@ -67,6 +67,8 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/peer-feedback/{token}").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/v1/peer-feedback/{token}").permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()

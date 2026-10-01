@@ -59,9 +59,8 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
     }
 
     @Override
-    public ChatSession getSession(UUID sessionId) {
-        return chatSessionRepository.findById(sessionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "상담 세션을 찾을 수 없습니다."));
+    public ChatSession getSession(UUID userId, UUID sessionId) {
+        return findSessionByIdAndUserId(sessionId, userId);
     }
 
     @Override
@@ -87,7 +86,8 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
     }
 
     private ChatSession findSessionByIdAndUserId(UUID sessionId, UUID userId) {
-        ChatSession session = getSession(sessionId);
+        ChatSession session = chatSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "상담 세션을 찾을 수 없습니다."));
         if (!session.getUserId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }

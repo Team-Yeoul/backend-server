@@ -21,6 +21,19 @@ public class FakeReportRepository implements ReportRepositoryPort {
     private final Map<UUID, Report> store = new LinkedHashMap<>();
 
     @Override
+    public Page<Report> findByFilters(UUID userId, ReportType reportType, LocalDateTime startAt,
+                                    LocalDateTime endAt, Pageable pageable) {
+        List<Report> filtered = store.values().stream()
+                .filter(r -> r.getUserId().equals(userId))
+                .filter(r -> reportType == null || r.getReportType() == reportType)
+                .filter(r -> startAt == null || !r.getCreatedAt().isBefore(startAt))
+                .filter(r -> endAt == null || !r.getCreatedAt().isAfter(endAt))
+                .sorted(Comparator.comparing(Report::getCreatedAt).reversed())
+                .toList();
+        return toPage(filtered, pageable);
+    }
+
+    @Override
     public boolean existsByUserIdAndCreatedAtDate(UUID userId, LocalDate date) {
         return store.values().stream()
                 .anyMatch(r -> r.getUserId().equals(userId)

@@ -879,7 +879,7 @@
       "post": {
         "summary": "SubmitOnboarding",
         "deprecated": false,
-        "description": "Day 0 온보딩 답변을 제출하고 AI 첫 문장을 생성합니다. 온보딩은 한 번만 제출 가능하며 중복 제출 시 409 ONBOARDING_ALREADY_SUBMITTED가 반환됩니다.",
+        "description": "Day 0 온보딩 답변을 제출하고 AI 첫 문장을 생성합니다. 온보딩은 한 번만 제출 가능하며 중복 제출 시 409 ONBOARDING_ALREADY_SUBMITTED가 반환됩니다. AI 호출이 실패해도 온보딩은 저장되며, 이때 ai_first_sentence는 입력값 기반의 대체 문장입니다.",
         "operationId": "SubmitOnboarding",
         "tags": [
           "User_Aggregate"
@@ -2480,7 +2480,7 @@
       "get": {
         "summary": "ListReports",
         "deprecated": false,
-        "description": "내 리포트 목록을 유형과 페이지 조건으로 조회합니다. reportType을 생략하면 전체 유형을 대상으로 조회합니다.",
+        "description": "내 리포트 목록을 유형과 생성일, 페이지 조건으로 조회합니다. report_type과 날짜 조건은 함께 적용됩니다. 유형은 WEEKLY, MONTHLY, LIFETIME만 지원합니다.",
         "operationId": "ListReports",
         "tags": [
           "Report_Aggregate"
@@ -2491,15 +2491,34 @@
             "in": "query",
             "description": "리포트 유형 필터",
             "required": false,
-            "example": "WEEK",
+            "example": "WEEKLY",
             "schema": {
               "type": "string",
               "enum": [
-                "WEEK",
-                "MONTH",
-                "MY_REPORT",
-                "OBJECTIVE_FEEDBACK"
+                "WEEKLY",
+                "MONTHLY",
+                "LIFETIME"
               ]
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "description": "리포트 생성일 시작 (포함). report_type과 함께 적용됩니다.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "description": "리포트 생성일 종료 (포함). start_date보다 이전이면 400입니다.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -5223,8 +5242,8 @@
     "/v1/ai-counseling/sessions": {
       "post": {
         "summary": "CreateAiCounselingSession",
-        "deprecated": false,
-        "description": "AI 상담을 시작하기 위한 세션을 생성합니다. 서버는 사용자의 누적 기록, 최근 감정 흐름, 메타인지 패턴을 조회해 이 세션의 개인화 컨텍스트로 조립합니다. 이후 메시지는 session_id를 포함해 전송합니다.",
+        "deprecated": true,
+        "description": "미구현·폐기 예정. /v1/counseling-sessions API를 사용하세요 (POST .../messages가 AI 답변을 생성합니다). 현재 백엔드에 이 경로의 컨트롤러가 구현되어 있지 않습니다. 아래는 계획된 계약이며 운영 지원을 의미하지 않습니다. AI 상담을 시작하기 위한 세션을 생성합니다. 서버는 사용자의 누적 기록, 최근 감정 흐름, 메타인지 패턴을 조회해 이 세션의 개인화 컨텍스트로 조립합니다. 이후 메시지는 session_id를 포함해 전송합니다.",
         "operationId": "CreateAiCounselingSession",
         "tags": [
           "System_Aggregate"
@@ -5322,14 +5341,15 @@
           "VALIDATION_FAILED",
           "UNAUTHORIZED",
           "INTERNAL_SERVER_ERROR"
-        ]
+        ],
+        "x-implementation-status": "not-implemented"
       }
     },
     "/v1/ai-counseling/messages": {
       "post": {
         "summary": "CreateAiCounselingMessage",
-        "deprecated": false,
-        "description": "AI 상담 세션에 사용자 메시지를 추가하고 AI 응답을 생성합니다. 세션은 POST /v1/ai-counseling/sessions로 먼저 생성해야 하며, LLM 호출 실패 시 500 EXTERNAL_LLM_FAILED 또는 INTERNAL_SERVER_ERROR가 반환될 수 있습니다.",
+        "deprecated": true,
+        "description": "미구현·폐기 예정. /v1/counseling-sessions API를 사용하세요 (POST .../messages가 AI 답변을 생성합니다). 현재 백엔드에 이 경로의 컨트롤러가 구현되어 있지 않습니다. 아래는 계획된 계약이며 운영 지원을 의미하지 않습니다. AI 상담 세션에 사용자 메시지를 추가하고 AI 응답을 생성합니다. 세션은 POST /v1/ai-counseling/sessions로 먼저 생성해야 하며, LLM 호출 실패 시 500 EXTERNAL_LLM_FAILED 또는 INTERNAL_SERVER_ERROR가 반환될 수 있습니다.",
         "operationId": "CreateAiCounselingMessage",
         "tags": [
           "System_Aggregate"
@@ -5473,14 +5493,15 @@
           "AI_COUNSELING_SESSION_NOT_FOUND",
           "EXTERNAL_LLM_FAILED",
           "INTERNAL_SERVER_ERROR"
-        ]
+        ],
+        "x-implementation-status": "not-implemented"
       }
     },
     "/v1/ai-counseling/sessions/{session_id}/messages": {
       "get": {
         "summary": "ListAiCounselingMessages",
-        "deprecated": false,
-        "description": "특정 AI 상담 세션의 메시지 목록을 페이지네이션으로 조회합니다. session_id가 현재 사용자 소유가 아니면 403 AI_COUNSELING_SESSION_FORBIDDEN을 반환하고, 존재하지 않으면 404를 반환합니다.",
+        "deprecated": true,
+        "description": "미구현·폐기 예정. /v1/counseling-sessions API를 사용하세요 (POST .../messages가 AI 답변을 생성합니다). 현재 백엔드에 이 경로의 컨트롤러가 구현되어 있지 않습니다. 아래는 계획된 계약이며 운영 지원을 의미하지 않습니다. 특정 AI 상담 세션의 메시지 목록을 페이지네이션으로 조회합니다. session_id가 현재 사용자 소유가 아니면 403 AI_COUNSELING_SESSION_FORBIDDEN을 반환하고, 존재하지 않으면 404를 반환합니다.",
         "operationId": "ListAiCounselingMessages",
         "tags": [
           "System_Aggregate"
@@ -5628,7 +5649,8 @@
           "UNAUTHORIZED",
           "AI_COUNSELING_SESSION_NOT_FOUND",
           "INTERNAL_SERVER_ERROR"
-        ]
+        ],
+        "x-implementation-status": "not-implemented"
       }
     },
     "/v1/users/me/monsters": {
@@ -6204,7 +6226,7 @@
       "post": {
         "summary": "Create Message",
         "deprecated": false,
-        "description": "새로운 메시지(사용자 또는 AI)를 생성합니다. 첫 revision이 자동으로 생성됩니다.",
+        "description": "본인 세션의 브랜치에 메시지를 저장합니다. role=USER이면(generate_reply 기본 true) 브랜치의 최근 대화 20개를 바탕으로 AI 답변을 생성해 ASSISTANT 메시지로 함께 저장하고 assistant_message로 반환합니다. AI 호출이 실패해도 USER 메시지는 저장되며 reply_status=FAILED로 응답하므로 POST /v1/counseling-sessions/{sessionId}/messages/reply로 재시도하세요. JSON 필드는 branch_id이며 branchId도 호환됩니다. 다른 사용자 세션이나 다른 세션의 브랜치이면 403입니다.",
         "operationId": "CreateMessage",
         "tags": [
           "Counseling_Aggregate"
@@ -6227,7 +6249,7 @@
                 "$ref": "#/components/schemas/CreateMessageRequest"
               },
               "example": {
-                "branchId": "22222222-2222-4222-8222-222222222222",
+                "branch_id": "22222222-2222-4222-8222-222222222222",
                 "role": "USER",
                 "content": "개발자가 되고 싶은데 어떻게 시작해야 할까요?"
               }
@@ -6236,8 +6258,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "Success",
+          "201": {
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -6246,6 +6268,46 @@
               }
             },
             "headers": {}
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session or branch access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session or branch not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6890,6 +6952,860 @@
           }
         ]
       }
+    },
+    "/v1/counseling-sessions/{sessionId}/messages/reply": {
+      "post": {
+        "summary": "Generate Counseling Reply",
+        "deprecated": false,
+        "description": "브랜치의 마지막 메시지가 USER일 때 AI 답변을 (재)생성해 ASSISTANT 메시지로 저장합니다. 마지막 메시지가 이미 ASSISTANT이면 400, AI 호출 실패 시 500 EXTERNAL_LLM_FAILED.",
+        "operationId": "GenerateCounselingReply",
+        "tags": [
+          "Counseling_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CounselingMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No USER message to answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session or branch access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session or branch not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "EXTERNAL_LLM_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "branch_id"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/users/me/attendance": {
+      "post": {
+        "summary": "Check In Attendance",
+        "deprecated": false,
+        "description": "오늘(Asia/Seoul 기준) 출석을 기록합니다. 같은 날 여러 번 호출해도 한 번만 기록됩니다(멱등).",
+        "operationId": "CheckInAttendance",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attendance_date": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                },
+                "example": {
+                  "attendance_date": "2026-10-01"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "List Attendance",
+        "deprecated": false,
+        "description": "기간 내 출석 날짜 목록을 오름차순으로 반환합니다. 기간은 최대 1년이며 start_date > end_date이면 400.",
+        "operationId": "ListAttendance",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "date"
+                      }
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "example": "Asia/Seoul"
+                    }
+                  }
+                },
+                "example": {
+                  "dates": [
+                    "2026-09-29",
+                    "2026-10-01"
+                  ],
+                  "timezone": "Asia/Seoul"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/daily-records/draft": {
+      "get": {
+        "summary": "Get Diary Draft",
+        "deprecated": false,
+        "description": "사용자당 1개인 다이어리 임시저장본을 조회합니다. 없으면 404.",
+        "operationId": "GetDiaryDraft",
+        "tags": [
+          "Diary_Aggregate"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiaryDraft"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Save Diary Draft",
+        "deprecated": false,
+        "description": "임시저장본을 저장합니다. 최초 저장은 revision=0, 이후에는 마지막으로 받은 revision을 보냅니다. 응답의 revision은 +1 됩니다. 다른 기기에서 먼저 저장해 revision이 다르면 409 DRAFT_CONFLICT.",
+        "operationId": "SaveDiaryDraft",
+        "tags": [
+          "Diary_Aggregate"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiaryDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "$ref": "#/components/schemas/SubmitDailyRecordRequest"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "content",
+                  "revision"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete Diary Draft",
+        "deprecated": false,
+        "description": "임시저장본을 삭제합니다. revision 불일치 시 409.",
+        "operationId": "DeleteDiaryDraft",
+        "tags": [
+          "Diary_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/daily-records/draft/publish": {
+      "post": {
+        "summary": "Publish Diary Draft",
+        "deprecated": false,
+        "description": "임시저장본으로 데일리 기록을 생성(POST /v1/daily-records와 동일)하고 임시저장본을 삭제합니다.",
+        "operationId": "PublishDiaryDraft",
+        "tags": [
+          "Diary_Aggregate"
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT or DIARY_RECORD_ALREADY_EXISTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/users/me/peer-feedback/invitations": {
+      "post": {
+        "summary": "Create Peer Feedback Invitation",
+        "deprecated": false,
+        "description": "친구 평가 초대 링크를 발급합니다. 링크는 7일간 유효하며 1회 제출 후 만료됩니다. invite_url은 {프론트 URL}/feedback/{token} 형식입니다.",
+        "operationId": "CreatePeerFeedbackInvitation",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "invitation_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "invite_url": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/users/me/peer-feedback/invitations/{id}": {
+      "delete": {
+        "summary": "Revoke Peer Feedback Invitation",
+        "deprecated": false,
+        "description": "본인이 발급한 초대 링크를 무효화합니다.",
+        "operationId": "RevokePeerFeedbackInvitation",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/users/me/peer-feedback": {
+      "get": {
+        "summary": "List Peer Feedback",
+        "deprecated": false,
+        "description": "친구들이 제출한 평가를 최신순으로 조회합니다.",
+        "operationId": "ListPeerFeedback",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedbacks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PeerFeedback"
+                      }
+                    },
+                    "total_elements": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid paging",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/peer-feedback/{token}": {
+      "get": {
+        "summary": "Get Peer Feedback Invitation",
+        "deprecated": false,
+        "description": "로그인 없이 초대 링크 유효성을 확인합니다. 없는 토큰은 404, 만료·사용·취소된 링크는 410.",
+        "operationId": "GetPeerFeedbackInvitation",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "FEEDBACK_INVITATION_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "summary": "Submit Peer Feedback",
+        "deprecated": false,
+        "description": "로그인 없이 친구가 평가를 제출합니다. 링크당 1회만 가능하며 이후 410.",
+        "operationId": "SubmitPeerFeedback",
+        "tags": [
+          "User_Aggregate"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submitted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "FEEDBACK_INVITATION_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "strengths": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "growth_areas": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "impression": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "strengths",
+                  "growth_areas",
+                  "impression"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": []
+      }
     }
   },
   "components": {
@@ -7200,6 +8116,13 @@
             "description": "생년월일",
             "format": "date",
             "example": "2026-05-10"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "닉네임(표시 이름). 공백만으로는 불가, 앞뒤 공백 제거 후 저장. 생략 시 '메타미' + 6자리 숫자로 자동 발급",
+            "example": "메타미"
           }
         },
         "required": [
@@ -7315,13 +8238,20 @@
       "UpdateAccountRequest": {
         "x-apidog-folder": "User_Aggregate/request",
         "type": "object",
-        "description": "계정 기본 정보를 수정하는 요청입니다. subscription_tier는 결제/관리자 플로우에서만 변경되며, 일반 클라이언트가 PATCH /v1/users/me/account로 직접 변경할 수 없습니다.",
+        "description": "계정 기본 정보를 수정하는 요청입니다. subscription_tier는 결제/관리자 플로우에서만 변경되며, 일반 클라이언트가 PATCH /v1/users/me/account로 직접 변경할 수 없습니다. email과 username 중 하나 이상을 보내야 하며, 보낸 필드만 변경됩니다.",
         "properties": {
           "email": {
             "type": "string",
             "description": "변경할 이메일",
             "format": "email",
             "example": "user@example.com"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "닉네임(표시 이름). 공백만으로는 불가, 앞뒤 공백 제거 후 저장",
+            "example": "메타미"
           }
         }
       },
@@ -7588,14 +8518,77 @@
               "MONTHLY",
               "LIFETIME"
             ],
-            "example": "WEEK"
+            "example": "WEEKLY"
           },
           "content": {
             "type": "object",
-            "description": "리포트 구조화 내용 JSON",
+            "description": "리포트 콘텐츠 v1. generated_by가 stub-report-ai이면 실제 AI 분석이 아닌 대체 콘텐츠입니다. 강점/약점/에너지 전용 필드는 아직 제공하지 않습니다.",
             "additionalProperties": true,
-            "properties": {},
-            "example": "{\"strengths\":[\"problem_solving\"],\"growth_index\":12}"
+            "properties": {
+              "version": {
+                "type": "integer",
+                "enum": [
+                  1
+                ]
+              },
+              "period_summary": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "cumulative_state": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "comparison": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "narrative": {
+                "type": "object",
+                "properties": {
+                  "headline": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                }
+              },
+              "objective_catalog": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "generated_by": {
+                "type": "string",
+                "enum": [
+                  "openai-report-ai",
+                  "bedrock-report-ai",
+                  "stub-report-ai"
+                ]
+              },
+              "period_start": {
+                "type": "string",
+                "format": "date"
+              },
+              "period_end": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "example": {
+              "version": 1,
+              "period_summary": {},
+              "cumulative_state": {},
+              "comparison": {},
+              "narrative": {
+                "headline": "이번 주 자기이해",
+                "body": "기록에서 관찰된 흐름을 정리했습니다."
+              },
+              "objective_catalog": {},
+              "generated_by": "stub-report-ai",
+              "period_start": "2026-09-01",
+              "period_end": "2026-09-07"
+            }
           },
           "period_start": {
             "type": "string",
@@ -7727,7 +8720,7 @@
         "properties": {
           "report_type": {
             "type": "string",
-            "description": "생성할 리포트 유형입니다. WEEK, MONTH, MY_REPORT는 ERD의 REPORTS.report_type과 대응합니다. OBJECTIVE_FEEDBACK은 객관화 미러 기반 피드백 리포트를 생성하기 위해 API 명세 v8 이후 추가된 확장 타입이며, DB 저장 시 REPORTS.content에 구조화해 저장합니다.",
+            "description": "생성 및 목록 조회에서 공통으로 사용하는 유형입니다. WEEKLY, MONTHLY, LIFETIME만 지원합니다.",
             "enum": [
               "WEEKLY",
               "MONTHLY",
@@ -9597,6 +10590,11 @@
           "content": {
             "type": "string",
             "description": "메시지 내용"
+          },
+          "generate_reply": {
+            "type": "boolean",
+            "default": true,
+            "description": "role=USER일 때 AI 답변 자동 생성 여부 (기본 true). 클라이언트가 직접 ASSISTANT를 저장하려면 false"
           }
         },
         "required": [
@@ -9615,6 +10613,45 @@
           },
           "role": {
             "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "저장된 메시지 본문"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "active_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "selected_generation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assistant_message": {
+            "$ref": "#/components/schemas/CounselingMessage",
+            "nullable": true,
+            "description": "AI가 생성한 ASSISTANT 메시지. reply_status가 CREATED일 때만 존재하며 그 외에는 생략됩니다."
+          },
+          "reply_status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "FAILED",
+              "NOT_REQUESTED"
+            ],
+            "description": "CREATED: AI 답변 생성·저장됨 / FAILED: 사용자 메시지는 저장됐지만 AI 호출 실패 → POST .../messages/reply로 재시도 / NOT_REQUESTED: ASSISTANT 메시지 저장 또는 generate_reply=false"
           }
         }
       },
@@ -9625,28 +10662,7 @@
           "messages": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "message_id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "role": {
-                  "type": "string"
-                },
-                "user_content": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "assistant_content": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "created_at": {
-                  "type": "string",
-                  "format": "date-time"
-                }
-              }
+              "$ref": "#/components/schemas/CounselingMessage"
             }
           }
         }
@@ -10192,6 +11208,91 @@
         "required": [
           "action_type"
         ]
+      },
+      "CounselingMessage": {
+        "x-apidog-folder": "Counseling_Aggregate/response",
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "메시지 본문 (활성 revision 또는 선택된 generation)"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "active_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "selected_generation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DiaryDraft": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "$ref": "#/components/schemas/SubmitDailyRecordRequest"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "낙관적 잠금 버전. 다음 저장/삭제/발행 시 그대로 보내야 함"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PeerFeedback": {
+        "type": "object",
+        "properties": {
+          "feedback_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invitation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "strengths": {
+            "type": "string"
+          },
+          "growth_areas": {
+            "type": "string"
+          },
+          "impression": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     },
     "responses": {},
