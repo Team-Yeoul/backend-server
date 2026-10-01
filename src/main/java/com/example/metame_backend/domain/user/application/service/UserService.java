@@ -66,11 +66,13 @@ public class UserService implements UserUseCase {
     @Transactional
     public AccountResponse updateMyAccount(UUID userId, UpdateAccountRequest request) {
         User user = findUserById(userId);
-        if (!user.getEmail().equalsIgnoreCase(request.email())
+        if (request.email() != null && !user.getEmail().equalsIgnoreCase(request.email())
                 && userRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
         }
-        User updated = userRepository.save(user.withEmail(request.email()));
+        User changed = request.email() == null ? user : user.withEmail(request.email());
+        if (request.username() != null) changed = changed.withUsername(request.username().strip());
+        User updated = userRepository.save(changed);
         return AccountResponse.of(UserDto.from(updated));
     }
 

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 
 import java.security.SecureRandom;
 import java.time.LocalDate;
@@ -18,11 +19,18 @@ public record SignUpRequest(
         String password,
 
         @NotNull
-        LocalDate birthDate
+        LocalDate birthDate,
+
+        @Size(min = 1, max = 50) @Pattern(regexp = "(?s).*\\S.*")
+        String username
 ) {
+    public SignUpRequest(String email, String password, LocalDate birthDate) {
+        this(email, password, birthDate, null);
+    }
+
     public User toDomain(String passwordHash) {
         return User.builder()
-                .username(generateDefaultUsername())
+                .username(username == null ? generateDefaultUsername() : username.strip())
                 .email(email)
                 .passwordHash(passwordHash)
                 .birthDate(birthDate)
@@ -30,7 +38,7 @@ public record SignUpRequest(
                 .build();
     }
 
-    // 가입 시점엔 클라이언트가 표시 이름을 입력하지 않으므로 기본 표시 이름을 발급한다 — 추후 별도 변경 API가 생기면 대체될 값
+    // Preserve compatibility with clients that do not yet collect a display name.
     private String generateDefaultUsername() {
         int suffix = new SecureRandom().nextInt(1_000_000);
         return "메타미" + String.format("%06d", suffix);
