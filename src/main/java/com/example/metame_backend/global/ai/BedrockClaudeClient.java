@@ -60,7 +60,12 @@ public class BedrockClaudeClient {
                 log.warn("Bedrock returned empty response");
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스가 응답하지 않았습니다. 잠시 후 다시 시도해주세요.");
             }
-            return content.get(0).text().trim();
+            String text = content.get(0).text();
+            if (text == null) {
+                log.warn("Bedrock returned non-text content block");
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스가 예상치 못한 형식의 응답을 반환했습니다.");
+            }
+            return text.trim();
         } catch (BedrockRuntimeException e) {
             log.error("Bedrock runtime error: {}", e.getClass().getSimpleName(), e);
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 서비스 일시 오류. 잠시 후 다시 시도해주세요.");
