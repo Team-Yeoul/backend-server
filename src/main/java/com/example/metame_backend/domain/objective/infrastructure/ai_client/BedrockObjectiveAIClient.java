@@ -55,13 +55,20 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
     @Override
     public ObjectiveAnalysisResult analyze(String originalEmotion) {
         try {
-            // 1. 원본을 익명화
-            String anonymized = anonymizationService.anonymize(originalEmotion);
-            log.debug("Text anonymized for analysis");
+            // 1. 원본을 익명화 시도
+            String textToAnalyze;
+            try {
+                textToAnalyze = anonymizationService.anonymize(originalEmotion);
+                log.debug("Text anonymized for analysis");
+            } catch (AnonymizationUnavailableException e) {
+                // 익명화 서비스 미사용 시: 원본으로 진행
+                log.warn("⚠️ Anonymization service unavailable, proceeding with original text: {}", e.getMessage());
+                textToAnalyze = originalEmotion;
+            }
 
-            // 2. 익명화된 텍스트로 분석 수행
+            // 2. 익명화된 텍스트(또는 원본)로 분석 수행
             String raw = bedrockClaudeClient.invoke(
-                    buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + anonymized,
+                    buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + textToAnalyze,
                     800
             );
             AnalysisPayload payload = objectMapper.readValue(stripCodeFence(raw), AnalysisPayload.class);
@@ -80,14 +87,10 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             }
             String objectiveFact = payload.objectiveFact() != null
                     ? payload.objectiveFact()
-                    : anonymized;
+                    : textToAnalyze;
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
-        } catch (AnonymizationUnavailableException e) {
-            // 익명화 실패: fallback 불가 (개인정보 보호 필수)
-            log.error("❌ Anonymization unavailable - cannot proceed with PII protection: {}", e.getMessage());
-            throw e;
         } catch (Exception e) {
-            // Bedrock 분석 실패: 익명화된 결과가 있으면 stub으로 fallback 가능
+            // Bedrock 분석 실패: stub으로 fallback
             log.warn("Bedrock objective analysis failed. Falling back to stub: {}", e.getMessage());
             return fallback.analyze(originalEmotion);
         }
