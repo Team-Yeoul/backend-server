@@ -13,6 +13,8 @@ public interface UserRepositoryPort {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByGoogleSub(String googleSub);
+
     boolean existsById(UUID userId);
 
     boolean existsByEmail(String email);

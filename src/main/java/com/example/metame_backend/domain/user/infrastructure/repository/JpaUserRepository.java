@@ -11,6 +11,8 @@ public interface JpaUserRepository extends JpaRepository<UserEntity, UUID> {
 
     Optional<UserEntity> findByEmail(String email);
 
+    Optional<UserEntity> findByGoogleSubAndDeletedAtIsNull(String googleSub);
+
     boolean existsByEmail(String email);
 
     Optional<UserEntity> findByUserIdAndDeletedAtIsNull(UUID userId);

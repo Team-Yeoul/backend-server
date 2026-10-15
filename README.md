@@ -63,6 +63,7 @@
 
 - `JWT_SECRET` — JWT 서명 키 (256비트 이상)
 - `METAME_ALLOWED_ORIGIN_PATTERNS` — 추가 CORS 허용 오리진 (쉼표 구분). `https://metame.kro.kr`은 항상 포함
+- `GOOGLE_CLIENT_IDS` — Google OAuth 클라이언트 ID (쉼표 구분, 웹/iOS/Android). ID Token의 `aud` 검증에 사용. 비어 있으면 Google 로그인은 모두 거부
 
 ### AI (Bedrock - 프로덕션)
 
@@ -113,6 +114,7 @@
 **공개 (인증 불필요):**
 - `POST /v1/auth/signup` — 회원가입
 - `POST /v1/auth/login` — 로그인
+- `POST /v1/auth/google` — Google ID Token으로 로그인 (미가입이면 자동 회원가입)
 - `POST /v1/auth/token/refresh` — Access Token 재발급
 - `POST /v1/auth/password-reset` — 비밀번호 재설정 요청
 - `POST /v1/auth/password-reset/confirm` — 비밀번호 재설정 확인

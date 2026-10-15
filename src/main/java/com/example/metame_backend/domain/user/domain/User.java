@@ -19,6 +19,7 @@ public class User {
     @With private final String username;
     @With private final String email;
     @With private final String passwordHash;
+    @With private final String googleSub;
     private final UserRole role;
     private final LocalDate birthDate;
     @With private final LocalDateTime deletedAt;
@@ -47,7 +48,9 @@ public class User {
 
     // 탈퇴 신청 — 데이터는 즉시 삭제되지 않고 보관 기간(빠른 삭제 30일 / 일반 삭제 120일) 후 배치로 완전 삭제된다
     public User requestWithdrawal(boolean fastDelete) {
+        // google_sub도 비워야 탈퇴 후 같은 Google 계정으로 재가입할 수 있다 (unique 제약 충돌 방지)
         return this.withEmail("withdrawn_" + userId + "@deleted.metame.local")
+                .withGoogleSub(null)
                 .withDeletedAt(LocalDateTime.now())
                 .withFastDeleteRequested(fastDelete);
     }

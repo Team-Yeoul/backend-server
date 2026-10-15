@@ -35,6 +35,7 @@ public class SecurityConfig {
     private static final String[] PUBLIC_ENDPOINTS = {
             "/v1/auth/signup",
             "/v1/auth/login",
+            "/v1/auth/google",
             "/v1/auth/token/refresh",
             "/v1/auth/password-reset",
             "/v1/auth/password-reset/confirm",
