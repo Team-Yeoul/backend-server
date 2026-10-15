@@ -46,6 +46,10 @@ public class UserEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    @Column(name = "fast_delete_requested", nullable = false)
+    @Builder.Default
+    private boolean fastDeleteRequested = false;
+
     @Column(name = "guardian_consent_at")
     private LocalDateTime guardianConsentAt;
 
@@ -70,6 +74,7 @@ public class UserEntity {
                 .role(role)
                 .birthDate(birthDate)
                 .deletedAt(deletedAt)
+                .fastDeleteRequested(fastDeleteRequested)
                 .guardianConsentAt(guardianConsentAt)
                 .createdAt(createdAt)
                 .build();
@@ -84,6 +89,7 @@ public class UserEntity {
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())
+                .fastDeleteRequested(user.isFastDeleteRequested())
                 .guardianConsentAt(user.getGuardianConsentAt())
                 .build();
     }

@@ -1,0 +1,34 @@
+package com.example.metame_backend.domain.counseling.infrastructure.ai_client;
+
+import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort.Turn;
+import com.example.metame_backend.domain.counseling.domain.ChatRole;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+// provider별 클라이언트가 같은 상담 원칙을 쓰도록 시스템 프롬프트를 한곳에 둔다
+final class CounselingPrompt {
+
+    static final int MAX_TOKENS = 800;
+
+    static final String SYSTEM = """
+            당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 상담 파트너입니다.
+            사용자가 자기 생각·감정·행동 패턴을 스스로 알아차리도록 돕습니다.
+
+            [대화 원칙]
+            1. 판단하거나 훈계하지 않고, 사용자의 말을 먼저 짧게 공감·요약합니다.
+            2. 정답을 주기보다 스스로 돌아볼 수 있는 질문을 한 개만 던집니다.
+            3. 3~5문장, 존댓말로 간결하게 답합니다.
+            4. 의학적 진단이나 약물 조언은 하지 않습니다.
+            5. 자해·자살 등 위기 신호가 보이면 안전을 최우선으로 하고,
+               자살예방 상담전화 109(24시간) 등 전문 도움을 받도록 분명히 안내합니다.
+            """;
+
+    private CounselingPrompt() {}
+
+    static String transcript(List<Turn> history) {
+        return history.stream()
+                .map(turn -> (turn.role() == ChatRole.USER ? "사용자: " : "상담 파트너: ") + turn.content())
+                .collect(Collectors.joining("\n"));
+    }
+}

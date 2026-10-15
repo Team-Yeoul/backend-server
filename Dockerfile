@@ -14,9 +14,16 @@ FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
-COPY --from=builder /app/build/libs/*.jar app.jar
+# 루트 사용자가 아닌 일반 사용자로 실행 (UID 1000)
+RUN addgroup -g 1000 appgroup && \
+    adduser -u 1000 -G appgroup -s /sbin/nologin -D appuser
+
+COPY --from=builder --chown=appuser:appgroup /app/build/libs/*.jar app.jar
 
 ENV PORT=8080
 EXPOSE 8080
+
+# appuser로 컨테이너 실행 (root 권한 최소화)
+USER appuser
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -93,16 +93,12 @@ public class ReportService implements ReportUseCase {
         int safeSize = Math.min(Math.max(1, size), 100);
         PageRequest pageable = PageRequest.of(safePage - 1, safeSize);
 
-        Page<Report> reportPage;
-        if (startDate != null || endDate != null) {
-            LocalDateTime startAt = startDate != null ? startDate.atStartOfDay() : LocalDateTime.of(2000,1,1,0,0);
-            LocalDateTime endAt = endDate != null ? endDate.atTime(LocalTime.MAX) : LocalDateTime.now();
-            reportPage = reportRepository.findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc(userId, startAt, endAt, pageable);
-        } else if (reportType != null) {
-            reportPage = reportRepository.findByUserIdAndReportTypeOrderByCreatedAtDesc(userId, reportType, pageable);
-        } else {
-            reportPage = reportRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
+        Page<Report> reportPage = reportRepository.findByFilters(userId, reportType,
+                startDate != null ? startDate.atStartOfDay() : null,
+                endDate != null ? endDate.atTime(LocalTime.MAX) : null, pageable);
         return ReportListResponse.of(reportPage);
     }
 

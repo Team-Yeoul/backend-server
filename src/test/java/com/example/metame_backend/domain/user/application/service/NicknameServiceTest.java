@@ -1,5 +1,11 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.objective.domain.ConditionType;
+import com.example.metame_backend.domain.objective.domain.MirrorMonster;
+import com.example.metame_backend.domain.objective.domain.MonsterCategory;
+import com.example.metame_backend.domain.objective.domain.MonsterCode;
+import com.example.metame_backend.domain.objective.domain.MonsterRarity;
+import com.example.metame_backend.domain.objective.support.FakeMirrorMonsterRepository;
 import com.example.metame_backend.domain.user.domain.NicknameType;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.domain.Nickname;
@@ -17,6 +23,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +35,7 @@ class NicknameServiceTest {
 
     private FakeUserRepository userRepository;
     private FakeNicknameRepository nicknameRepository;
+    private FakeMirrorMonsterRepository mirrorMonsterRepository;
     private NicknameService nicknameService;
 
     private UUID targetUserId;
@@ -36,7 +45,8 @@ class NicknameServiceTest {
     void setUp() {
         userRepository = new FakeUserRepository();
         nicknameRepository = new FakeNicknameRepository();
-        nicknameService = new NicknameService(nicknameRepository, userRepository);
+        mirrorMonsterRepository = new FakeMirrorMonsterRepository();
+        nicknameService = new NicknameService(nicknameRepository, userRepository, mirrorMonsterRepository);
 
         targetUserId = UUID.randomUUID();
         creatorUserId = UUID.randomUUID();
@@ -52,6 +62,22 @@ class NicknameServiceTest {
                 .build());
     }
 
+    private UUID registerMonster() {
+        return mirrorMonsterRepository.save(MirrorMonster.builder()
+                .monsterCode(MonsterCode.EXTERNAL_BLAME)
+                .monsterDescription("desc")
+                .category(MonsterCategory.COGNITIVE)
+                .awarenessLevel((short) 1)
+                .activeness((short) 1)
+                .universality((short) 1)
+                .maturity((short) 1)
+                .baseRarityScore((short) 10)
+                .baseRarity(MonsterRarity.COMMON)
+                .conditionType(ConditionType.PATTERN_COUNT)
+                .conditionValue(Map.of("tags", List.of("EXTERNAL_BLAME"), "min_count", 1))
+                .build()).getMonsterId();
+    }
+
     @Nested
     @DisplayName("별명 생성")
     class CreateNickname {
@@ -60,7 +86,7 @@ class NicknameServiceTest {
         @DisplayName("OTHERS 타입 별명을 다른 사용자가 생성할 수 있다")
         void others_createdByAnother_success() {
             registerTargetUser();
-            UUID monsterId = UUID.randomUUID();
+            UUID monsterId = registerMonster();
             CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, monsterId, "항상 먼저 실행에 옮깁니다");
 
             NicknameResponse response = nicknameService.createNickname(targetUserId, creatorUserId, request);
@@ -73,7 +99,8 @@ class NicknameServiceTest {
         @DisplayName("SELF 타입은 본인만 생성할 수 있다")
         void self_createdBySelf_success() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, UUID.randomUUID(), "스스로 탐구하는 사람");
+            UUID monsterId = registerMonster();
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, monsterId, "스스로 탐구하는 사람");
 
             NicknameResponse response = nicknameService.createNickname(targetUserId, targetUserId, request);
 
@@ -84,7 +111,8 @@ class NicknameServiceTest {
         @DisplayName("SELF 타입을 다른 사용자가 생성하면 FORBIDDEN 예외가 발생한다")
         void self_createdByOther_throwsForbidden() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, UUID.randomUUID(), "스스로 탐구하는 사람");
+            UUID monsterId = registerMonster();
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.SELF, monsterId, "스스로 탐구하는 사람");
 
             assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
                     .isInstanceOf(BusinessException.class)
@@ -96,7 +124,8 @@ class NicknameServiceTest {
         @DisplayName("AI 타입은 API로 생성할 수 없고 FORBIDDEN 예외가 발생한다")
         void ai_throwsForbidden() {
             registerTargetUser();
-            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.AI, UUID.randomUUID(), "AI가 생성함");
+            UUID monsterId = registerMonster();
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.AI, monsterId, "AI가 생성함");
 
             assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
                     .isInstanceOf(BusinessException.class)
@@ -113,6 +142,18 @@ class NicknameServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.USER_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 몬스터를 지정하면 MIRROR_MONSTER_NOT_FOUND 예외가 발생한다")
+        void monsterNotFound_throwsMirrorMonsterNotFound() {
+            registerTargetUser();
+            CreateNicknameRequest request = new CreateNicknameRequest(NicknameType.OTHERS, UUID.randomUUID(), "이유");
+
+            assertThatThrownBy(() -> nicknameService.createNickname(targetUserId, creatorUserId, request))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.MIRROR_MONSTER_NOT_FOUND));
         }
     }
 

@@ -113,4 +113,115 @@ class UserTest {
             assertThat(user.isAdmin()).isFalse();
         }
     }
+
+    @Nested
+    @DisplayName("탈퇴 신청")
+    class RequestWithdrawalTest {
+
+        private User user() {
+            return User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+        }
+
+        @Test
+        @DisplayName("탈퇴를 신청하면 deletedAt이 기록된다")
+        void schedulesDeletion() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.isDeleted()).isTrue();
+            assertThat(withdrawn.getDeletedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("일반 삭제를 신청하면 fastDeleteRequested가 false로 기록된다")
+        void normalDelete_recordsFastDeleteRequestedFalse() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.isFastDeleteRequested()).isFalse();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청하면 fastDeleteRequested가 true로 기록된다")
+        void fastDelete_recordsFastDeleteRequestedTrue() {
+            User withdrawn = user().requestWithdrawal(true);
+
+            assertThat(withdrawn.isFastDeleteRequested()).isTrue();
+        }
+
+        @Test
+        @DisplayName("탈퇴 신청 시 이메일이 마스킹되어 원래 이메일을 재사용할 수 있다")
+        void masksEmail() {
+            User withdrawn = user().requestWithdrawal(false);
+
+            assertThat(withdrawn.getEmail()).isNotEqualTo("user@example.com");
+            assertThat(withdrawn.getEmail()).contains(withdrawn.getUserId().toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("완전 삭제 대상 여부 확인")
+    class IsPurgeDueTest {
+
+        @Test
+        @DisplayName("탈퇴 후 120일이 지났으면 true를 반환한다")
+        void retentionPeriodPassed_returnsTrue() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 5, 2, 0, 0))).isTrue();
+        }
+
+        @Test
+        @DisplayName("탈퇴 후 120일이 아직 안 지났으면 false를 반환한다")
+        void retentionPeriodNotPassed_returnsFalse() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 4, 30, 0, 0))).isFalse();
+        }
+
+        @Test
+        @DisplayName("탈퇴 신청을 하지 않았으면 false를 반환한다")
+        void notWithdrawn_returnsFalse() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.now())).isFalse();
+        }
+
+        @Test
+        @DisplayName("빠른 삭제를 신청했으면 30일만 지나도 true를 반환한다")
+        void fastDeleteRequested_retentionIs30Days() {
+            User user = User.builder()
+                    .userId(UUID.randomUUID())
+                    .email("user@example.com")
+                    .passwordHash("hash")
+                    .role(UserRole.USER)
+                    .deletedAt(LocalDateTime.of(2026, 1, 1, 0, 0))
+                    .fastDeleteRequested(true)
+                    .build();
+
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 1, 29, 0, 0))).isFalse();
+            assertThat(user.isPurgeDue(LocalDateTime.of(2026, 1, 31, 0, 0))).isTrue();
+        }
+    }
 }

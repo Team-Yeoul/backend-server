@@ -6,344 +6,173 @@
 
 ---
 
-## 목차
-
-- [핵심 개념](#핵심-개념)
-- [기술 스택](#기술-스택)
-- [아키텍처](#아키텍처)
-- [프로젝트 구조](#프로젝트-구조)
-- [빠른 시작](#빠른-시작)
-- [환경 변수](#환경-변수)
-- [AI 프로바이더 설정](#ai-프로바이더-설정)
-- [API 개요](#api-개요)
-- [보안 & 인증](#보안--인증)
-- [Redis 키 패턴](#redis-키-패턴)
-- [도메인 모델](#도메인-모델)
-- [개발 규칙](#개발-규칙)
-
----
-
-## 핵심 개념
-
-MetaMe는 3가지 "거울"을 통해 자기 인식을 돕는다.
-
-| 거울 타입 | 설명 |
-|---|---|
-| `SELF` | 내가 나를 어떻게 보는가 |
-| `AI` | AI가 나를 어떻게 분석하는가 |
-| `OTHERS` | 타인이 나를 어떻게 보는가 |
-
-**정확도(Accuracy)**: 자기 인식이 실제와 얼마나 일치하는지를 0~100%로 추적. 온보딩 시 12%에서 시작하며, 일기 기록 등 활동에 따라 갱신된다. 80% 달성 시 별명(Nickname) 언락.
-
-**계획된 도메인** (일부는 미구현):
-- `user` — 인증, 온보딩, 닉네임, 정확도 로그 **(구현 완료)**
-- `diary` — 데일리 기록, 꼬리 질문, 메타인지 트리거, 메타인지 베팅 **(구현 완료)**
-- `objective` — 객관화 미러, 미러 몬스터
-- `dictionary` — 몬스터 도감
-- `report` — 주간/월간 리포트, 퀘스트
-- `crisis` — 위기 로그
-
----
-
 ## 기술 스택
 
 | 분류 | 기술 |
 |---|---|
 | 언어 / 런타임 | Java 17 |
-| 프레임워크 | Spring Boot 4.0.6 |
-| DB | PostgreSQL (Supabase 호스팅) |
-| 캐시 / 토큰 저장 | Redis (Upstash TLS) |
-| ORM | Spring Data JPA + Hibernate |
+| 프레임워크 | Spring Boot 4.0.6, Spring Security 6.x |
+| DB | PostgreSQL 18 (AWS RDS) |
+| 캐시 | Redis (AWS ElastiCache) |
+| ORM | Spring Data JPA + Hibernate 7.2 |
+| 마이그레이션 | Flyway |
 | 인증 | JWT (JJWT 0.12.6) + BCrypt |
-| 비동기 HTTP | Spring WebFlux (`WebClient`) |
-| AI | Anthropic Claude API / OpenAI API / Stub |
+| AI | AWS Bedrock (Claude Sonnet 5) |
+| 컨테이너 | Docker + ECR |
+| 배포 | CodePipeline → EC2 + ALB |
+| 보안 | CloudFront + WAF + TLS 1.3 |
+| 모니터링 | CloudWatch Logs + Metrics |
 | 빌드 | Gradle 9 |
-| 모니터링 | Spring Actuator + Micrometer Prometheus |
 
 ---
 
 ## 아키텍처
 
-**Hexagonal Architecture (Ports & Adapters) + DDD** 를 도메인 단위로 적용.
+**Clean Architecture + Hexagonal Architecture (Ports & Adapters) + DDD**
 
 ```
-Controller (표현 계층)
-    ↓ calls
-UseCase Interface (port/in)
-    ↓ implemented by
-Service (응용 계층)
-    ↓ calls
-RepositoryPort / AIGenerationPort (port/out)  ←  Domain Model (순수 비즈니스 로직)
-    ↓ implemented by
-JPA Repository / AI Client (인프라 계층)
+┌─────────────────────────────────────────┐
+│   Presentation (Controller, DTO)        │
+├─────────────────────────────────────────┤
+│   Application (UseCase, Service)        │
+├─────────────────────────────────────────┤
+│   Domain (Pure Business Logic)          │
+├─────────────────────────────────────────┤
+│   Infrastructure (Adapter, Repository)  │
+└─────────────────────────────────────────┘
 ```
 
-**핵심 규칙**:
-- `domain/` 패키지는 외부 의존성(JPA, Spring 등) 없는 순수 Java 객체
-- Service는 `port/out` 인터페이스만 의존, JPA Entity 직접 참조 금지 (현재 일부 미준수 — 개선 중)
-- AI 클라이언트는 `@ConditionalOnProperty`로 `AI_PROVIDER` 환경변수에 따라 런타임에 선택
-
----
-
-## 프로젝트 구조
-
-```
-src/main/java/com/example/metame_backend/
-├── MetaMeBackendApplication.java
-│
-├── global/                          # 프로젝트 전역 공통
-│   ├── config/
-│   │   ├── SecurityConfig.java      # CORS, JWT 필터, 공개/보호 엔드포인트 설정
-│   │   └── JpaConfig.java
-│   ├── security/
-│   │   ├── JwtProvider.java         # JWT 생성/검증/파싱
-│   │   ├── AuthorizationFilter.java # 요청마다 JWT 검증 → SecurityContext 주입
-│   │   ├── CustomUserDetails.java   # userId(UUID) + role 보관
-│   │   └── JwtConstants.java
-│   ├── exception/
-│   │   ├── ErrorCode.java           # 모든 에러 코드 열거 (HTTP 상태 + 메시지)
-│   │   ├── BusinessException.java   # 도메인 예외 (ErrorCode 기반)
-│   │   └── GlobalExceptionHandler.java
-│   └── dto/
-│       ├── ErrorResponse.java
-│       ├── MessageResponse.java     # { "message": "success" } 공통 응답
-│       └── PageInfo.java
-│
-└── domain/
-    ├── user/
-    │   ├── presentation/controller/   # AuthController, UserController, OnboardingController, NicknameController
-    │   ├── application/
-    │   │   ├── port/in/               # AuthUseCase, OnboardingUseCase, NicknameUseCase, UserUseCase
-    │   │   ├── port/out/              # UserRepositoryPort, AIGenerationPort 등
-    │   │   └── service/               # AuthService, OnboardingService, NicknameService, UserService
-    │   ├── domain/                    # User, UserProfile, AccuracyLog, Nickname 등
-    │   └── infrastructure/
-    │       ├── entity/                # UserEntity, UserProfileEntity 등
-    │       ├── repository/            # JpaUserRepository 등
-    │       └── ai_client/             # StubAIGenerationClient, ClaudeAIGenerationClient, OpenAIGenerationClient
-    │
-    └── diary/                         # 데일리 기록, 메타인지 트리거, 베팅 (구현 완료)
-        ├── presentation/
-        │   ├── controller/
-        │   │   ├── DailyRecordController.java    # POST/GET/PATCH/DELETE /v1/daily-records
-        │   │   ├── DailyQuestionController.java  # GET /v1/daily-questions/today, tail-questions
-        │   │   ├── MetacogTriggerController.java # POST/PATCH/GET /v1/metacog-triggers
-        │   │   └── MetacogBettingController.java # POST/PATCH /v1/metacog-bettings
-        │   └── dto/
-        │       ├── request/    # CreateDailyRecordRequest, CreateMetacogTriggerRequest 등
-        │       ├── response/   # DailyRecordDetailResponse, MetacogTriggerDetailResponse 등
-        │       └── base/       # DailyRecordDto, DailyQuestionDto, MetacogTriggerDto 등
-        │
-        ├── application/
-        │   ├── port/
-        │   │   ├── in/   # DailyRecordUseCase, DailyQuestionUseCase, MetacogTriggerUseCase, MetacogBettingUseCase
-        │   │   └── out/  # DailyRecordRepositoryPort, DiaryAIPort 등
-        │   └── service/
-        │       ├── DailyRecordService.java    # 기록 생성/조회/수정/삭제, AI 질문 생성
-        │       ├── DailyQuestionService.java  # 오늘의 질문 미리보기, 꼬리 질문 생성/답변
-        │       ├── MetacogTriggerService.java # 트리거 생성/결과 입력/리포트 + AI 인사이트
-        │       └── MetacogBettingService.java # 베팅 생성/결과 정산
-        │
-        ├── domain/
-        │   ├── DailyRecord.java, DailyQuestion.java, TailQuestion.java
-        │   ├── MetacogTrigger.java  # hasActualResult(), getAverageMae()
-        │   ├── MetacogBetting.java  # isSuccess(), calculateRewardCoin()
-        │   ├── QuestionType.java    # TIME_CONTEXT | GROWTH_CONTEXT | DISCOVERY_CONTEXT
-        │   ├── MetacogDomain.java   # STUDY | WORK | HOBBY | RELATION
-        │   └── AnswerType.java      # TEXT | TAG
-        │
-        └── infrastructure/
-            ├── entity/        # DailyRecordEntity, DailyQuestionEntity, MetacogTriggerEntity 등
-            ├── repository/    # JpaDailyRecordRepository 등
-            └── ai_client/
-                ├── StubDiaryAIClient.java   # 개발용 더미 (기본값, ai.provider=stub)
-                └── ClaudeDiaryAIClient.java # Anthropic Claude API (ai.provider=claude)
-```
-
----
-
-## 빠른 시작
-
-```bash
-# 1. 저장소 클론
-git clone <repo-url>
-cd MetaMe_Backend
-
-# 2. 환경 변수 파일 생성 (.env 섹션 참고)
-cp .env.example .env
-
-# 3. 실행 (Gradle Wrapper 사용)
-./gradlew bootRun
-```
-
-- 기본 포트: `8080` (`SERVER_PORT` 환경변수로 변경 가능)
-- 개발 시 `AI_PROVIDER=stub`으로 두면 AI API 키 없이 실행 가능
-- DB는 Supabase PostgreSQL, 캐시는 Upstash Redis에 연결 (`.env` 설정 필요)
+**핵심 원칙:**
+- Domain: 외부 의존성 없는 순수 Java 객체
+- Service: Port-out 인터페이스만 의존
+- Adapter: JPA Entity ↔ Domain 변환
+- AI 클라이언트: `@ConditionalOnProperty`로 `ai.provider` 환경변수에 따라 선택 (Bedrock/Claude/Stub)
 
 ---
 
 ## 환경 변수
 
-`.env` 파일에 설정. `application.yml`이 `optional:file:.env[.properties]`로 자동 로드.
+### Database
 
-| 변수명 | 필수 | 설명 |
-|---|---|---|
-| `METAME_DB_URL` | O | PostgreSQL JDBC URL (Supabase pooler) |
-| `METAME_DB_USERNAME` | O | DB 유저명 |
-| `METAME_DB_PASSWORD` | O | DB 비밀번호 |
-| `METAME_REDIS_URL` | O | Redis URL (TLS: `rediss://`) |
-| `JWT_SECRET` | O | JWT 서명 키 (256비트 이상 권장) |
-| `AI_PROVIDER` | - | `stub` (기본) \| `claude` \| `openai` |
-| `CLAUDE_API_KEY` | AI_PROVIDER=claude 시 | Anthropic API 키 |
-| `CLAUDE_MODEL` | - | 기본값: `claude-sonnet-4-20250514` |
-| `OPENAI_API_KEY` | AI_PROVIDER=openai 시 | OpenAI API 키 |
-| `OPENAI_MODEL` | - | 기본값: `gpt-4o-mini` |
-| `METAME_ALLOWED_ORIGIN_PATTERNS` | - | CORS 허용 오리진 (쉼표 구분, 기본: localhost:3000,5173) |
+- `METAME_DB_URL` — PostgreSQL JDBC URL
+- `METAME_DB_USERNAME` — DB 유저명
+- `METAME_DB_PASSWORD` — DB 비밀번호
+- `METAME_REDIS_URL` — Redis URL (TLS)
+
+### Security
+
+- `JWT_SECRET` — JWT 서명 키 (256비트 이상)
+- `METAME_ALLOWED_ORIGIN_PATTERNS` — 추가 CORS 허용 오리진 (쉼표 구분). `https://metame.kro.kr`은 항상 포함
+
+### AI (Bedrock - 프로덕션)
+
+- `AI_PROVIDER=bedrock`
+- `AWS_REGION` — AWS 리전 (기본: ap-northeast-2)
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` — AWS 자격증명
+- `AWS_BEDROCK_MODEL_ID` — Bedrock 모델 (기본: `global.anthropic.claude-sonnet-5`)
+
+### AI (Claude API - 개발)
+
+- `AI_PROVIDER=claude`
+- `CLAUDE_API_KEY` — Anthropic API 키
+- `CLAUDE_MODEL` — Claude 모델 (기본: `claude-sonnet-4-20250514`)
+
+### Logging
+
+- `AWS_LOGS_GROUP` — CloudWatch Logs 그룹
+- `AWS_LOGS_STREAM` — CloudWatch Logs 스트림
 
 ---
 
-## AI 프로바이더 설정
+## AI Integration
 
-`AI_PROVIDER` 환경변수 하나로 AI 클라이언트를 교체할 수 있다.
+**Bedrock (프로덕션)**
+- AWS Bedrock Converse API 사용
+- Claude Sonnet 5 모델
+- AWS IAM 역할 기반 자격증명 (API 키 불필요)
+- 도메인별 AI 클라이언트 (`BedrockDiaryAIClient`, `BedrockReportAIClient` 등)
 
-```
-AI_PROVIDER=stub    → StubAIGenerationClient (더미 응답, API 키 불필요)
-AI_PROVIDER=claude  → ClaudeAIGenerationClient (Anthropic Claude API)
-AI_PROVIDER=openai  → OpenAIGenerationClient (OpenAI GPT API)
-```
+**Claude API (개발)**
+- Anthropic Claude API 직접 호출
+- Claude Sonnet 4 모델
+- API 키 기반 인증
 
-`@ConditionalOnProperty` + `@Primary`로 구현. 새 프로바이더 추가 시 `AIGenerationPort`를 구현하고 `@ConditionalOnProperty(name = "ai.provider", havingValue = "xxx")`를 붙이면 된다.
+**Stub (로컬)**
+- 더미 응답 반환 (API 키 불필요)
+
+**PII 마스킹**
+- Ollama 기반 + 정규식 폴백
+- Fail-closed: Ollama 실패 시 정규식으로 마스킹
 
 ---
 
 ## API 개요
 
-모든 엔드포인트는 `/v1` 프리픽스. 응답 JSON은 snake_case (`jackson.property-naming-strategy: SNAKE_CASE`).
+모든 엔드포인트 `/v1` 프리픽스. 응답 JSON은 snake_case.
 
-### 공개 엔드포인트 (인증 불필요)
+**공개 (인증 불필요):**
+- `POST /v1/auth/signup` — 회원가입
+- `POST /v1/auth/login` — 로그인
+- `POST /v1/auth/token/refresh` — Access Token 재발급
+- `POST /v1/auth/password-reset` — 비밀번호 재설정 요청
+- `POST /v1/auth/password-reset/confirm` — 비밀번호 재설정 확인
 
-| Method | Path | 설명 |
-|---|---|---|
-| `POST` | `/v1/auth/signup` | 회원가입 → accessToken + refreshToken 반환 |
-| `POST` | `/v1/auth/login` | 로그인 |
-| `POST` | `/v1/auth/token/refresh` | Access Token 재발급 (`Authorization: Bearer <refresh_token>` 헤더로 전달) |
-| `POST` | `/v1/auth/password-reset` | 비밀번호 재설정 요청 — 이메일로 6자리 OTP 발송 (10분 유효) |
-| `POST` | `/v1/auth/password-reset/confirm` | 비밀번호 재설정 확인 — `email + code + newPassword` |
-
-### 인증 필요 엔드포인트 (Bearer JWT)
-
-| Method | Path | 설명 |
-|---|---|---|
-| `POST` | `/v1/auth/logout` | 로그아웃 (RT 삭제 + AT 블랙리스트) |
-| `DELETE` | `/v1/auth/me` | 회원 탈퇴 |
-| `GET` | `/v1/users/me/profile` | 내 프로필 조회 |
-| `GET` | `/v1/users/me/account` | 내 계정 정보 조회 |
-| `PATCH` | `/v1/users/me/account` | 계정 정보 수정 |
-| `POST` | `/v1/onboarding` | 온보딩 제출 (한 번만 가능) |
-| `GET` | `/v1/onboarding/result` | 온보딩 결과 조회 |
-| `POST` | `/v1/users/{userId}/nicknames` | 별명 생성 (SELF 또는 OTHERS 타입만) |
-| `GET` | `/v1/users/{userId}/nicknames` | 별명 목록 조회 (타입 필터 + 페이징) |
-| `GET` | `/v1/daily-questions/today` | 오늘의 AI 질문 조회 |
-| `POST` | `/v1/daily-questions/{questionId}/tail-questions` | 꼬리 질문 생성 |
-| `PATCH` | `/v1/daily-questions/{questionId}/tail-questions/{tailId}` | 꼬리 질문 답변 제출 |
-| `POST` | `/v1/daily-records` | 오늘의 데일리 기록 생성 (하루 1건) |
-| `GET` | `/v1/daily-records` | 데일리 기록 목록 조회 (페이징, `start_date`/`end_date` 필터 지원) |
-| `GET` | `/v1/daily-records/{recordId}` | 데일리 기록 상세 조회 |
-| `PATCH` | `/v1/daily-records/{recordId}` | 데일리 기록 수정 |
-| `DELETE` | `/v1/daily-records/{recordId}` | 데일리 기록 삭제 |
-| `POST` | `/v1/metacog-triggers` | 메타인지 트리거 생성 (사전 예측 입력) |
-| `PATCH` | `/v1/metacog-triggers/{triggerId}/result` | 메타인지 트리거 결과 입력 (MAE 산출) |
-| `GET` | `/v1/metacog-triggers/{triggerId}/report` | 메타인지 트리거 리포트 + AI 인사이트 조회 |
-| `POST` | `/v1/metacog-bettings` | 메타인지 베팅 생성 |
-| `PATCH` | `/v1/metacog-bettings/{bettingId}/result` | 메타인지 베팅 결과 정산 |
-
-### 어드민 전용
-
-| Path | 설명 |
-|---|---|
-| `/v1/admin/**` | `ROLE_ADMIN`만 접근 가능 |
+**인증 필요 (Bearer JWT):**
+- `POST /v1/auth/logout` — 로그아웃
+- `GET /v1/users/me/profile` — 내 프로필
+- `POST /v1/onboarding` — 온보딩 제출
+- `GET /v1/daily-records` — 일기 조회
+- `POST /v1/counseling-sessions` — 상담 세션 생성
+- `POST /v1/counseling-sessions/{id}/messages` — 메시지 전송
 
 ---
 
+## 프론트 연동 계약
+
+- 리포트 생성/목록의 `report_type`은 `WEEKLY | MONTHLY | LIFETIME`이다. 목록의 `start_date`, `end_date`는 생성일 기준이며 유형 필터와 함께 적용된다.
+- 리포트 `content`의 현재 구조는 `sources/Metame_api명세서.json`의 `Report.content`를 따른다. `generated_by=stub-report-ai`는 AI 호출 실패 시의 대체 콘텐츠 또는 stub 모드 결과이다.
+- 상담 메시지 POST의 JSON은 `branch_id`, `role`, `content`를 받는다. `branchId`도 호환되며 GET의 쿼리는 `branchId`이다. POST/GET 응답은 활성 본문 `content`를 포함한다.
+- 상담은 `/v1/counseling-sessions`가 정식 API다. `role=USER` 메시지를 보내면(`generate_reply` 기본 true) 브랜치 최근 20개 대화로 AI 답변을 생성해 ASSISTANT 메시지로 저장하고 `assistant_message`로 함께 반환한다. AI 실패 시 USER 메시지는 저장된 채 `reply_status=FAILED`가 오며 `POST .../messages/reply`로 재시도한다. 세션 소유권과 브랜치 소속을 검사한다. `/v1/ai-counseling/*`는 미구현이며 폐기 예정이다.
+- 온보딩 AI 첫 문장 생성이 실패해도 온보딩은 대체 문장으로 저장된다(실패는 ERROR 로그로 남음). 기동 시 `AI provider configured` 로그로 provider와 API 키 주입 여부를 확인할 수 있다.
+- 회원가입/계정 수정에서 `username`(닉네임)을 받는다. 출석(`/v1/users/me/attendance`), 다이어리 임시저장(`/v1/daily-records/draft`), 친구 평가(`/v1/users/me/peer-feedback`, 비로그인 `/v1/peer-feedback/{token}`)는 명세 참고.
+
 ## 보안 & 인증
 
-- **JWT Access Token**: 유효기간 1시간. 요청 헤더 `Authorization: Bearer <token>`
-- **JWT Refresh Token**: 유효기간 7일. Redis에 `RT:{userId}` 키로 저장
-- **로그아웃**: Redis에서 RT 삭제 + AT를 `BL:{token}` 키로 블랙리스트 등록
-- **비밀번호 재설정**: UUID 토큰 생성 → `PR:{token}` 키로 Redis에 15분 보관
-- **만 14세 미만**: 회원가입 시 `User.isAdult()` 검증 (개인정보보호법 제22조)
-- **CORS**: `METAME_ALLOWED_ORIGIN_PATTERNS` 환경변수로 제어
+- **JWT**: Access Token 1시간, Refresh Token 7일
+- **로그아웃**: RT 삭제 + AT 블랙리스트
+- **CORS**: 전체 API(`/**`)에 공통 적용. `https://metame.kro.kr`은 항상 허용하고 `METAME_ALLOWED_ORIGIN_PATTERNS`로 추가 오리진을 설정한다. 기존 localhost/Amplify 목록을 유지한 채 재배포하면 운영 도메인이 함께 허용된다. `https://www.metame.kro.kr`도 사용하는 경우 환경변수에 추가한다. 오리진에는 경로나 끝의 `/`를 넣지 않는다.
+- **HTTPS**: ALB + CloudFront TLS 1.3 필수
+- **WAF**: CloudFront 연결 (SQL Injection, XSS, DDoS 차단)
+- **Headers**: X-Content-Type-Options, X-Frame-Options, HSTS, CSP, Referrer-Policy
 
 ---
 
 ## Redis 키 패턴
 
-| 키 | 값 | TTL |
-|---|---|---|
-| `RT:{userId}` | refreshToken 문자열 | 7일 |
-| `BL:{accessToken}` | `"logout"` | AT 잔여 만료 시간 |
-| `PR:{email}` | 6자리 OTP 문자열 | 10분 |
+| 키 | TTL |
+|---|---|
+| `RT:{userId}` | 7일 |
+| `BL:{accessToken}` | AT 만료 시간 |
+| `PR:{email}` | 10분 |
 
 ---
 
-## 도메인 모델
+## 배포
 
-### User
-- `userId` (UUID PK), `email`, `passwordHash`, `role`, `birthDate`, `subscriptionTier`
-- `SubscriptionTier`: `FREE` | `PREMIUM` | `SUPER`
+**파이프라인:** GitHub Push → CodePipeline → CodeBuild (Docker) → ECR → EC2 배포 → ALB → CloudFront + WAF
 
-### UserProfile (온보딩 데이터)
-- `selfStrength` — 내가 생각하는 내 장점
-- `othersFeedback` — 남한테 자주 듣는 말
-- `favoriteThing` — 내가 좋아한다고 생각하는 것
-- `userFirstSentence` — 사용자가 직접 쓴 첫 문장
-- `aiFirstSentence` — AI가 위 3가지를 분석해 생성한 문장
-
-### AccuracyLog (정확도 시계열)
-- `accuracyPercent` — 현재 정확도 스냅샷 (0~100)
-- `xpDelta` — 이번 기록으로 인한 XP 증감
-- `maeDelta` — MAE(Mean Absolute Error) 편차 감소량
-- `scoreBasis` — 점수 산출 근거 (`RECORD_DEPTH` 등)
-
-### Nickname (3거울 별명)
-- `nicknameType`: `SELF` | `AI` | `OTHERS`
-- `nickname` — 별명 텍스트
-- `reason` — 별명 이유
-- `createdBy` — 작성자 UUID (AI 생성 시 null)
-
-### DailyRecord (데일리 기록)
-- `recordId` (UUID PK), `userId`, `createdAt`
-- 하루 1건 원칙 — 동일 날짜 중복 생성 시 `DIARY_RECORD_ALREADY_EXISTS(409)` 반환
-
-### DailyQuestion (오늘의 질문)
-- `questionType`: `TIME_CONTEXT` | `GROWTH_CONTEXT` | `DISCOVERY_CONTEXT` — AI 질문 생성 3축
-- `answerType`: `TEXT` | `TAG`
-- `depthScore`: 1(태그만) ~ 4(사고 과정 포함) — XP 산출 기반 기록 깊이 점수
-- `isMyselfMoment` / `myselfMomentDesc` — 나다움 발견 여부 및 서술
-
-### TailQuestion (꼬리 질문)
-- `parentQuestionId` — 파생된 원본 질문 ID
-- `userAnswer` — 생성 직후 null, PATCH 후 답변 저장
-
-### MetacogTrigger (메타인지 트리거)
-- `domain`: `STUDY` | `WORK` | `HOBBY` | `RELATION`
-- 사전 예측: `predictedScore`, `predictedTimeMin`, `predictedSatisfaction`
-- 사후 실제: `actualScore`, `actualTimeMin`, `actualSatisfaction`
-- MAE(편차): `maeScore`, `maeTime`, `maeSatisfaction` — 결과 제출 시 자동 계산
-
-### MetacogBetting (메타인지 베팅)
-- `triggerId` — 연결된 트리거
-- `bettingCoin` — 베팅 코인 (1~100,000)
-- `errorMargin` — AI 판정 오차율
-- `isBankrupt` — 오차 10% 초과 시 true (파산)
-- `rewardCoin` — 성공 시 최대 2배 정산
+**Flyway 마이그레이션:**
+- 위치: `src/main/resources/db/migration/`
+- 자동 실행: Spring Boot 시작 시
+- 파일명 패턴: `V{번호}__{설명}.sql`
 
 ---
 
 ## 개발 규칙
 
-- **브랜치 전략**: `feature/*` → `dev` (PR) → `main` (PR)
-- **JPA DDL**: `ddl-auto: update` — 운영 전 `validate` 또는 Flyway 전환 필요
-- **이메일 발송**: `requestPasswordReset()`은 현재 토큰을 로그로만 출력 (TODO: 실제 메일 연동)
-- **JSON**: 전체 응답 snake_case, null 필드 미포함 (`non_null`)
-- **에러**: 모든 비즈니스 예외는 `BusinessException(ErrorCode)` 던지기 → `GlobalExceptionHandler`가 처리
+- **브랜치**: `feature/*` 또는 도메인별 → `dev` (PR) → `main` (PR)
+- **커밋**: `feat:` / `fix:` / `docs:` / `refactor:` 프리픽스
+- **JPA DDL**: `ddl-auto: validate` (프로덕션 안전성)
+- **Domain**: 외부 의존성 제거 (순수 Java 객체)
+- **에러**: `BusinessException(ErrorCode)` → `GlobalExceptionHandler`
+- **AI 프로바이더**: `ai.provider` 환경변수로 선택 (Bedrock/Claude/Stub)

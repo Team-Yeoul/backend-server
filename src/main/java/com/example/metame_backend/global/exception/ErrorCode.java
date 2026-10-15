@@ -29,6 +29,8 @@ public enum ErrorCode {
     USER_UNDERAGE(403, "만 14세 미만은 보호자 동의가 필요합니다. (개인정보보호법 제22조)"),
     ONBOARDING_ALREADY_SUBMITTED(409, "온보딩은 한 번만 제출할 수 있습니다."),
     ONBOARDING_NOT_FOUND(404, "온보딩을 완료하지 않은 사용자입니다."),
+    FEEDBACK_INVITATION_UNAVAILABLE(410, "만료되었거나 이미 사용된 평가 링크입니다."),
+    DRAFT_CONFLICT(409, "초안이 다른 기기에서 변경되었습니다. 다시 조회해주세요."),
 
     // Diary
     DIARY_RECORD_ALREADY_EXISTS(409, "오늘의 데일리 기록이 이미 존재합니다."),
@@ -52,7 +54,10 @@ public enum ErrorCode {
     AI_COUNSELING_SESSION_FORBIDDEN(403, "해당 상담 세션에 접근할 수 없습니다."),
     CRISIS_LOG_NOT_FOUND(404, "위기 로그를 찾을 수 없습니다."),
     ADMIN_ORGANIZATION_NOT_FOUND(404, "기관을 찾을 수 없습니다."),
-    EXTERNAL_LLM_FAILED(500, "외부 LLM API 호출에 실패했습니다.");
+    EXTERNAL_LLM_FAILED(500, "외부 LLM API 호출에 실패했습니다."),
+
+    // AI & Security
+    ANONYMIZATION_SERVICE_UNAVAILABLE(503, "개인정보 익명화 서비스를 일시적으로 사용할 수 없습니다.");
 
     private final int status;
     private final String message;

@@ -109,13 +109,14 @@ class DictionaryControllerTest {
         @DisplayName("정상 조회 시 200과 컬렉션을 반환한다")
         void success() throws Exception {
             UserMonsterListResponse response = new UserMonsterListResponse(
-                    new PageInfo(1, 1, 0, 20), List.of());
+                    new PageInfo(1, 1, 0, 20), 0, List.of());
             given(dictionaryUseCase.listMyMonsters(any(), any(Integer.class), any(Integer.class), any(), any()))
                     .willReturn(response);
 
             mockMvc.perform(get("/v1/users/me/monsters").with(user(new CustomUserDetails(testUserId, "USER"))))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.page_info.total_elements").value(0));
+                    .andExpect(jsonPath("$.page_info.total_elements").value(0))
+                    .andExpect(jsonPath("$.total_count").value(0));
         }
 
         @Test

@@ -27,8 +27,11 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,8 +56,8 @@ class UserControllerTest {
 
     private AccountResponse mockAccountResponse() {
         return AccountResponse.of(new UserDto(
-                testUserId, "test@example.com", UserRole.USER.name(),
-                LocalDate.of(1995, 1, 1), LocalDateTime.now()));
+                testUserId, "test@example.com", "메타미123456", UserRole.USER.name(),
+                LocalDate.of(1995, 1, 1), "FREE", LocalDateTime.now()));
     }
 
     @Nested
@@ -116,12 +119,28 @@ class UserControllerTest {
         @Test
         @DisplayName("회원 탈퇴 시 200을 반환한다")
         void success() throws Exception {
-            willDoNothing().given(userUseCase).deleteMyAccount(any(), any());
+            willDoNothing().given(userUseCase).deleteMyAccount(any(), any(), anyBoolean());
 
             mockMvc.perform(delete("/v1/users/me/account")
                             .header("Authorization", "Bearer token")
                             .with(user(testUser)))
                     .andExpect(status().isOk());
+
+            verify(userUseCase).deleteMyAccount(eq(testUserId), any(), eq(false));
+        }
+
+        @Test
+        @DisplayName("fast_delete=true로 요청하면 빠른 삭제로 처리된다")
+        void fastDelete_passesTrueToUseCase() throws Exception {
+            willDoNothing().given(userUseCase).deleteMyAccount(any(), any(), anyBoolean());
+
+            mockMvc.perform(delete("/v1/users/me/account")
+                            .queryParam("fast_delete", "true")
+                            .header("Authorization", "Bearer token")
+                            .with(user(testUser)))
+                    .andExpect(status().isOk());
+
+            verify(userUseCase).deleteMyAccount(eq(testUserId), any(), eq(true));
         }
     }
 
@@ -138,6 +157,39 @@ class UserControllerTest {
             mockMvc.perform(get("/v1/users/me/accuracy").with(user(testUser)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.accuracy_percent").value(45));
+        }
+    }
+
+    @Nested
+    @DisplayName("PATCH /v1/users/me/notification-settings")
+    class UpdateMyNotificationSettings {
+
+        @Test
+        @DisplayName("유효한 IANA timezone이면 200을 반환한다")
+        void validTimezone_returns200() throws Exception {
+            given(userUseCase.updateMyNotificationSettings(any(), any())).willReturn(
+                    new com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto(
+                            true, java.time.LocalTime.of(21, 0), "Asia/Seoul", false));
+
+            mockMvc.perform(patch("/v1/users/me/notification-settings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"push_enabled":true,"daily_question_time":"21:00","timezone":"Asia/Seoul","marketing_consent":false}
+                                    """)
+                            .with(user(testUser)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("유효하지 않은 timezone이면 400을 반환한다")
+        void invalidTimezone_returns400() throws Exception {
+            mockMvc.perform(patch("/v1/users/me/notification-settings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"push_enabled":true,"daily_question_time":"21:00","timezone":"Mars/Olympus","marketing_consent":false}
+                                    """)
+                            .with(user(testUser)))
+                    .andExpect(status().isBadRequest());
         }
     }
 

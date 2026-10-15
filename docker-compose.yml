@@ -5,9 +5,9 @@ services:
     image: postgres:15
     container_name: metame_postgres
     environment:
-      POSTGRES_DB: metame
-      POSTGRES_USER: metame
-      POSTGRES_PASSWORD: metame
+      POSTGRES_DB: ${POSTGRES_DB:-metame}
+      POSTGRES_USER: ${POSTGRES_USER:-metame}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?PostgreSQL password must be set via POSTGRES_PASSWORD env var}
     ports:
       - "5432:5432"
     volumes:

@@ -2,8 +2,10 @@ package com.example.metame_backend.domain.objective.presentation.controller;
 
 import com.example.metame_backend.domain.objective.application.port.in.ObjectiveMirrorUseCase;
 import com.example.metame_backend.domain.objective.domain.ObjectiveMirror;
+import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorListResponse;
 import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorResponse;
 import com.example.metame_backend.global.config.SecurityConfig;
+import com.example.metame_backend.global.dto.PageInfo;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.global.security.CustomUserDetails;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -142,6 +145,37 @@ class ObjectiveMirrorControllerTest {
 
             mockMvc.perform(get("/v1/objective-mirrors/{mirrorId}", UUID.randomUUID()).with(user(principal())))
                     .andExpect(status().isForbidden());
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /v1/objective-mirrors")
+    class ListObjectiveMirrors {
+
+        @Test
+        @DisplayName("객관화 미러가 하나도 없으면 200과 빈 목록을 반환한다")
+        void empty_returnsOkWithEmptyList() throws Exception {
+            given(objectiveMirrorUseCase.listObjectiveMirrors(any(), anyInt(), anyInt()))
+                    .willReturn(new ObjectiveMirrorListResponse(new PageInfo(1, 0, 0, 20), List.of()));
+
+            mockMvc.perform(get("/v1/objective-mirrors").with(user(principal())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.mirrors").isArray())
+                    .andExpect(jsonPath("$.mirrors").isEmpty())
+                    .andExpect(jsonPath("$.page_info.total_elements").value(0));
+        }
+
+        @Test
+        @DisplayName("정상 조회 시 200과 목록을 반환한다")
+        void success() throws Exception {
+            UUID mirrorId = UUID.randomUUID();
+            given(objectiveMirrorUseCase.listObjectiveMirrors(any(), anyInt(), anyInt()))
+                    .willReturn(new ObjectiveMirrorListResponse(new PageInfo(1, 1, 1, 20),
+                            List.of(mockResponse(mirrorId).mirror())));
+
+            mockMvc.perform(get("/v1/objective-mirrors").with(user(principal())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.mirrors[0].mirror_id").value(mirrorId.toString()));
         }
     }
 }

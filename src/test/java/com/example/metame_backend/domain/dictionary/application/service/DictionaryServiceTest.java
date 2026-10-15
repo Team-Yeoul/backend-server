@@ -69,6 +69,16 @@ class DictionaryServiceTest {
     class ListMirrorMonsters {
 
         @Test
+        @DisplayName("등록된 몬스터가 하나도 없으면 빈 목록을 반환한다")
+        void empty_returnsEmptyList() {
+            MonsterListResponse response = service.listMirrorMonsters(1, 20);
+
+            assertThat(response.monsters()).isEmpty();
+            assertThat(response.totalCount()).isEqualTo(0);
+            assertThat(response.pageInfo().totalElements()).isEqualTo(0);
+        }
+
+        @Test
         @DisplayName("페이지 단위로 조회된다")
         void success() {
             MonsterCode[] codes = MonsterCode.values();
@@ -87,6 +97,16 @@ class DictionaryServiceTest {
     @Nested
     @DisplayName("내 컬렉션 조회")
     class ListMyMonsters {
+
+        @Test
+        @DisplayName("보유한 몬스터가 하나도 없으면 빈 목록을 반환한다")
+        void empty_returnsEmptyList() {
+            UserMonsterListResponse response =
+                    service.listMyMonsters(userId, 1, 20, null, MonsterSortType.RECENT);
+
+            assertThat(response.monsters()).isEmpty();
+            assertThat(response.pageInfo().totalElements()).isEqualTo(0);
+        }
 
         @Test
         @DisplayName("카테고리로 필터링된다")
@@ -147,6 +167,7 @@ class DictionaryServiceTest {
 
             assertThat(response.monsters()).hasSize(2);
             assertThat(response.pageInfo().totalElements()).isEqualTo(3);
+            assertThat(response.totalCount()).isEqualTo(3);
         }
     }
 }

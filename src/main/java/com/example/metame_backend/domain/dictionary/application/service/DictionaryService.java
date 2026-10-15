@@ -60,7 +60,7 @@ public class DictionaryService implements DictionaryUseCase {
                 .toList();
 
         Page<UserMonster> page0 = new PageImpl<>(pageContent, PageRequest.of(safePage - 1, safeSize), sorted.size());
-        return new UserMonsterListResponse(PageInfo.from(page0), monsters);
+        return new UserMonsterListResponse(PageInfo.from(page0), page0.getTotalElements(), monsters);
     }
 
     private List<UserMonster> sortUserMonsters(List<UserMonster> monsters, MonsterSortType sortType) {
