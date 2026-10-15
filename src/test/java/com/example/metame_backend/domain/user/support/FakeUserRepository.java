@@ -27,6 +27,13 @@ public class FakeUserRepository implements UserRepositoryPort {
     }
 
     @Override
+    public Optional<User> findByGoogleSub(String googleSub) {
+        return store.values().stream()
+                .filter(u -> !u.isDeleted() && googleSub.equals(u.getGoogleSub()))
+                .findFirst();
+    }
+
+    @Override
     public boolean existsById(UUID userId) {
         return findById(userId).isPresent();
     }
@@ -44,6 +51,7 @@ public class FakeUserRepository implements UserRepositoryPort {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .passwordHash(user.getPasswordHash())
+                .googleSub(user.getGoogleSub())
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())

@@ -2,8 +2,11 @@ package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
 import com.example.metame_backend.domain.user.application.port.out.EmailPort;
+import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort;
+import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort.GoogleIdentity;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -43,6 +46,7 @@ public class AuthService implements AuthUseCase {
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
     private final EmailPort emailPort;
+    private final GoogleIdTokenVerifierPort googleIdTokenVerifier;
 
     @Override
     @Transactional
@@ -89,6 +93,11 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
         User user = userOpt.get();
+        if (user.getPasswordHash() == null) {
+            // 소셜 전용 계정은 비밀번호 로그인 불가
+            recordLoginFailure(loginFailKey);
+            throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
+        }
         redisTemplate.delete(loginFailKey);
 
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
@@ -103,6 +112,57 @@ public class AuthService implements AuthUseCase {
 
         log.info("User logged in: userId={}", user.getUserId());
         return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name());
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse googleLogin(String idToken) {
+        GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
+
+        User user = userRepository.findByGoogleSub(identity.sub())
+                .or(() -> userRepository.findByEmail(identity.email())
+                        .map(existing -> linkGoogleAccount(existing, identity.sub())))
+                .orElseGet(() -> createGoogleUser(identity));
+
+        return issueTokens(user);
+    }
+
+    private User linkGoogleAccount(User existing, String googleSub) {
+        // 이메일은 Google에서 인증된 값만 받으므로 같은 이메일의 기존 계정에 연결한다
+        log.info("Linking Google account to existing userId={}", existing.getUserId());
+        return userRepository.save(existing.withGoogleSub(googleSub));
+    }
+
+    private User createGoogleUser(GoogleIdentity identity) {
+        // 구글 로그인은 생년월일을 받지 않으므로 birthDate는 비워 둔다
+        User user = User.builder()
+                .username(identity.name() != null ? identity.name().strip() : generateDefaultUsername())
+                .email(identity.email())
+                .googleSub(identity.sub())
+                .role(UserRole.USER)
+                .build();
+        User saved = userRepository.save(user);
+        log.info("User signed up with Google: userId={}", saved.getUserId());
+        return saved;
+    }
+
+    private AuthResponse issueTokens(User user) {
+        String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
+        String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
+
+        redisTemplate.opsForValue().set(
+                RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId(),
+                refreshToken,
+                jwtProvider.getRefreshTokenExpiration(),
+                TimeUnit.MILLISECONDS
+        );
+
+        log.info("User logged in with Google: userId={}", user.getUserId());
+        return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name());
+    }
+
+    private String generateDefaultUsername() {
+        return "메타미" + String.format("%06d", new SecureRandom().nextInt(1_000_000));
     }
 
     @Override

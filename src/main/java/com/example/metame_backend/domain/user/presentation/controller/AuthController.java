@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
+import com.example.metame_backend.domain.user.presentation.dto.request.GoogleLoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -36,6 +37,11 @@ public class AuthController {
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authUseCase.login(request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(authUseCase.googleLogin(request.idToken()));
     }
 
     @PostMapping("/token/refresh")

@@ -28,6 +28,11 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public Optional<User> findByGoogleSub(String googleSub) {
+        return jpaUserRepository.findByGoogleSubAndDeletedAtIsNull(googleSub).map(UserEntity::toDomain);
+    }
+
+    @Override
     public boolean existsById(UUID userId) {
         return jpaUserRepository.existsByUserIdAndDeletedAtIsNull(userId);
     }

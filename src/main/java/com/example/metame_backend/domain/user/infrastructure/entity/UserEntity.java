@@ -32,8 +32,11 @@ public class UserEntity {
     @Column(name = "email", unique = true, nullable = false)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "google_sub", unique = true)
+    private String googleSub;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false)
@@ -71,6 +74,7 @@ public class UserEntity {
                 .username(username)
                 .email(email)
                 .passwordHash(passwordHash)
+                .googleSub(googleSub)
                 .role(role)
                 .birthDate(birthDate)
                 .deletedAt(deletedAt)
@@ -86,6 +90,7 @@ public class UserEntity {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .passwordHash(user.getPasswordHash())
+                .googleSub(user.getGoogleSub())
                 .role(user.getRole())
                 .birthDate(user.getBirthDate())
                 .deletedAt(user.getDeletedAt())

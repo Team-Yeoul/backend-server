@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort;
+import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort.GoogleIdentity;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
@@ -45,6 +47,7 @@ class AuthServiceTest {
     @Mock private JwtProvider jwtProvider;
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private GoogleIdTokenVerifierPort googleIdTokenVerifier;
 
     @SuppressWarnings("deprecation")
     private final PasswordEncoder passwordEncoder = NoOpPasswordEncoder.getInstance();
@@ -56,7 +59,8 @@ class AuthServiceTest {
     void setUp() {
         userRepository = new FakeUserRepository();
         emailPort = new CapturingEmailPort();
-        authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort);
+        authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort,
+                googleIdTokenVerifier);
     }
 
     private User savedUser(String email, String password) {
@@ -377,6 +381,113 @@ class AuthServiceTest {
                             .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
 
             verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+    }
+
+    @Nested
+    @DisplayName("Google 로그인")
+    class GoogleLogin {
+
+        private void stubTokens() {
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
+            given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+        }
+
+        @Test
+        @DisplayName("처음 보는 Google 계정이면 자동 가입하고 생년월일 없이 저장한다")
+        void newGoogleUser_signsUp() {
+            stubTokens();
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-1", "new@gmail.com", "홍길동"));
+
+            AuthResponse response = authService.googleLogin("idToken");
+
+            User saved = userRepository.findByEmail("new@gmail.com").orElseThrow();
+            assertThat(saved.getGoogleSub()).isEqualTo("google-sub-1");
+            assertThat(saved.getUsername()).isEqualTo("홍길동");
+            assertThat(saved.getPasswordHash()).isNull();
+            assertThat(saved.getBirthDate()).isNull();
+            assertThat(response.accessToken()).isEqualTo("accessToken");
+            assertThat(response.userId()).isEqualTo(saved.getUserId());
+        }
+
+        @Test
+        @DisplayName("이미 연결된 Google 계정이면 기존 사용자로 로그인한다")
+        void knownGoogleSub_loginsExistingUser() {
+            stubTokens();
+            User existing = userRepository.save(User.builder()
+                    .userId(UUID.randomUUID()).email("linked@gmail.com").googleSub("google-sub-2")
+                    .role(UserRole.USER).build());
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-2", "linked@gmail.com", null));
+
+            AuthResponse response = authService.googleLogin("idToken");
+
+            assertThat(response.userId()).isEqualTo(existing.getUserId());
+            assertThat(userRepository.findByEmail("linked@gmail.com").orElseThrow().getUserId())
+                    .isEqualTo(existing.getUserId());
+        }
+
+        @Test
+        @DisplayName("같은 이메일의 기존 계정이 있으면 Google 계정을 연결한다")
+        void existingEmail_linksGoogleAccount() {
+            stubTokens();
+            User existing = savedUser("member@gmail.com", "password123");
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-3", "member@gmail.com", null));
+
+            AuthResponse response = authService.googleLogin("idToken");
+
+            assertThat(response.userId()).isEqualTo(existing.getUserId());
+            assertThat(userRepository.findByEmail("member@gmail.com").orElseThrow().getGoogleSub())
+                    .isEqualTo("google-sub-3");
+        }
+
+        @Test
+        @DisplayName("검증 실패한 토큰이면 AUTH_INVALID_GOOGLE_TOKEN 예외가 전파되고 사용자는 생성되지 않는다")
+        void invalidToken_throwsException() {
+            given(googleIdTokenVerifier.verify("badToken"))
+                    .willThrow(new BusinessException(ErrorCode.AUTH_INVALID_GOOGLE_TOKEN));
+
+            assertThatThrownBy(() -> authService.googleLogin("badToken"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_INVALID_GOOGLE_TOKEN));
+            assertThat(userRepository.findByEmail("x@gmail.com")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("소셜 전용 계정은 비밀번호 로그인이 거부된다")
+        void socialOnlyAccount_cannotLoginWithPassword() {
+            userRepository.save(User.builder()
+                    .userId(UUID.randomUUID()).email("social@gmail.com").googleSub("google-sub-4")
+                    .role(UserRole.USER).build());
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+
+            assertThatThrownBy(() -> authService.login(new LoginRequest("social@gmail.com", "password123")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS));
+        }
+
+        @Test
+        @DisplayName("탈퇴한 Google 계정은 로그인되지 않고 같은 계정으로 새로 가입할 수 있다")
+        void withdrawnGoogleAccount_canSignUpAgain() {
+            stubTokens();
+            User withdrawn = userRepository.save(User.builder()
+                    .userId(UUID.randomUUID()).email("back@gmail.com").googleSub("google-sub-5")
+                    .role(UserRole.USER).build()).requestWithdrawal(false);
+            userRepository.save(withdrawn);
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-5", "back@gmail.com", "새회원"));
+
+            AuthResponse response = authService.googleLogin("idToken");
+
+            assertThat(response.userId()).isNotEqualTo(withdrawn.getUserId());
+            assertThat(userRepository.findByGoogleSub("google-sub-5").orElseThrow().getUserId())
+                    .isEqualTo(response.userId());
         }
     }
 

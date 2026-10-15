@@ -22,6 +22,7 @@ public enum ErrorCode {
     AUTH_REFRESH_TOKEN_INVALID(401, "Refresh Token이 없거나 만료되었습니다."),
     AUTH_PASSWORD_RESET_TOKEN_INVALID(400, "비밀번호 재설정 토큰이 잘못되었습니다."),
     AUTH_PASSWORD_RESET_TOKEN_EXPIRED(400, "비밀번호 재설정 토큰이 만료되었습니다."),
+    AUTH_INVALID_GOOGLE_TOKEN(401, "유효하지 않은 Google 토큰입니다."),
 
     // User
     USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다."),

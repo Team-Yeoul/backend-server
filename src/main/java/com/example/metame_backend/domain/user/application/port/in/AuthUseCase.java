@@ -15,6 +15,8 @@ public interface AuthUseCase {
 
     AuthResponse login(LoginRequest request);
 
+    AuthResponse googleLogin(String idToken);
+
     AuthResponse refreshToken(String refreshToken);
 
     void requestPasswordReset(PasswordResetRequest request);
