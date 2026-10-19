@@ -102,7 +102,8 @@ class AuthControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"email\":\"test@example.com\",\"password\":\"password123\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.access_token").value("accessToken"));
+                    .andExpect(jsonPath("$.access_token").value("accessToken"))
+                    .andExpect(jsonPath("$.is_new_user").value(false));
         }
 
         @Test

@@ -91,6 +91,7 @@ class AuthServiceTest {
 
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.refreshToken()).isEqualTo("refreshToken");
+            assertThat(response.isNewUser()).isTrue();
             User saved = userRepository.findByEmail("new@example.com").orElseThrow();
             assertThat(saved.getUsername()).isNotBlank();
         }
@@ -135,6 +136,7 @@ class AuthServiceTest {
             AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"));
 
             assertThat(response.accessToken()).isEqualTo("accessToken");
+            assertThat(response.isNewUser()).isFalse();
             assertThat(response.userId()).isEqualTo(user.getUserId());
         }
 
@@ -411,6 +413,7 @@ class AuthServiceTest {
             assertThat(saved.getBirthDate()).isNull();
             assertThat(response.accessToken()).isEqualTo("accessToken");
             assertThat(response.userId()).isEqualTo(saved.getUserId());
+            assertThat(response.isNewUser()).isTrue();
         }
 
         @Test
@@ -426,6 +429,7 @@ class AuthServiceTest {
             AuthResponse response = authService.googleLogin("idToken");
 
             assertThat(response.userId()).isEqualTo(existing.getUserId());
+            assertThat(response.isNewUser()).isFalse();
             assertThat(userRepository.findByEmail("linked@gmail.com").orElseThrow().getUserId())
                     .isEqualTo(existing.getUserId());
         }
@@ -441,6 +445,7 @@ class AuthServiceTest {
             AuthResponse response = authService.googleLogin("idToken");
 
             assertThat(response.userId()).isEqualTo(existing.getUserId());
+            assertThat(response.isNewUser()).isFalse();
             assertThat(userRepository.findByEmail("member@gmail.com").orElseThrow().getGoogleSub())
                     .isEqualTo("google-sub-3");
         }
@@ -488,6 +493,7 @@ class AuthServiceTest {
             assertThat(response.userId()).isNotEqualTo(withdrawn.getUserId());
             assertThat(userRepository.findByGoogleSub("google-sub-5").orElseThrow().getUserId())
                     .isEqualTo(response.userId());
+            assertThat(response.isNewUser()).isTrue();
         }
     }
 

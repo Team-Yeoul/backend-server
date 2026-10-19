@@ -75,7 +75,7 @@ public class AuthService implements AuthUseCase {
         );
 
         log.info("User signed up: userId={}, email={}", savedUser.getUserId(), savedUser.getEmail());
-        return AuthResponse.of(accessToken, refreshToken, savedUser.getUserId(), savedUser.getRole().name());
+        return AuthResponse.of(accessToken, refreshToken, savedUser.getUserId(), savedUser.getRole().name(), true);
     }
 
     @Override
@@ -119,12 +119,13 @@ public class AuthService implements AuthUseCase {
     public AuthResponse googleLogin(String idToken) {
         GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
 
-        User user = userRepository.findByGoogleSub(identity.sub())
+        Optional<User> existingUser = userRepository.findByGoogleSub(identity.sub())
                 .or(() -> userRepository.findByEmail(identity.email())
-                        .map(existing -> linkGoogleAccount(existing, identity.sub())))
-                .orElseGet(() -> createGoogleUser(identity));
+                        .map(existing -> linkGoogleAccount(existing, identity.sub())));
+        boolean isNewUser = existingUser.isEmpty();
+        User user = existingUser.orElseGet(() -> createGoogleUser(identity));
 
-        return issueTokens(user);
+        return issueTokens(user, isNewUser);
     }
 
     private User linkGoogleAccount(User existing, String googleSub) {
@@ -146,7 +147,7 @@ public class AuthService implements AuthUseCase {
         return saved;
     }
 
-    private AuthResponse issueTokens(User user) {
+    private AuthResponse issueTokens(User user, boolean isNewUser) {
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(user.getUserId());
 
@@ -158,7 +159,7 @@ public class AuthService implements AuthUseCase {
         );
 
         log.info("User logged in with Google: userId={}", user.getUserId());
-        return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name());
+        return AuthResponse.of(accessToken, refreshToken, user.getUserId(), user.getRole().name(), isNewUser);
     }
 
     private String generateDefaultUsername() {
