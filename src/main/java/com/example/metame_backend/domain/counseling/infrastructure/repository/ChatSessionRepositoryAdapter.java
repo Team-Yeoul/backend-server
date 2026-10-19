@@ -27,6 +27,11 @@ public class ChatSessionRepositoryAdapter implements ChatSessionRepositoryPort {
     }
 
     @Override
+    public Optional<ChatSession> findByIdForUpdate(UUID sessionId) {
+        return jpaRepository.findForUpdate(sessionId).map(ChatSessionEntity::toDomain);
+    }
+
+    @Override
     public List<ChatSession> findByUserId(UUID userId) {
         return jpaRepository.findByUserIdOrderByUpdatedAtDesc(userId).stream()
                 .map(ChatSessionEntity::toDomain)

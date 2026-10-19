@@ -7,6 +7,7 @@ import com.example.metame_backend.domain.counseling.application.port.out.ChatBra
 import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
+import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
 import com.example.metame_backend.domain.counseling.domain.MessageRevision;
 import com.example.metame_backend.domain.counseling.domain.MessageGeneration;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.UUID;
 
 @Slf4j
@@ -37,6 +39,19 @@ public class ChatMessageService implements SendChatMessageUseCase {
     @Transactional
     public ChatMessageResult sendMessage(UUID userId, UUID sessionId, UUID branchId, ChatRole role, String content) {
         requireOwnedBranch(userId, sessionId, branchId);
+        return persistMessage(sessionId, branchId, null, role, CounselingLimits.requireValidContent(content));
+    }
+
+    @Override
+    @Transactional
+    public ChatMessageResult saveToThread(UUID userId, UUID sessionId, UUID branchId, UUID sideThreadId,
+                                          ChatRole role, String content) {
+        requireOwnedBranch(userId, sessionId, branchId);
+        return persistMessage(sessionId, branchId, sideThreadId, role, CounselingLimits.requireValidContent(content));
+    }
+
+    private ChatMessageResult persistMessage(UUID sessionId, UUID branchId, UUID sideThreadId,
+                                             ChatRole role, String content) {
         UUID messageId = UUID.randomUUID();
         UUID revisionId = UUID.randomUUID();
 
@@ -53,7 +68,7 @@ public class ChatMessageService implements SendChatMessageUseCase {
                 .messageId(messageId)
                 .sessionId(sessionId)
                 .branchId(branchId)
-                .sideThreadId(null)
+                .sideThreadId(sideThreadId)
                 .role(role)
                 .activeRevisionId(revisionId)
                 .createdAt(LocalDateTime.now())
@@ -62,13 +77,14 @@ public class ChatMessageService implements SendChatMessageUseCase {
         ChatMessage saved = chatMessageRepository.save(message);
         chatMessageRepository.saveRevision(revision);
 
-        log.info("Chat message created: messageId={}, role={}", messageId, role);
+        log.info("Chat message created: messageId={}, role={}, sideThreadId={}", messageId, role, sideThreadId);
         return new ChatMessageResult(saved, revision.getContent());
     }
 
     @Override
     @Transactional
     public ChatMessageResult reviseMessage(UUID userId, UUID sessionId, UUID messageId, String newContent) {
+        CounselingLimits.requireValidContent(newContent);
         getChatSessionUseCase.getSession(userId, sessionId);
         ChatMessage message = chatMessageRepository.findById(messageId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "메시지를 찾을 수 없습니다."));
@@ -101,12 +117,37 @@ public class ChatMessageService implements SendChatMessageUseCase {
     @Override
     public List<ChatMessageResult> listBranchMessages(UUID userId, UUID sessionId, UUID branchId) {
         requireOwnedBranch(userId, sessionId, branchId);
-        List<ChatMessage> messages = chatMessageRepository.findByBranchId(branchId);
+        List<ChatMessage> messages = collectBranchPath(branchId);
         if (messages.stream().anyMatch(message -> !message.getSessionId().equals(sessionId))) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+        return toActiveContent(messages);
+    }
 
-        // Load active content in batches so history does not issue one query per message.
+    @Override
+    public List<ChatMessageResult> listThreadMessages(UUID userId, UUID sessionId, UUID sideThreadId) {
+        getChatSessionUseCase.getSession(userId, sessionId);
+        List<ChatMessage> messages = chatMessageRepository.findBySideThreadId(sideThreadId);
+        if (messages.stream().anyMatch(message -> !message.getSessionId().equals(sessionId))) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return toActiveContent(messages);
+    }
+
+    // 사이드 스레드·임시 채팅의 문맥: 브랜치 경로 중 anchor 메시지까지 (anchor 이후 메시지는 의미 분석에 쓰지 않는다)
+    @Override
+    public List<ChatMessageResult> listContextUntil(UUID userId, UUID sessionId, UUID branchId, UUID anchorMessageId) {
+        requireOwnedBranch(userId, sessionId, branchId);
+        List<ChatMessage> path = collectBranchPath(branchId);
+        int anchorIndex = indexOfMessage(path, anchorMessageId);
+        if (anchorIndex < 0) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "기준 메시지를 이 브랜치에서 찾을 수 없습니다.");
+        }
+        return toActiveContent(path.subList(0, anchorIndex + 1));
+    }
+
+    // 활성 Generation(선택된 경우) 또는 활성 Revision의 내용을 붙인다. 일괄 조회로 메시지마다 쿼리가 나가지 않게 한다.
+    private List<ChatMessageResult> toActiveContent(List<ChatMessage> messages) {
         var revisionIds = messages.stream().map(ChatMessage::getActiveRevisionId)
                 .filter(Objects::nonNull).toList();
         var generationIds = messages.stream().map(ChatMessage::getSelectedGenerationId)
@@ -129,6 +170,45 @@ public class ChatMessageService implements SendChatMessageUseCase {
             }
             return new ChatMessageResult(message, revision.getContent());
         }).toList();
+    }
+
+    private static int indexOfMessage(List<ChatMessage> messages, UUID messageId) {
+        for (int i = 0; i < messages.size(); i++) {
+            if (messages.get(i).getMessageId().equals(messageId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // 브랜치의 대화 경로: 부모 브랜치를 fork 지점까지 따라간 메시지 + 이 브랜치의 메시지 (사이드 스레드 메시지 제외)
+    private List<ChatMessage> collectBranchPath(UUID branchId) {
+        var branch = chatBranchRepository.findById(branchId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        List<ChatMessage> own = chatMessageRepository.findByBranchId(branchId).stream()
+                .filter(message -> message.getSideThreadId() == null)
+                .toList();
+        if (branch.getParentBranchId() == null) {
+            return own;
+        }
+
+        List<ChatMessage> parentPath = collectBranchPath(branch.getParentBranchId());
+        int forkIndex = indexOfMessage(parentPath, branch.getForkMessageId());
+        if (forkIndex < 0) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "분기 지점 메시지를 찾을 수 없습니다.");
+        }
+        return Stream.concat(
+                parentPath.subList(0, forkIndex + 1).stream(),
+                own.stream()).toList();
+    }
+
+    private ChatMessage findOwnedMessage(UUID sessionId, UUID messageId) {
+        ChatMessage message = chatMessageRepository.findById(messageId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "메시지를 찾을 수 없습니다."));
+        if (!message.getSessionId().equals(sessionId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return message;
     }
 
     private void requireOwnedBranch(UUID userId, UUID sessionId, UUID branchId) {

@@ -13,6 +13,7 @@ public interface ChatMessageRepositoryPort {
     ChatMessage save(ChatMessage message);
     Optional<ChatMessage> findById(UUID messageId);
     List<ChatMessage> findByBranchId(UUID branchId);
+    List<ChatMessage> findBySideThreadId(UUID sideThreadId);
 
     MessageRevision saveRevision(MessageRevision revision);
     Optional<MessageRevision> findRevisionById(UUID revisionId);

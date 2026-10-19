@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.counseling.presentation.controller;
 
+import com.example.metame_backend.domain.counseling.application.port.in.ChatBranchUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
@@ -48,6 +49,7 @@ class CounselingAccessTest {
     @MockitoBean JwtProvider jwtProvider;
     @MockitoBean StringRedisTemplate redisTemplate;
     @MockitoBean CounselingAIPort counselingAI;
+    @MockitoBean ChatBranchUseCase chatBranches;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID sessionId = UUID.randomUUID();

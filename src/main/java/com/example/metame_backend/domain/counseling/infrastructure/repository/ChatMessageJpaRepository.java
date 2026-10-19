@@ -10,4 +10,5 @@ import java.util.UUID;
 @Repository
 public interface ChatMessageJpaRepository extends JpaRepository<ChatMessageEntity, UUID> {
     List<ChatMessageEntity> findByBranchIdOrderByCreatedAtAsc(UUID branchId);
+    List<ChatMessageEntity> findBySideThreadIdOrderByCreatedAtAsc(UUID sideThreadId);
 }

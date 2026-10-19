@@ -6,6 +6,7 @@ import com.example.metame_backend.domain.counseling.infrastructure.entity.ChatBr
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,5 +24,17 @@ public class ChatBranchRepositoryAdapter implements ChatBranchRepositoryPort {
     @Override
     public Optional<ChatBranch> findById(UUID branchId) {
         return jpaRepository.findById(branchId).map(ChatBranchEntity::toDomain);
+    }
+
+    @Override
+    public long countBySessionId(UUID sessionId) {
+        return jpaRepository.countBySessionId(sessionId);
+    }
+
+    @Override
+    public List<ChatBranch> findBySessionId(UUID sessionId) {
+        return jpaRepository.findBySessionIdOrderByCreatedAtAsc(sessionId).stream()
+                .map(ChatBranchEntity::toDomain)
+                .toList();
     }
 }
