@@ -56,6 +56,8 @@ public enum ErrorCode {
     CRISIS_LOG_NOT_FOUND(404, "위기 로그를 찾을 수 없습니다."),
     ADMIN_ORGANIZATION_NOT_FOUND(404, "기관을 찾을 수 없습니다."),
     EXTERNAL_LLM_FAILED(500, "외부 LLM API 호출에 실패했습니다."),
+    COUNSELING_LIMIT_EXCEEDED(409, "상담 저장 한도를 초과했습니다."),
+    COUNSELING_BUSY(409, "같은 상담을 다른 요청이 처리 중입니다. 잠시 후 다시 시도해주세요."),
 
     // AI & Security
     ANONYMIZATION_SERVICE_UNAVAILABLE(503, "개인정보 익명화 서비스를 일시적으로 사용할 수 없습니다.");

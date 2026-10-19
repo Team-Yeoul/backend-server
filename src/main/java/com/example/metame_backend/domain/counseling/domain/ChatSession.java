@@ -16,6 +16,17 @@ public class ChatSession {
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
 
+    public ChatSession activateBranch(UUID branchId, LocalDateTime updatedAt) {
+        return ChatSession.builder()
+                .sessionId(this.sessionId)
+                .userId(this.userId)
+                .title(this.title)
+                .activeBranchId(branchId)
+                .createdAt(this.createdAt)
+                .updatedAt(updatedAt)
+                .build();
+    }
+
     public ChatSession updateTitle(String newTitle, LocalDateTime updatedAt) {
         return ChatSession.builder()
                 .sessionId(this.sessionId)

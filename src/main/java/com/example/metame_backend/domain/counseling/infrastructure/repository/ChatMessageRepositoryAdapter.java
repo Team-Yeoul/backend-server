@@ -53,6 +53,13 @@ public class ChatMessageRepositoryAdapter implements ChatMessageRepositoryPort {
     }
 
     @Override
+    public List<ChatMessage> findBySideThreadId(UUID sideThreadId) {
+        return messageJpaRepository.findBySideThreadIdOrderByCreatedAtAsc(sideThreadId).stream()
+                .map(ChatMessageEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public MessageRevision saveRevision(MessageRevision revision) {
         return revisionJpaRepository.save(MessageRevisionEntity.fromDomain(revision)).toDomain();
     }

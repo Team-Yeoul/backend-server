@@ -1,10 +1,12 @@
 package com.example.metame_backend.domain.counseling.application.service;
 
+import com.example.metame_backend.domain.counseling.application.port.in.ChatBranchUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase.ReplyStatus;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
+import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -14,12 +16,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
@@ -28,6 +32,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class CounselingReplyServiceTest {
     @Mock SendChatMessageUseCase chatMessages;
+    @Mock ChatBranchUseCase chatBranches;
     @Mock CounselingAIPort counselingAI;
     CounselingReplyService service;
     final UUID userId = UUID.randomUUID();
@@ -36,7 +41,7 @@ class CounselingReplyServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new CounselingReplyService(chatMessages, counselingAI);
+        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI);
     }
 
     @Test
@@ -84,6 +89,118 @@ class CounselingReplyServiceTest {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
         verify(counselingAI, never()).generateReply(any());
         verify(chatMessages, never()).sendMessage(any(), any(), any(), eq(ChatRole.ASSISTANT), any());
+    }
+
+    @Test
+    void regenerationForksAtThePrecedingUserMessageAndUsesOnlyEarlierContext() {
+        var first = result(ChatRole.USER, "안녕");
+        var answer = result(ChatRole.ASSISTANT, "안녕하세요");
+        var later = result(ChatRole.USER, "나중 질문");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(first, answer, later));
+        given(counselingAI.generateReply(any())).willReturn("  다른 답변  ");
+        var saved = result(ChatRole.ASSISTANT, "다른 답변");
+        given(chatBranches.createRegenerationBranch(userId, sessionId, first.message().getMessageId(), "다른 답변"))
+                .willReturn(new ChatBranchUseCase.RegenerationResult(null, saved));
+
+        var reply = service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId());
+
+        assertThat(reply).isEqualTo(saved);
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "안녕"))));
+        verify(chatBranches).createRegenerationBranch(userId, sessionId, first.message().getMessageId(), "다른 답변");
+    }
+
+    @Test
+    void regenerationAiFailureCreatesNoBranch() {
+        var user = result(ChatRole.USER, "질문");
+        var answer = result(ChatRole.ASSISTANT, "답");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
+        given(counselingAI.generateReply(any())).willThrow(new RuntimeException("LLM down"));
+
+        assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId()))
+                .isInstanceOf(RuntimeException.class);
+        verify(chatBranches, never()).createRegenerationBranch(any(), any(), any(), any());
+    }
+
+    @Test
+    void regenerationBlankAiReplyCreatesNoBranchAndReportsLlmFailure() {
+        var user = result(ChatRole.USER, "질문");
+        var answer = result(ChatRole.ASSISTANT, "답");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
+        given(counselingAI.generateReply(any())).willReturn("  ");
+
+        assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.EXTERNAL_LLM_FAILED));
+        verify(chatBranches, never()).createRegenerationBranch(any(), any(), any(), any());
+    }
+
+    @Test
+    void regenerationContextBoundary_twentyTurnsMaximumEndingWithForkUserMessage() {
+        // 25개 대화 뒤 마지막 AI 답변(인덱스 24)을 재생성: 문맥은 직전 20개(인덱스 4..23)만 사용한다
+        List<ChatMessageResult> history = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            // 인덱스 23이 USER가 되도록 교대 (분기 지점 = 인덱스 23)
+            history.add(result(i % 2 == 1 ? ChatRole.USER : ChatRole.ASSISTANT, "m" + i));
+        }
+        var target = result(ChatRole.ASSISTANT, "old reply");
+        history.add(target);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(history);
+        given(counselingAI.generateReply(any())).willReturn("새 답");
+        given(chatBranches.createRegenerationBranch(any(), any(), any(), any()))
+                .willReturn(new ChatBranchUseCase.RegenerationResult(null, result(ChatRole.ASSISTANT, "새 답")));
+
+        service.regenerateReply(userId, sessionId, branchId, target.message().getMessageId());
+
+        verify(counselingAI).generateReply(argThat(turns -> turns.size() == CounselingLimits.MAX_HISTORY
+                && turns.get(turns.size() - 1).role() == ChatRole.USER
+                && turns.get(0).content().equals("m4")));
+        verify(chatBranches).createRegenerationBranch(userId, sessionId, history.get(23).message().getMessageId(), "새 답");
+    }
+
+    @Test
+    void regenerationOfTheFirstReplyForksAtItsSingleUserMessage() {
+        var user = result(ChatRole.USER, "첫 질문");
+        var answer = result(ChatRole.ASSISTANT, "첫 답");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
+        given(counselingAI.generateReply(any())).willReturn("새 첫 답");
+        given(chatBranches.createRegenerationBranch(any(), any(), any(), any()))
+                .willReturn(new ChatBranchUseCase.RegenerationResult(null, result(ChatRole.ASSISTANT, "새 첫 답")));
+
+        service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId());
+
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "첫 질문"))));
+        verify(chatBranches).createRegenerationBranch(userId, sessionId, user.message().getMessageId(), "새 첫 답");
+    }
+
+    @Test
+    void regenerationOfUserMessageIsRejected() {
+        var user = result(ChatRole.USER, "질문");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+
+        assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, user.message().getMessageId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+        verify(counselingAI, never()).generateReply(any());
+        verify(chatBranches, never()).createRegenerationBranch(any(), any(), any(), any());
+    }
+
+    @Test
+    void regenerationOfAssistantWithoutPrecedingUserIsRejected() {
+        var orphan = result(ChatRole.ASSISTANT, "먼저 말한 AI");
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(orphan));
+
+        assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, orphan.message().getMessageId()))
+                .isInstanceOf(BusinessException.class);
+        verify(counselingAI, never()).generateReply(any());
+    }
+
+    @Test
+    void regenerationOfUnknownMessageIsNotFound() {
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(result(ChatRole.USER, "q")));
+
+        assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, UUID.randomUUID()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
     private ChatMessageResult result(ChatRole role, String content) {

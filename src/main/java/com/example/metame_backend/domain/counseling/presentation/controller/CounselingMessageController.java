@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.SendChat
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.GenerateReplyRequest;
+import com.example.metame_backend.domain.counseling.presentation.dto.request.ReviseMessageRequest;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.SendMessageRequest;
 import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageListResponse;
 import com.example.metame_backend.domain.counseling.presentation.dto.response.MessageResponse;
@@ -55,6 +56,30 @@ public class CounselingMessageController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         ChatMessageResult reply = replyUseCase.replyToLatest(userDetails.getUserId(), sessionId, request.branchId());
         return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.of(reply));
+    }
+
+    // AI 답변 재생성: 같은 Assistant 메시지의 새 Generation으로 저장하고 선택한다
+    @PostMapping("/{messageId}/regenerate")
+    public ResponseEntity<MessageResponse> regenerateReply(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody GenerateReplyRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        ChatMessageResult reply = replyUseCase.regenerateReply(
+                userDetails.getUserId(), sessionId, request.branchId(), messageId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.of(reply));
+    }
+
+    // 메시지 수정: 새 revision을 만들고 활성 revision을 바꾼다. 원문 revision은 보존된다.
+    @PutMapping("/{messageId}")
+    public ResponseEntity<MessageResponse> reviseMessage(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody ReviseMessageRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        ChatMessageResult revised = sendMessageUseCase.reviseMessage(
+                userDetails.getUserId(), sessionId, messageId, request.content());
+        return ResponseEntity.ok(MessageResponse.of(revised));
     }
 
     @GetMapping
