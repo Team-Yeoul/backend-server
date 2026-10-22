@@ -95,26 +95,6 @@ class OnboardingControllerTest {
         }
 
         @Test
-        @DisplayName("필수 항목이 빈 문자열이면 400을 반환한다")
-        void blankRequiredField_returns400() throws Exception {
-            mockMvc.perform(post("/v1/onboarding")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"self_strength\":\"\",\"others_feedback\":\"침착하다\",\"favorite_thing\":\"코딩\"}")
-                            .with(user(testUser)))
-                    .andExpect(status().isBadRequest());
-        }
-
-        @Test
-        @DisplayName("필수 항목 favorite_thing이 없으면 400을 반환한다")
-        void missingRequiredField_returns400() throws Exception {
-            mockMvc.perform(post("/v1/onboarding")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"self_strength\":\"문제해결력\",\"others_feedback\":\"침착하다\"}")
-                            .with(user(testUser)))
-                    .andExpect(status().isBadRequest());
-        }
-
-        @Test
         @DisplayName("필수 항목이 200자를 넘으면 400을 반환한다")
         void requiredFieldOver200_returns400() throws Exception {
             String tooLong = "가".repeat(201);

@@ -1,20 +1,28 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
+import com.example.metame_backend.global.ai.BedrockFlowClient;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
-import com.example.metame_backend.global.ai.BedrockFlowClient;
-import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Bedrock 기반 AI 생성 클라이언트.
+ * <p>
+ * 첫 문장은 입력 경로에 따라 나뉜다. 한 문장 소개 경로(강점, 남이 보는 나, 좋아하는 것이 모두 있음)는
+ * 온보딩 Flow를 쓰고, 밸런스 게임 경로는 답변 텍스트로 기존 프롬프트를 쓴다.
+ * Flow 사용 여부는 {@code ai.bedrock.flow.onboarding.enabled}로 정한다.
+ */
 @Slf4j
 @Component
 @Primary
@@ -28,27 +36,32 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
     @Value("${ai.bedrock.flow.onboarding.enabled:false}")
     private boolean onboardingFlowEnabled;
 
-    @Value("${ai.bedrock.flow.onboarding.flow-id}")
+    @Value("${ai.bedrock.flow.onboarding.flow-id:}")
     private String onboardingFlowId;
 
-    @Value("${ai.bedrock.flow.onboarding.alias-id}")
+    @Value("${ai.bedrock.flow.onboarding.alias-id:}")
     private String onboardingAliasId;
 
     @Override
-    public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
-        if (!onboardingFlowEnabled) {
-            String prompt = buildPrompt(selfStrength, othersFeedback, favoriteThing);
-            return bedrockClaudeClient.invoke(prompt, 1024);
+    public String generateFirstSentence(FirstSentenceInput input) {
+        if (onboardingFlowEnabled && input.hasThreeFields()) {
+            return generateWithFlow(input);
         }
+        String prompt = buildPrompt(input.profileText());
+        String generatedText = bedrockClaudeClient.invoke(prompt, 1024);
+        log.info("Bedrock generated first sentence successfully");
+        return generatedText;
+    }
 
+    private String generateWithFlow(FirstSentenceInput input) {
         JsonNode result = bedrockFlowClient.invoke(
                 onboardingFlowId,
                 onboardingAliasId,
                 Map.of(
                         "onboarding", Map.of(
-                                "self_strength", selfStrength == null ? "" : selfStrength,
-                                "others_feedback", othersFeedback == null ? "" : othersFeedback,
-                                "self_interest", favoriteThing == null ? "" : favoriteThing
+                                "self_strength", input.selfStrength(),
+                                "others_feedback", input.othersFeedback(),
+                                "self_interest", input.favoriteThing()
                         )
                 )
         );
@@ -80,15 +93,13 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
         return PatternTagSupport.parse(response, catalog);
     }
 
-    private String buildPrompt(String selfStrength, String othersFeedback, String favoriteThing) {
+    private String buildPrompt(String profileText) {
         return """
                 당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 분석가입니다.
                 사용자의 온보딩 답변을 분석하여 "나는 ___한 사람이다" 형식의 한 문장을 생성해주세요.
 
                 [사용자 입력]
-                - 내가 생각하는 내 장점: %s
-                - 남한테 자주 듣는 말: %s
-                - 내가 좋아한다고 생각하는 것: %s
+                %s
 
                 [생성 규칙]
                 1. 반드시 "나는 " 으로 시작하고 "사람이다." 로 끝나야 합니다.
@@ -99,6 +110,6 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
 
                 [출력 예시]
                 나는 타인의 감정에 민감하고, 혼자 있을 때 창의력이 높아지는 사람이다.
-                """.formatted(selfStrength, othersFeedback, favoriteThing);
+                """.formatted(profileText);
     }
 }

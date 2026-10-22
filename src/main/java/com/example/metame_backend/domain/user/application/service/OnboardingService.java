@@ -6,11 +6,13 @@ import com.example.metame_backend.domain.objective.domain.MirrorMonster;
 import com.example.metame_backend.domain.objective.domain.UserMonster;
 import com.example.metame_backend.domain.user.application.port.in.OnboardingUseCase;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.BalanceGame;
 import com.example.metame_backend.domain.user.domain.CogniSelector;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
 import com.example.metame_backend.domain.user.domain.UserProfile;
@@ -28,7 +30,6 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
@@ -62,10 +63,10 @@ public class OnboardingService implements OnboardingUseCase {
         if (userProfileRepository.existsByUserId(userId)) {
             throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
         }
-        validateOneSentence(request.myOneSentence());
+        String profileText = validateAndBuildProfileText(request);
 
-        String aiFirstSentence = generateFirstSentence(userId, request);
-        CogniAssignment assignment = assignFirstCogni(userId, request);
+        String aiFirstSentence = generateFirstSentence(userId, request, profileText);
+        CogniAssignment assignment = assignFirstCogni(userId, profileText);
         MirrorMonster firstCogni = assignment.monster();
 
         UserProfile profile = request.toDomain(userId)
@@ -90,25 +91,40 @@ public class OnboardingService implements OnboardingUseCase {
                 INITIAL_ACCURACY_PERCENT, aiFirstSentence, FirstCogniResponse.from(firstCogni, assignment.reasons()));
     }
 
-    // 한 문장은 선택 항목이다. 보낸 경우에만 최소 글자 수를 확인한다.
-    private void validateOneSentence(String myOneSentence) {
-        if (myOneSentence == null || myOneSentence.isBlank()) {
-            return;
+    // 두 경로 중 하나로 제출해야 한다. 밸런스 게임 답변이 있으면 그 경로, 없으면 한 문장 소개 경로다.
+    private String validateAndBuildProfileText(OnboardingRequest request) {
+        if (request.hasAnswers()) {
+            BalanceGame.validate(request.answers());
+            return BalanceGame.toAnalysisText(request.answers());
         }
-        if (myOneSentence.strip().length() < MIN_ONBOARDING_SENTENCE_LENGTH) {
+        requireText(request.myOneSentence(), "한 문장 소개");
+        if (request.myOneSentence().strip().length() < MIN_ONBOARDING_SENTENCE_LENGTH) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                     "한 문장은 최소 %d자 이상이어야 합니다.".formatted(MIN_ONBOARDING_SENTENCE_LENGTH));
+        }
+        requireText(request.selfStrength(), "자신이 생각하는 강점");
+        requireText(request.othersFeedback(), "다른 사람이 생각하는 나");
+        requireText(request.favoriteThing(), "내가 좋아하는 것");
+        return Stream.of(
+                        request.myOneSentence(),
+                        request.selfStrength(),
+                        request.othersFeedback(),
+                        request.favoriteThing())
+                .map(String::strip)
+                .collect(Collectors.joining("\n"));
+    }
+
+    private void requireText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "%s을(를) 입력해 주세요.".formatted(fieldName));
         }
     }
 
     // AI 장애로 온보딩 자체가 롤백되면 사용자는 결과 조회에서 404만 받게 되므로, 실패 시 대체 문장으로 저장한다
-    private String generateFirstSentence(UUID userId, OnboardingRequest request) {
+    private String generateFirstSentence(UUID userId, OnboardingRequest request, String profileText) {
         try {
-            String sentence = aiGenerationPort.generateFirstSentence(
-                    request.selfStrength(),
-                    request.othersFeedback(),
-                    request.favoriteThing()
-            );
+            String sentence = aiGenerationPort.generateFirstSentence(new FirstSentenceInput(
+                    profileText, request.selfStrength(), request.othersFeedback(), request.favoriteThing()));
             if (sentence != null && !sentence.isBlank()) {
                 return sentence.strip();
             }
@@ -116,28 +132,20 @@ public class OnboardingService implements OnboardingUseCase {
         } catch (RuntimeException e) {
             log.error("Onboarding AI generation failed, using fallback: userId={}", userId, e);
         }
-        return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(request.selfStrength().strip());
+        if (request.selfStrength() != null && !request.selfStrength().isBlank()) {
+            return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(request.selfStrength().strip());
+        }
+        return "나는 나를 알아가고 있는 사람이다.";
     }
 
     // 첫 코그니는 카탈로그 몬스터 중 하나로 항상 배정된다. AI 분석이 실패하거나 결과가 없으면 COMMON 중 무작위로 배정한다.
-    private CogniAssignment assignFirstCogni(UUID userId, OnboardingRequest request) {
+    private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
         List<MirrorMonster> catalog = mirrorMonsterRepository.findAll();
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,
                 (first, second) -> first,
                 LinkedHashMap::new));
-
-        // TODO(answers): request.answers()를 분석 텍스트에 포함한다. 질문 목록 확정 후 활성화.
-        // if (request.answers() != null) { analysisText += ... }
-        String analysisText = Stream.of(
-                        request.myOneSentence(),
-                        request.selfStrength(),
-                        request.othersFeedback(),
-                        request.favoriteThing())
-                .filter(Objects::nonNull)
-                .filter(text -> !text.isBlank())
-                .collect(Collectors.joining("\n"));
 
         List<PatternDetection> detections;
         try {

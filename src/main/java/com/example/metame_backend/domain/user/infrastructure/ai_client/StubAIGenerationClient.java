@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -20,9 +21,9 @@ import java.util.Map;
 public class StubAIGenerationClient implements AIGenerationPort {
 
     @Override
-    public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
+    public String generateFirstSentence(FirstSentenceInput input) {
         log.warn("[STUB] AI 생성 미연동 — 실제 LLM 호출로 교체 필요");
-        return String.format("나는 %s(이)라는 강점을 지니고, %s을(를) 통해 성장하는 사람이다.", selfStrength, favoriteThing);
+        return "나는 " + input.profileText().lines().findFirst().orElse("").strip() + "을(를) 바탕으로 성장하는 사람이다.";
     }
 
     @Override

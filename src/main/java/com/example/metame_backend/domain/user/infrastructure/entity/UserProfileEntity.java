@@ -35,13 +35,13 @@ public class UserProfileEntity {
     @Column(name = "user_first_sentence", length = 500)
     private String userFirstSentence;
 
-    @Column(name = "self_strength", nullable = false, length = 200)
+    @Column(name = "self_strength", length = 200)
     private String selfStrength;
 
-    @Column(name = "others_feedback", nullable = false, length = 200)
+    @Column(name = "others_feedback", length = 200)
     private String othersFeedback;
 
-    @Column(name = "favorite_thing", nullable = false, length = 200)
+    @Column(name = "favorite_thing", length = 200)
     private String favoriteThing;
 
     @Column(name = "ai_first_sentence")

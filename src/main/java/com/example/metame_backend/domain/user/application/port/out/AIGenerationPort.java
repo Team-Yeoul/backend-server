@@ -14,12 +14,24 @@ public interface AIGenerationPort {
     /**
      * 온보딩 입력값을 바탕으로 '나의 첫 문장'을 생성한다.
      *
-     * @param selfStrength    사용자가 생각하는 자신의 강점
-     * @param othersFeedback  타인이 자주 하는 말
-     * @param favoriteThing   자신이 좋아한다고 생각하는 것
+     * @param profileText 온보딩 입력을 정리한 텍스트 (한 문장 소개 또는 밸런스 게임 답변)
      * @return AI가 생성한 첫 문장 (예: "나는 ___한 사람이다.")
      */
-    String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing);
+    String generateFirstSentence(FirstSentenceInput input);
+
+    /**
+     * 첫 문장 생성 입력. 답변 텍스트는 항상 있고, 강점/남이 보는 나/좋아하는 것은 한 문장 소개 경로에서만 있다.
+     */
+    record FirstSentenceInput(String profileText, String selfStrength, String othersFeedback, String favoriteThing) {
+
+        public boolean hasThreeFields() {
+            return isPresent(selfStrength) && isPresent(othersFeedback) && isPresent(favoriteThing);
+        }
+
+        private static boolean isPresent(String value) {
+            return value != null && !value.isBlank();
+        }
+    }
 
     /**
      * 온보딩 답변 텍스트에서 몬스터 패턴이 드러난 곳을 1건씩 찾는다. 각 건에는 드러났다고 본 이유가 붙는다.
