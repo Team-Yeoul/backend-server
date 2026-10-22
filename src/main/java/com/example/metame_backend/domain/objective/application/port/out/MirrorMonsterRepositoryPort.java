@@ -13,6 +13,8 @@ public interface MirrorMonsterRepositoryPort {
 
     Page<MirrorMonster> findAll(Pageable pageable);
 
+    List<MirrorMonster> findAll();
+
     List<MirrorMonster> findAllByConditionType(ConditionType conditionType);
 
     Optional<MirrorMonster> findById(UUID monsterId);

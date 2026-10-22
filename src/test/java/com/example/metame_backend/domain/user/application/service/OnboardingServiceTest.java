@@ -1,10 +1,19 @@
 package com.example.metame_backend.domain.user.application.service;
 
-import com.example.metame_backend.domain.user.domain.UserRole;
-import com.example.metame_backend.domain.user.infrastructure.ai_client.StubAIGenerationClient;
+import com.example.metame_backend.domain.objective.domain.ConditionType;
+import com.example.metame_backend.domain.objective.domain.MirrorMonster;
+import com.example.metame_backend.domain.objective.domain.MonsterCategory;
+import com.example.metame_backend.domain.objective.domain.MonsterCode;
+import com.example.metame_backend.domain.objective.domain.MonsterRarity;
+import com.example.metame_backend.domain.objective.support.FakeMirrorMonsterRepository;
+import com.example.metame_backend.domain.objective.support.FakeUserMonsterRepository;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserProfile;
+import com.example.metame_backend.domain.user.domain.UserRole;
+import com.example.metame_backend.domain.user.infrastructure.ai_client.StubAIGenerationClient;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.OnboardingResultResponse;
 import com.example.metame_backend.domain.user.support.FakeAccuracyLogRepository;
@@ -17,7 +26,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +41,9 @@ class OnboardingServiceTest {
     private FakeUserRepository userRepository;
     private FakeUserProfileRepository userProfileRepository;
     private FakeAccuracyLogRepository accuracyLogRepository;
+    private FakeMirrorMonsterRepository mirrorMonsterRepository;
+    private FakeUserMonsterRepository userMonsterRepository;
+    private TestCogniAi cogniAi;
     private OnboardingService onboardingService;
 
     private UUID testUserId;
@@ -39,18 +54,47 @@ class OnboardingServiceTest {
         userRepository = new FakeUserRepository();
         userProfileRepository = new FakeUserProfileRepository();
         accuracyLogRepository = new FakeAccuracyLogRepository();
+        mirrorMonsterRepository = new FakeMirrorMonsterRepository();
+        userMonsterRepository = new FakeUserMonsterRepository(mirrorMonsterRepository);
+        mirrorMonsterRepository.save(monster(MonsterCode.EXTERNAL_BLAME));
+        mirrorMonsterRepository.save(monster(MonsterCode.SELF_BLAME));
+        mirrorMonsterRepository.save(monster(MonsterCode.PROCRASTINATION));
+        cogniAi = new TestCogniAi();
 
-        // StubAIGenerationClient: 실제 LLM 대신 결정적 문자열 반환 (외부 AI API 대체)
-        onboardingService = new OnboardingService(
-                userRepository, userProfileRepository, accuracyLogRepository, new StubAIGenerationClient());
+        onboardingService = newService(cogniAi);
 
         testUserId = UUID.randomUUID();
         testRequest = new OnboardingRequest(
-                "나는 성장하는 사람이다",
+                "나는 성장하는 사람이다 정말로",
                 "문제 해결 능력",
                 "침착하다",
-                "코딩"
+                "코딩",
+                null
         );
+    }
+
+    private OnboardingService newService(AIGenerationPort ai) {
+        return new OnboardingService(
+                userRepository, userProfileRepository, accuracyLogRepository, ai,
+                mirrorMonsterRepository, userMonsterRepository);
+    }
+
+    private MirrorMonster monster(MonsterCode code) {
+        return MirrorMonster.builder()
+                .monsterCode(code)
+                .stageTitles(Map.of("1", "테스트 칭호", "2", "두번째 칭호"))
+                .monsterDescription("설명 " + code.name())
+                .category(MonsterCategory.COGNITIVE)
+                .awarenessLevel((short) 1)
+                .activeness((short) 0)
+                .universality((short) 2)
+                .maturity((short) 0)
+                .baseRarityScore((short) 1)
+                .baseRarity(MonsterRarity.COMMON)
+                .conditionType(ConditionType.PATTERN_COUNT)
+                .conditionValue(Map.of("tags", List.of(code.name()), "min_count", 1))
+                .iconUrl("https://cdn.example.com/" + code.name() + ".png")
+                .build();
     }
 
     private void registerUser(UUID userId) {
@@ -68,25 +112,86 @@ class OnboardingServiceTest {
     class SubmitOnboarding {
 
         @Test
-        @DisplayName("정상적인 온보딩 제출 시 초기 정확도(12%)와 AI 문장이 반환된다")
+        @DisplayName("정상 제출 시 초기 정확도(12%)와 AI 문장, 배정된 첫 코그니가 반환된다")
         void success() {
             registerUser(testUserId);
 
             OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
 
-            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(12));
+            assertThat(response.accuracyPercent()).isEqualTo(BigDecimal.valueOf(12));
             assertThat(response.aiFirstSentence()).isNotBlank();
+            assertThat(response.firstCogni()).isNotNull();
+            assertThat(response.firstCogni().monsterCode()).isNotBlank();
+            assertThat(response.firstCogni().name()).isEqualTo("테스트 칭호");
+            assertThat(response.firstCogni().features()).isEmpty();
         }
 
         @Test
-        @DisplayName("온보딩 제출 후 getOnboardingResult 호출 시 동일한 AI 문장을 반환한다")
-        void submitThenGet_returnsSameAiSentence() {
+        @DisplayName("가장 많이 드러난 패턴의 몬스터가 첫 코그니로 배정된다")
+        void assignsMostDetectedPattern() {
             registerUser(testUserId);
-            OnboardingResultResponse submitted = onboardingService.submitOnboarding(testUserId, testRequest);
+            cogniAi.detections = List.of(
+                    new PatternDetection("SELF_BLAME", "근거 1"),
+                    new PatternDetection("SELF_BLAME", "근거 2"),
+                    new PatternDetection("SELF_BLAME", "근거 3"),
+                    new PatternDetection("EXTERNAL_BLAME", "근거 4"));
 
-            OnboardingResultResponse result = onboardingService.getOnboardingResult(testUserId);
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
 
-            assertThat(result.aiFirstSentence()).isEqualTo(submitted.aiFirstSentence());
+            assertThat(response.firstCogni().monsterCode()).isEqualTo("SELF_BLAME");
+            assertThat(response.firstCogni().features()).containsExactly("근거 1", "근거 2", "근거 3");
+        }
+
+        @Test
+        @DisplayName("배정된 첫 코그니는 사용자 도감에 1개 등록된다")
+        void capturesFirstCogniIntoCollection() {
+            registerUser(testUserId);
+            cogniAi.detections = List.of(
+                    new PatternDetection("PROCRASTINATION", "미룬다"),
+                    new PatternDetection("PROCRASTINATION", "또 미룬다"));
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            UUID monsterId = response.firstCogni().monsterId();
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(testUserId, monsterId))
+                    .hasValueSatisfying(userMonster -> assertThat(userMonster.getMonsterCount()).isEqualTo(1L));
+        }
+
+        @Test
+        @DisplayName("AI 분석이 실패해도 첫 코그니가 배정되어 제출이 성공한다")
+        void cogniAnalysisFailure_stillAssignsCogni() {
+            registerUser(testUserId);
+            cogniAi.fail = true;
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("한 문장을 보낸 경우 최소 10자 미만이면 VALIDATION_FAILED이고 저장되지 않는다")
+        void shortSentence_throwsValidationFailed() {
+            registerUser(testUserId);
+            OnboardingRequest shortRequest = new OnboardingRequest(
+                    "짧은 문장", "문제 해결 능력", "침착하다", "코딩", null);
+
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, shortRequest))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
+            assertThat(userProfileRepository.existsByUserId(testUserId)).isFalse();
+        }
+
+        @Test
+        @DisplayName("한 문장을 보내지 않으면 최소 글자 수 검사를 하지 않고 제출된다")
+        void withoutSentence_succeeds() {
+            registerUser(testUserId);
+            OnboardingRequest noSentence = new OnboardingRequest(
+                    null, "문제 해결 능력", "침착하다", "코딩", null);
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, noSentence);
+
+            assertThat(response.firstCogni()).isNotNull();
         }
 
         @Test
@@ -114,11 +219,8 @@ class OnboardingServiceTest {
         @DisplayName("AI 호출이 실패해도 대체 문장으로 온보딩이 저장되어 결과 조회가 가능하다")
         void aiFailure_savesProfileWithFallbackSentence() {
             registerUser(testUserId);
-            OnboardingService failingAiService = new OnboardingService(
-                    userRepository, userProfileRepository, accuracyLogRepository,
-                    (self, others, favorite) -> {
-                        throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
-                    });
+            cogniAi.failSentence = true;
+            OnboardingService failingAiService = newService(cogniAi);
 
             OnboardingResultResponse submitted = failingAiService.submitOnboarding(testUserId, testRequest);
 
@@ -133,8 +235,32 @@ class OnboardingServiceTest {
     class GetOnboardingResult {
 
         @Test
-        @DisplayName("온보딩 결과 조회 시 프로필의 AI 문장과 최신 정확도를 반환한다")
+        @DisplayName("온보딩 결과 조회 시 프로필의 AI 문장, 최신 정확도, 첫 코그니를 반환한다")
         void success() {
+            MirrorMonster assigned = mirrorMonsterRepository.findAll().get(0);
+            userProfileRepository.save(UserProfile.builder()
+                    .userId(testUserId)
+                    .selfStrength("문제 해결 능력")
+                    .othersFeedback("침착하다")
+                    .favoriteThing("코딩")
+                    .aiFirstSentence("나는 문제를 해결하는 사람이다.")
+                    .firstMonsterId(assigned.getMonsterId())
+                    .build());
+            accuracyLogRepository.save(AccuracyLog.builder()
+                    .userId(testUserId).accuracyPercent(BigDecimal.valueOf(45))
+                    .xpDelta(10.0).maeDelta(5.0)
+                    .scoreBasis(com.example.metame_backend.domain.user.domain.ScoreBasis.BOTH).build());
+
+            OnboardingResultResponse response = onboardingService.getOnboardingResult(testUserId);
+
+            assertThat(response.accuracyPercent()).isEqualTo(BigDecimal.valueOf(45));
+            assertThat(response.aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
+            assertThat(response.firstCogni().monsterId()).isEqualTo(assigned.getMonsterId());
+        }
+
+        @Test
+        @DisplayName("첫 코그니가 없는 프로필(기존 계정)은 first_cogni가 null이다")
+        void profileWithoutCogni_returnsNull() {
             userProfileRepository.save(UserProfile.builder()
                     .userId(testUserId)
                     .selfStrength("문제 해결 능력")
@@ -142,15 +268,10 @@ class OnboardingServiceTest {
                     .favoriteThing("코딩")
                     .aiFirstSentence("나는 문제를 해결하는 사람이다.")
                     .build());
-            accuracyLogRepository.save(AccuracyLog.builder()
-                    .userId(testUserId).accuracyPercent(java.math.BigDecimal.valueOf(45))
-                    .xpDelta(10.0).maeDelta(5.0)
-                    .scoreBasis(com.example.metame_backend.domain.user.domain.ScoreBasis.BOTH).build());
 
             OnboardingResultResponse response = onboardingService.getOnboardingResult(testUserId);
 
-            assertThat(response.accuracyPercent()).isEqualTo(java.math.BigDecimal.valueOf(45));
-            assertThat(response.aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
+            assertThat(response.firstCogni()).isNull();
         }
 
         @Test
@@ -160,6 +281,161 @@ class OnboardingServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.ONBOARDING_NOT_FOUND));
+        }
+    }
+
+
+    @Nested
+    @DisplayName("한 문장 경계값")
+    class OneSentenceBoundary {
+
+        private OnboardingResultResponse submitWithSentence(String sentence) {
+            registerUser(testUserId);
+            return onboardingService.submitOnboarding(testUserId, new OnboardingRequest(
+                    sentence, "문제 해결 능력", "침착하다", "코딩", null));
+        }
+
+        @Test
+        @DisplayName("공백을 뺀 길이가 9자이면 VALIDATION_FAILED이다")
+        void nineCharacters_fails() {
+            assertThatThrownBy(() -> submitWithSentence("가나다라마바사아아"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @Test
+        @DisplayName("정확히 10자이면 제출된다")
+        void tenCharacters_succeeds() {
+            assertThat(submitWithSentence("가나다라마바사아아자").firstCogni()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("앞뒤 공백을 빼면 9자이면 공백이 많아도 VALIDATION_FAILED이다")
+        void paddedNineCharacters_fails() {
+            assertThatThrownBy(() -> submitWithSentence("   가나다라마바사아아   "))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @Test
+        @DisplayName("공백만 있는 한 문장은 없는 것으로 보고 최소 글자 수를 검사하지 않는다")
+        void whitespaceOnlySentence_treatedAsAbsent() {
+            cogniAi.detections = List.of(new PatternDetection("SELF_BLAME", "근거"));
+
+            OnboardingResultResponse response = submitWithSentence("          ");
+
+            assertThat(response.firstCogni()).isNotNull();
+            assertThat(cogniAi.lastText).doesNotStartWith(" ");
+        }
+    }
+
+    @Nested
+    @DisplayName("분석 입력과 예외 감지 결과")
+    class AnalysisInput {
+
+        @Test
+        @DisplayName("분석 텍스트에는 보낸 문장과 필수 3항목만 들어가고 answers는 들어가지 않는다")
+        void answersAreNotAnalyzedYet() {
+            registerUser(testUserId);
+            OnboardingRequest withAnswers = new OnboardingRequest(
+                    "나는 성장하는 사람이다 정말로", "문제 해결 능력", "침착하다", "코딩",
+                    Map.of("q_1", "답변 값 하나"));
+
+            onboardingService.submitOnboarding(testUserId, withAnswers);
+
+            assertThat(cogniAi.lastText)
+                    .contains("나는 성장하는 사람이다 정말로", "문제 해결 능력", "침착하다", "코딩")
+                    .doesNotContain("답변 값 하나");
+        }
+
+        @Test
+        @DisplayName("한 문장을 보내지 않으면 분석 텍스트에 빈 줄이 들어가지 않는다")
+        void absentSentence_notInAnalysisText() {
+            registerUser(testUserId);
+
+            onboardingService.submitOnboarding(testUserId, new OnboardingRequest(
+                    null, "문제 해결 능력", "침착하다", "코딩", null));
+
+            assertThat(cogniAi.lastText).isEqualTo("문제 해결 능력\n침착하다\n코딩");
+        }
+
+        @Test
+        @DisplayName("카탈로그에 없는 태그만 감지되면 COMMON 중에서 무작위로 배정되고 근거는 비어 있다")
+        void unknownTagsOnly_assignsCommonWithoutReasons() {
+            registerUser(testUserId);
+            cogniAi.detections = List.of(new PatternDetection("SLIME_UNKNOWN", "근거"));
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni().features()).isEmpty();
+            assertThat(response.firstCogni().monsterCode()).isIn("EXTERNAL_BLAME", "SELF_BLAME", "PROCRASTINATION");
+        }
+
+        @Test
+        @DisplayName("빈 근거 문구는 features에서 제외된다")
+        void blankReasonsAreDropped() {
+            registerUser(testUserId);
+            cogniAi.detections = List.of(
+                    new PatternDetection("SELF_BLAME", ""),
+                    new PatternDetection("SELF_BLAME", "근거 A"));
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni().monsterCode()).isEqualTo("SELF_BLAME");
+            assertThat(response.firstCogni().features()).containsExactly("근거 A");
+        }
+
+        @Test
+        @DisplayName("AI 분석이 실패하면 근거는 비어 있고 제출은 성공한다")
+        void aiFailure_hasEmptyFeatures() {
+            registerUser(testUserId);
+            cogniAi.fail = true;
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni().features()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("결과 조회 시 저장된 근거 문구를 그대로 돌려준다")
+        void getResult_returnsSavedReasons() {
+            registerUser(testUserId);
+            cogniAi.detections = List.of(new PatternDetection("SELF_BLAME", "근거 X"));
+            onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(onboardingService.getOnboardingResult(testUserId).firstCogni().features())
+                    .containsExactly("근거 X");
+        }
+    }
+
+    /**
+     * 첫 문장은 실제 스텁으로, 패턴 분석은 테스트에서 결과를 지정할 수 있게 대체한다.
+     */
+    private static class TestCogniAi implements AIGenerationPort {
+
+        private final AIGenerationPort sentenceAi = new StubAIGenerationClient();
+        private List<PatternDetection> detections = List.of();
+        private boolean fail;
+        private boolean failSentence;
+        private String lastText;
+
+        @Override
+        public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
+            if (failSentence) {
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
+            }
+            return sentenceAi.generateFirstSentence(selfStrength, othersFeedback, favoriteThing);
+        }
+
+        @Override
+        public List<PatternDetection> detectPatterns(String text, Map<String, String> catalog) {
+            lastText = text;
+            if (fail) {
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
+            }
+            return detections;
         }
     }
 }

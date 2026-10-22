@@ -1,12 +1,16 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Component
@@ -23,6 +27,12 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
         String generatedText = bedrockClaudeClient.invoke(prompt, 1024);
         log.info("Bedrock generated first sentence successfully");
         return generatedText;
+    }
+
+    @Override
+    public List<PatternDetection> detectPatterns(String text, Map<String, String> catalog) {
+        String response = bedrockClaudeClient.invoke(PatternTagSupport.buildPrompt(text, catalog), 1024);
+        return PatternTagSupport.parse(response, catalog);
     }
 
     private String buildPrompt(String selfStrength, String othersFeedback, String favoriteThing) {

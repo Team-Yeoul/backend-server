@@ -7,9 +7,11 @@ import java.math.BigDecimal;
  */
 public record OnboardingResultResponse(
         BigDecimal accuracyPercent,
-        String aiFirstSentence
+        String aiFirstSentence,
+        FirstCogniResponse firstCogni
 ) {
-    public static OnboardingResultResponse of(BigDecimal accuracyPercent, String aiFirstSentence) {
-        return new OnboardingResultResponse(accuracyPercent, aiFirstSentence);
+    public static OnboardingResultResponse of(
+            BigDecimal accuracyPercent, String aiFirstSentence, FirstCogniResponse firstCogni) {
+        return new OnboardingResultResponse(accuracyPercent, aiFirstSentence, firstCogni);
     }
 }

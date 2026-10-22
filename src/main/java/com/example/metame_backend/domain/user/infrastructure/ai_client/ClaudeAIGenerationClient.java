@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -16,6 +17,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Claude API 기반 AI 텍스트 생성 클라이언트.
@@ -85,6 +87,27 @@ public class ClaudeAIGenerationClient implements AIGenerationPort {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED,
                     "Claude API 호출 중 오류 발생: " + e.getMessage());
         }
+    }
+
+    @Override
+    public List<PatternDetection> detectPatterns(String text, Map<String, String> catalog) {
+        ClaudeRequest request = new ClaudeRequest(
+                model,
+                1024,
+                List.of(new Message("user", PatternTagSupport.buildPrompt(text, catalog)))
+        );
+
+        ClaudeResponse response = webClient.post()
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(ClaudeResponse.class)
+                .timeout(TIMEOUT)
+                .block();
+
+        if (response == null || response.content() == null || response.content().isEmpty()) {
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "Claude API 응답이 비어있습니다.");
+        }
+        return PatternTagSupport.parse(response.content().get(0).text(), catalog);
     }
 
     private String buildPrompt(String selfStrength, String othersFeedback, String favoriteThing) {

@@ -25,6 +25,13 @@ public class MirrorMonsterRepositoryAdapter implements MirrorMonsterRepositoryPo
     }
 
     @Override
+    public List<MirrorMonster> findAll() {
+        return mirrorMonsterJpaRepository.findAll().stream()
+                .map(MirrorMonsterEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<MirrorMonster> findAllByConditionType(ConditionType conditionType) {
         return mirrorMonsterJpaRepository.findAllByConditionType(conditionType.name()).stream()
                 .map(MirrorMonsterEntity::toDomain)
