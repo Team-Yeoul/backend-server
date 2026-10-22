@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
+import com.example.metame_backend.global.ai.BedrockFlowClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,14 @@ class BedrockAIGenerationClientTest {
     @Mock
     private BedrockClaudeClient bedrockClaudeClient;
 
+    @Mock
+    private BedrockFlowClient bedrockFlowClient;
+
     private BedrockAIGenerationClient client;
 
     @BeforeEach
     void setUp() {
-        client = new BedrockAIGenerationClient(bedrockClaudeClient);
+        client = new BedrockAIGenerationClient(bedrockClaudeClient, bedrockFlowClient);
     }
 
     @Test

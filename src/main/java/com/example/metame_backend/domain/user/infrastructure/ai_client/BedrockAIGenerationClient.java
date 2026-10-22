@@ -8,6 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import com.example.metame_backend.global.ai.BedrockFlowClient;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.List;
 import java.util.Map;
@@ -20,13 +23,55 @@ import java.util.Map;
 public class BedrockAIGenerationClient implements AIGenerationPort {
 
     private final BedrockClaudeClient bedrockClaudeClient;
+    private final BedrockFlowClient bedrockFlowClient;
+
+    @Value("${ai.bedrock.flow.onboarding.enabled:false}")
+    private boolean onboardingFlowEnabled;
+
+    @Value("${ai.bedrock.flow.onboarding.flow-id}")
+    private String onboardingFlowId;
+
+    @Value("${ai.bedrock.flow.onboarding.alias-id}")
+    private String onboardingAliasId;
 
     @Override
     public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
-        String prompt = buildPrompt(selfStrength, othersFeedback, favoriteThing);
-        String generatedText = bedrockClaudeClient.invoke(prompt, 1024);
-        log.info("Bedrock generated first sentence successfully");
-        return generatedText;
+        if (!onboardingFlowEnabled) {
+            String prompt = buildPrompt(selfStrength, othersFeedback, favoriteThing);
+            return bedrockClaudeClient.invoke(prompt, 1024);
+        }
+
+        JsonNode result = bedrockFlowClient.invoke(
+                onboardingFlowId,
+                onboardingAliasId,
+                Map.of(
+                        "onboarding", Map.of(
+                                "self_strength", selfStrength == null ? "" : selfStrength,
+                                "others_feedback", othersFeedback == null ? "" : othersFeedback,
+                                "self_interest", favoriteThing == null ? "" : favoriteThing
+                        )
+                )
+        );
+
+        String validation = result.path("validation").asText();
+        if (!validation.equals("PASS") && !validation.equals("FAIL")) {
+            throw new IllegalStateException("Invalid Flow validation result");
+        }
+
+        JsonNode finalOutput = result.path("final_output");
+        String sentence = finalOutput.path("first_sentence").asText("").trim();
+        String status = finalOutput.path("status").asText();
+        double confidence = finalOutput.path("confidence").asDouble(-1);
+
+        if (sentence.isBlank()
+                || !status.equals("INITIAL_HYPOTHESIS")
+                || confidence < 0.20
+                || confidence > 0.35) {
+            throw new IllegalStateException("Invalid onboarding Flow output");
+        }
+
+        log.info("Bedrock Flow generated first sentence successfully");
+        return sentence;
     }
 
     @Override
