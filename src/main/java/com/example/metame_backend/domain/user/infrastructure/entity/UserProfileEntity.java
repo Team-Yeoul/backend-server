@@ -8,6 +8,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,6 +47,13 @@ public class UserProfileEntity {
     @Column(name = "ai_first_sentence")
     private String aiFirstSentence;
 
+    @Column(name = "first_monster_id")
+    private UUID firstMonsterId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "first_cogni_features")
+    private List<String> firstCogniFeatures;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "accumulated_insight")
     private Map<String, Object> accumulatedInsight;
@@ -74,6 +82,8 @@ public class UserProfileEntity {
                 .othersFeedback(othersFeedback)
                 .favoriteThing(favoriteThing)
                 .aiFirstSentence(aiFirstSentence)
+                .firstMonsterId(firstMonsterId)
+                .firstCogniFeatures(firstCogniFeatures)
                 .accumulatedInsight(accumulatedInsight)
                 .insightUpdatedAt(insightUpdatedAt)
                 .build();
@@ -91,6 +101,8 @@ public class UserProfileEntity {
                 .othersFeedback(profile.getOthersFeedback())
                 .favoriteThing(profile.getFavoriteThing())
                 .aiFirstSentence(profile.getAiFirstSentence())
+                .firstMonsterId(profile.getFirstMonsterId())
+                .firstCogniFeatures(profile.getFirstCogniFeatures())
                 .accumulatedInsight(profile.getAccumulatedInsight())
                 .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();

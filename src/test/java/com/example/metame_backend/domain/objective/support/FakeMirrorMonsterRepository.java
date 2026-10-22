@@ -49,6 +49,11 @@ public class FakeMirrorMonsterRepository implements MirrorMonsterRepositoryPort 
     }
 
     @Override
+    public List<MirrorMonster> findAll() {
+        return List.copyOf(store.values());
+    }
+
+    @Override
     public List<MirrorMonster> findAllByConditionType(ConditionType conditionType) {
         return store.values().stream()
                 .filter(monster -> monster.getConditionType() == conditionType)

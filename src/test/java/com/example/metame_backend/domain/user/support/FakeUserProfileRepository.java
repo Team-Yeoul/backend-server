@@ -33,6 +33,8 @@ public class FakeUserProfileRepository implements UserProfileRepositoryPort {
                 .othersFeedback(profile.getOthersFeedback())
                 .favoriteThing(profile.getFavoriteThing())
                 .aiFirstSentence(profile.getAiFirstSentence())
+                .firstMonsterId(profile.getFirstMonsterId())
+                .firstCogniFeatures(profile.getFirstCogniFeatures())
                 .accumulatedInsight(profile.getAccumulatedInsight())
                 .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();

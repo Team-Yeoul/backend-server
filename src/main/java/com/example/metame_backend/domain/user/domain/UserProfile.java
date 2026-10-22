@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.With;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,6 +26,10 @@ public class UserProfile {
     private final String favoriteThing;      // 내가 좋아한다고 생각하는 것
     @With
     private final String aiFirstSentence;    // AI가 생성한 첫 문장
+    @With
+    private final UUID firstMonsterId;       // 온보딩으로 배정된 첫 코그니(몬스터)
+    @With
+    private final List<String> firstCogniFeatures; // 그 배정의 근거 문구 목록
     private final Map<String, Object> accumulatedInsight;
     private final LocalDateTime insightUpdatedAt;
 
