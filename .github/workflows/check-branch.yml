@@ -17,3 +17,4 @@ jobs:
             echo "Only dev or onboarding branch can be merged into main"
             exit 1
           fi
+# Allow onboarding branch to merge into main
