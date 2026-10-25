@@ -94,13 +94,4 @@ ai:
     region: ${AWS_BEDROCK_REGION:ap-northeast-2}
     # 분석용 모델 (Sonnet-5: 고정확도)
     model-id: ${AWS_BEDROCK_MODEL_ID:global.anthropic.claude-sonnet-5}
-    # 익명화용 모델 (Haiku: 빠르고 저비용)
-    anonymization-model: ${AWS_BEDROCK_ANONYMIZATION_MODEL:anthropic.claude-3-haiku-20240307}
 
-  # 익명화 설정
-  # type: bedrock (Bedrock Haiku 사용) | local-mac (Mac Ollama 사용)
-  anonymization:
-    type: ${AI_ANONYMIZATION_TYPE:local-mac}
-    mac:
-      base-url: ${AI_ANONYMIZATION_MAC_URL:http://10.150.2.105:11434}
-      model: ${AI_ANONYMIZATION_MAC_MODEL:mistral}
