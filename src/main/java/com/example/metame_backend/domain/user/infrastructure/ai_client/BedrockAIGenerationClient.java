@@ -5,7 +5,10 @@ import com.example.metame_backend.domain.user.application.port.out.AIGenerationP
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import com.example.metame_backend.global.ai.BedrockFlowClient;
+import com.example.metame_backend.domain.user.domain.OnboardingStyle;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -85,6 +88,46 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
 
         log.info("Bedrock Flow generated first sentence successfully");
         return sentence;
+    }
+
+    @Override
+    public OnboardingStyle inferStyle(String profileText) {
+        String response = bedrockClaudeClient.invoke(buildStylePrompt(profileText), 256);
+        return parseStyle(response);
+    }
+
+    static OnboardingStyle parseStyle(String raw) {
+        try {
+            String json = raw == null ? "" : raw.strip();
+            if (json.startsWith("```")) {
+                json = json.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "").strip();
+            }
+            JsonNode node = new ObjectMapper().readTree(json);
+            return OnboardingStyle.normalize(
+                    node.path("speech_level").asText(""),
+                    node.path("feedback_style").asText(""));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Style inference response is not JSON", e);
+        }
+    }
+
+    private String buildStylePrompt(String profileText) {
+        return """
+                당신은 메타인지 향상 다이어리 앱 '메타미'의 분석가입니다.
+                사용자의 자기소개 답변을 읽고, 이 사용자에게 맞는 말투와 피드백 방식을 고르세요.
+
+                [사용자 답변]
+                %s
+
+                [말투 값 중 하나]
+                POLITE_FORMAL, POLITE_CASUAL, FRIENDLY_BANMAL, PLAIN
+
+                [피드백 방식 값 중 하나]
+                WARM_EMPATHY, FRANK, EVIDENCE_BASED, QUESTION
+
+                추가 설명 없이 JSON만 출력합니다.
+                {"speech_level": "값", "feedback_style": "값"}
+                """.formatted(profileText);
     }
 
     @Override

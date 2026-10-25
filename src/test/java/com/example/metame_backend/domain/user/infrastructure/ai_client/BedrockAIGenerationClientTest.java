@@ -94,6 +94,45 @@ class BedrockAIGenerationClientTest {
     }
 
     @Nested
+    @DisplayName("말투 추측 응답 해석")
+    class StyleParsing {
+
+        @Test
+        @DisplayName("JSON 응답의 말투와 피드백 방식을 읽는다")
+        void parsesValidJson() {
+            var style = BedrockAIGenerationClient.parseStyle(
+                    "{\"speech_level\": \"PLAIN\", \"feedback_style\": \"QUESTION\"}");
+
+            assertThat(style).isEqualTo(new com.example.metame_backend.domain.user.domain.OnboardingStyle("PLAIN", "QUESTION"));
+        }
+
+        @Test
+        @DisplayName("코드펜스로 감싸진 응답도 읽는다")
+        void parsesCodeFence() {
+            var style = BedrockAIGenerationClient.parseStyle(
+                    "```json\n{\"speech_level\": \"FRIENDLY_BANMAL\", \"feedback_style\": \"FRANK\"}\n```");
+
+            assertThat(style).isEqualTo(new com.example.metame_backend.domain.user.domain.OnboardingStyle("FRIENDLY_BANMAL", "FRANK"));
+        }
+
+        @Test
+        @DisplayName("enum에 없는 값은 기본값으로 바꾼다")
+        void invalidValueFallsBack() {
+            var style = BedrockAIGenerationClient.parseStyle(
+                    "{\"speech_level\": \"SLANG\", \"feedback_style\": \"ROAST\"}");
+
+            assertThat(style).isEqualTo(com.example.metame_backend.domain.user.domain.OnboardingStyle.defaults());
+        }
+
+        @Test
+        @DisplayName("JSON이 아니면 예외가 난다. 호출한 쪽이 기본값을 쓴다")
+        void notJsonThrows() {
+            assertThatThrownBy(() -> BedrockAIGenerationClient.parseStyle("POLITE_FORMAL 입니다"))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("Flow 경로")
     class FlowPath {
 

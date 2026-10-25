@@ -45,6 +45,14 @@ public interface AIGenerationPort {
     List<PatternDetection> detectPatterns(String text, Map<String, String> catalog);
 
     /**
+     * 한 문장 소개 경로의 답변으로 말투와 피드백 방식을 추측한다. 실패하면 호출한 쪽이 기본값을 쓴다.
+     * 구현이 없는 공급자는 기본값을 돌려준다.
+     */
+    default com.example.metame_backend.domain.user.domain.OnboardingStyle inferStyle(String profileText) {
+        return com.example.metame_backend.domain.user.domain.OnboardingStyle.defaults();
+    }
+
+    /**
      * 패턴 감지 1건. 같은 패턴이 여러 번 드러나면 건마다 따로 온다.
      */
     record PatternDetection(String tag, String reason) {

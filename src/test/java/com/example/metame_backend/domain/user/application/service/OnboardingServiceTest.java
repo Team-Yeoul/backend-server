@@ -13,6 +13,7 @@ import com.example.metame_backend.domain.user.application.port.out.AIGenerationP
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserProfile;
+import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.ai_client.StubAIGenerationClient;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
@@ -371,6 +372,49 @@ class OnboardingServiceTest {
     }
 
     @Nested
+    @DisplayName("말투 저장")
+    class StyleSaving {
+
+        @Test
+        @DisplayName("밸런스 게임 경로는 4번과 5번 답변을 그대로 저장한다")
+        void balancePath_savesAnswerStyle() {
+            registerUser(testUserId);
+            onboardingService.submitOnboarding(testUserId, balanceRequest());
+
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("POLITE_CASUAL");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("EVIDENCE_BASED");
+        }
+
+        @Test
+        @DisplayName("한 문장 소개 경로는 AI가 추측한 말투를 저장한다")
+        void sentencePath_savesInferredStyle() {
+            registerUser(testUserId);
+            cogniAi.style = new OnboardingStyle("PLAIN", "EVIDENCE_BASED");
+
+            onboardingService.submitOnboarding(testUserId, testRequest);
+
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("PLAIN");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("EVIDENCE_BASED");
+        }
+
+        @Test
+        @DisplayName("한 문장 소개 경로에서 AI 추측이 실패해도 제출은 성공하고 기본값을 저장한다")
+        void sentencePath_inferenceFailure_savesDefaults() {
+            registerUser(testUserId);
+            cogniAi.failStyle = true;
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni()).isNotNull();
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("POLITE_CASUAL");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("WARM_EMPATHY");
+        }
+    }
+
+    @Nested
     @DisplayName("분석 입력과 예외 감지 결과")
     class AnalysisInput {
 
@@ -457,6 +501,8 @@ class OnboardingServiceTest {
         private boolean fail;
         private boolean failSentence;
         private String lastText;
+        private OnboardingStyle style = OnboardingStyle.defaults();
+        private boolean failStyle;
 
         @Override
         public String generateFirstSentence(FirstSentenceInput input) {
@@ -464,6 +510,14 @@ class OnboardingServiceTest {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
             return sentenceAi.generateFirstSentence(input);
+        }
+
+        @Override
+        public OnboardingStyle inferStyle(String profileText) {
+            if (failStyle) {
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
+            }
+            return style;
         }
 
         @Override

@@ -54,6 +54,12 @@ public class UserProfileEntity {
     @Column(name = "first_cogni_features")
     private List<String> firstCogniFeatures;
 
+    @Column(name = "speech_level", length = 20)
+    private String speechLevel;
+
+    @Column(name = "feedback_style", length = 20)
+    private String feedbackStyle;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "accumulated_insight")
     private Map<String, Object> accumulatedInsight;
@@ -84,6 +90,8 @@ public class UserProfileEntity {
                 .aiFirstSentence(aiFirstSentence)
                 .firstMonsterId(firstMonsterId)
                 .firstCogniFeatures(firstCogniFeatures)
+                .speechLevel(speechLevel)
+                .feedbackStyle(feedbackStyle)
                 .accumulatedInsight(accumulatedInsight)
                 .insightUpdatedAt(insightUpdatedAt)
                 .build();
@@ -103,6 +111,8 @@ public class UserProfileEntity {
                 .aiFirstSentence(profile.getAiFirstSentence())
                 .firstMonsterId(profile.getFirstMonsterId())
                 .firstCogniFeatures(profile.getFirstCogniFeatures())
+                .speechLevel(profile.getSpeechLevel())
+                .feedbackStyle(profile.getFeedbackStyle())
                 .accumulatedInsight(profile.getAccumulatedInsight())
                 .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();

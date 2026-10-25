@@ -13,6 +13,7 @@ import com.example.metame_backend.domain.user.application.port.out.UserProfileRe
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.BalanceGame;
+import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.CogniSelector;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
 import com.example.metame_backend.domain.user.domain.UserProfile;
@@ -69,10 +70,14 @@ public class OnboardingService implements OnboardingUseCase {
         CogniAssignment assignment = assignFirstCogni(userId, profileText);
         MirrorMonster firstCogni = assignment.monster();
 
+        OnboardingStyle style = resolveStyle(userId, request, profileText);
+
         UserProfile profile = request.toDomain(userId)
                 .withAiFirstSentence(aiFirstSentence)
                 .withFirstMonsterId(firstCogni.getMonsterId())
-                .withFirstCogniFeatures(assignment.reasons());
+                .withFirstCogniFeatures(assignment.reasons())
+                .withSpeechLevel(style.speechLevel())
+                .withFeedbackStyle(style.feedbackStyle());
         userProfileRepository.save(profile);
 
         AccuracyLog accuracyLog = AccuracyLog.builder()
@@ -117,6 +122,20 @@ public class OnboardingService implements OnboardingUseCase {
     private void requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "%s을(를) 입력해 주세요.".formatted(fieldName));
+        }
+    }
+
+    // 밸런스 게임 경로는 말투 답변을 그대로 쓰고, 한 문장 소개 경로는 AI가 추측한다. 추측이 실패하면 기본값을 쓴다.
+    private OnboardingStyle resolveStyle(UUID userId, OnboardingRequest request, String profileText) {
+        if (request.hasAnswers()) {
+            return OnboardingStyle.fromBalanceAnswers(request.answers());
+        }
+        try {
+            OnboardingStyle guessed = aiGenerationPort.inferStyle(profileText);
+            return OnboardingStyle.normalize(guessed.speechLevel(), guessed.feedbackStyle());
+        } catch (RuntimeException e) {
+            log.error("Onboarding style inference failed, using defaults: userId={}", userId, e);
+            return OnboardingStyle.defaults();
         }
     }
 
