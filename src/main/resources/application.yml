@@ -99,5 +99,5 @@ ai:
     # 자격증명은 환경변수/IAM 역할(ECS 태스크 역할 권장) 등 AWS 기본 자격증명 체인을 사용 — API 키를 직접 관리하지 않음
     region: ${AWS_BEDROCK_REGION:ap-northeast-2}
     # 분석용 모델 (Sonnet-5: 고정확도)
-    model-id: ${AWS_BEDROCK_MODEL_ID:global.anthropic.claude-sonnet-5}
+    model-id: ${AWS_BEDROCK_MODEL_ID:anthropic.claude-sonnet-5}
 
