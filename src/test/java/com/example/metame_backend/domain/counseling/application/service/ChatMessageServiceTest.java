@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryBatchUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.*;
@@ -37,6 +38,7 @@ class ChatMessageServiceTest {
     @Mock ChatMessageRepositoryPort messages;
     @Mock ChatBranchRepositoryPort branches;
     @Mock GetChatSessionUseCase sessions;
+    @Mock MemoryBatchUseCase memoryBatches;
     ChatMessageService service;
 
     final UUID userId = UUID.randomUUID();
@@ -46,7 +48,7 @@ class ChatMessageServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new ChatMessageService(messages, branches, sessions);
+        service = new ChatMessageService(messages, branches, sessions, memoryBatches);
         lenient().when(messages.findRevisionsByIds(anyCollection())).thenAnswer(inv -> revisionsFor(inv.getArgument(0)));
         lenient().when(messages.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(messages.findGenerationsByIds(anyCollection())).thenReturn(List.of());
@@ -151,6 +153,35 @@ class ChatMessageServiceTest {
 
             assertError(() -> service.sendMessage(userId, sessionId, mainBranchId, ChatRole.USER, "hi"), ErrorCode.FORBIDDEN);
             verify(messages, never()).save(any());
+        }
+
+        @Test
+        void everyPersistedMessageIsAssignedToItsStreamBatch() {
+            ownedBranch(mainBranchId, null, null);
+
+            ChatMessageResult saved = service.sendMessage(userId, sessionId, mainBranchId, ChatRole.USER, "hi");
+
+            verify(memoryBatches).assignMessage(sessionId, mainBranchId, null,
+                    saved.message().getMessageId(), saved.message().getCreatedAt());
+        }
+
+        @Test
+        void sideThreadMessageIsAssignedToTheThreadStream() {
+            ownedBranch(mainBranchId, null, null);
+            UUID thread = UUID.randomUUID();
+
+            ChatMessageResult saved = service.saveToThread(userId, sessionId, mainBranchId, thread, ChatRole.USER, "t");
+
+            verify(memoryBatches).assignMessage(sessionId, mainBranchId, thread,
+                    saved.message().getMessageId(), saved.message().getCreatedAt());
+        }
+
+        @Test
+        void rejectedContentIsNotBatched() {
+            ownedBranch(mainBranchId, null, null);
+
+            assertError(() -> service.sendMessage(userId, sessionId, mainBranchId, ChatRole.USER, " "), ErrorCode.INVALID_REQUEST);
+            verify(memoryBatches, never()).assignMessage(any(), any(), any(), any(), any());
         }
 
         @Test

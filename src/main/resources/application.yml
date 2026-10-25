@@ -76,6 +76,13 @@ metame:
 # provider: openai (MVP 기본값) | stub (테스트/로컬 더미) | claude | bedrock
 ai:
   provider: ${AI_PROVIDER:openai}
+  # 기억 계층 임베딩: Bedrock Titan Text Embeddings V2, ai.bedrock.region과 같은 리전 (global 엔드포인트 미사용).
+  # 출력 차원은 V27 마이그레이션의 vector(1024)와 맞춘다.
+  embedding:
+    worker-enabled: ${AI_EMBEDDING_WORKER_ENABLED:true}
+    worker-delay-ms: ${AI_EMBEDDING_WORKER_DELAY_MS:60000}
+    model-id: ${AI_EMBEDDING_MODEL_ID:amazon.titan-embed-text-v2:0}
+    dimension: ${AI_EMBEDDING_DIMENSION:1024}
   claude:
     api-key: ${CLAUDE_API_KEY:}
     model: ${CLAUDE_MODEL:claude-sonnet-4-20250514}
@@ -93,13 +100,4 @@ ai:
     region: ${AWS_BEDROCK_REGION:ap-northeast-2}
     # 분석용 모델 (Sonnet-5: 고정확도)
     model-id: ${AWS_BEDROCK_MODEL_ID:global.anthropic.claude-sonnet-5}
-    # 익명화용 모델 (Haiku: 빠르고 저비용)
-    anonymization-model: ${AWS_BEDROCK_ANONYMIZATION_MODEL:anthropic.claude-3-haiku-20240307}
 
-  # 익명화 설정
-  # type: bedrock (Bedrock Haiku 사용) | local-mac (Mac Ollama 사용)
-  anonymization:
-    type: ${AI_ANONYMIZATION_TYPE:local-mac}
-    mac:
-      base-url: ${AI_ANONYMIZATION_MAC_URL:http://10.150.2.105:11434}
-      model: ${AI_ANONYMIZATION_MAC_MODEL:mistral}

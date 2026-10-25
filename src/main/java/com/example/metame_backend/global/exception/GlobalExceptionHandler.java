@@ -1,6 +1,5 @@
 package com.example.metame_backend.global.exception;
 
-import com.example.metame_backend.global.ai.AnonymizationUnavailableException;
 import com.example.metame_backend.global.dto.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,15 +26,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, e.getMessage()));
-    }
-
-    @ExceptionHandler(AnonymizationUnavailableException.class)
-    public ResponseEntity<ErrorResponse> handleAnonymizationUnavailableException(AnonymizationUnavailableException e) {
-        ErrorCode errorCode = ErrorCode.ANONYMIZATION_SERVICE_UNAVAILABLE;
-        log.error("❌ Anonymization unavailable - PII protection failed: {}", e.getMessage());
-        return ResponseEntity
-                .status(errorCode.getStatus())
-                .body(ErrorResponse.of(errorCode, errorCode.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

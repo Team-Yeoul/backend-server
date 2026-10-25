@@ -3,8 +3,6 @@ package com.example.metame_backend.domain.objective.infrastructure.ai_client;
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAIPort;
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAnalysisResult;
 import com.example.metame_backend.domain.objective.domain.MonsterCode;
-import com.example.metame_backend.global.ai.AnonymizationService;
-import com.example.metame_backend.global.ai.AnonymizationUnavailableException;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,16 +36,13 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             """;
 
     private final BedrockClaudeClient bedrockClaudeClient;
-    private final AnonymizationService anonymizationService;
     private final ObjectMapper objectMapper;
     private final StubObjectiveAIClient fallback;
 
     public BedrockObjectiveAIClient(
             BedrockClaudeClient bedrockClaudeClient,
-            AnonymizationService anonymizationService,
             ObjectMapper objectMapper) {
         this.bedrockClaudeClient = bedrockClaudeClient;
-        this.anonymizationService = anonymizationService;
         this.objectMapper = objectMapper;
         this.fallback = new StubObjectiveAIClient();
     }
@@ -55,20 +50,9 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
     @Override
     public ObjectiveAnalysisResult analyze(String originalEmotion) {
         try {
-            // 1. 원본을 익명화 시도
-            String textToAnalyze;
-            try {
-                textToAnalyze = anonymizationService.anonymize(originalEmotion);
-                log.debug("Text anonymized for analysis");
-            } catch (AnonymizationUnavailableException e) {
-                // 익명화 서비스 미사용 시: 원본으로 진행
-                log.warn("⚠️ Anonymization service unavailable, proceeding with original text: {}", e.getMessage());
-                textToAnalyze = originalEmotion;
-            }
-
-            // 2. 익명화된 텍스트(또는 원본)로 분석 수행
+            // 원문을 그대로 분석한다. 비식별화는 사용하지 않는다 (사용자 결정, 2026-10-25)
             String raw = bedrockClaudeClient.invoke(
-                    buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + textToAnalyze,
+                    buildSystemPrompt() + "\n\n[분석할 사용자 기록]\n" + originalEmotion,
                     800
             );
             AnalysisPayload payload = objectMapper.readValue(stripCodeFence(raw), AnalysisPayload.class);
@@ -87,7 +71,7 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             }
             String objectiveFact = payload.objectiveFact() != null
                     ? payload.objectiveFact()
-                    : textToAnalyze;
+                    : originalEmotion;
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
         } catch (Exception e) {
             // Bedrock 분석 실패: stub으로 fallback
