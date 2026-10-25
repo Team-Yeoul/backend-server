@@ -35,13 +35,13 @@ public class UserProfileEntity {
     @Column(name = "user_first_sentence", length = 500)
     private String userFirstSentence;
 
-    @Column(name = "self_strength", nullable = false, length = 200)
+    @Column(name = "self_strength", length = 200)
     private String selfStrength;
 
-    @Column(name = "others_feedback", nullable = false, length = 200)
+    @Column(name = "others_feedback", length = 200)
     private String othersFeedback;
 
-    @Column(name = "favorite_thing", nullable = false, length = 200)
+    @Column(name = "favorite_thing", length = 200)
     private String favoriteThing;
 
     @Column(name = "ai_first_sentence")
@@ -53,6 +53,12 @@ public class UserProfileEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "first_cogni_features")
     private List<String> firstCogniFeatures;
+
+    @Column(name = "speech_level", length = 20)
+    private String speechLevel;
+
+    @Column(name = "feedback_style", length = 20)
+    private String feedbackStyle;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "accumulated_insight")
@@ -84,6 +90,8 @@ public class UserProfileEntity {
                 .aiFirstSentence(aiFirstSentence)
                 .firstMonsterId(firstMonsterId)
                 .firstCogniFeatures(firstCogniFeatures)
+                .speechLevel(speechLevel)
+                .feedbackStyle(feedbackStyle)
                 .accumulatedInsight(accumulatedInsight)
                 .insightUpdatedAt(insightUpdatedAt)
                 .build();
@@ -103,6 +111,8 @@ public class UserProfileEntity {
                 .aiFirstSentence(profile.getAiFirstSentence())
                 .firstMonsterId(profile.getFirstMonsterId())
                 .firstCogniFeatures(profile.getFirstCogniFeatures())
+                .speechLevel(profile.getSpeechLevel())
+                .feedbackStyle(profile.getFeedbackStyle())
                 .accumulatedInsight(profile.getAccumulatedInsight())
                 .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();

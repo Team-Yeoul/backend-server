@@ -30,6 +30,10 @@ public class UserProfile {
     private final UUID firstMonsterId;       // 온보딩으로 배정된 첫 코그니(몬스터)
     @With
     private final List<String> firstCogniFeatures; // 그 배정의 근거 문구 목록
+    @With
+    private final String speechLevel;       // 상담 말투 (OnboardingStyle 값, 없으면 null)
+    @With
+    private final String feedbackStyle;     // 피드백 방식 (OnboardingStyle 값, 없으면 null)
     private final Map<String, Object> accumulatedInsight;
     private final LocalDateTime insightUpdatedAt;
 

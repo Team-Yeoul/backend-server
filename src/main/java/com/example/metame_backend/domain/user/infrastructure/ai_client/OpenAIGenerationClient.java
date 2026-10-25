@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -50,7 +51,7 @@ public class OpenAIGenerationClient implements AIGenerationPort {
     }
 
     @Override
-    public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
+    public String generateFirstSentence(FirstSentenceInput input) {
         String systemPrompt = """
                 당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 분석가입니다.
                 사용자의 온보딩 답변을 분석하여 "나는 ___한 사람이다" 형식의 한 문장을 생성합니다.
@@ -65,10 +66,8 @@ public class OpenAIGenerationClient implements AIGenerationPort {
 
         String userPrompt = """
                 [사용자 입력]
-                - 내가 생각하는 내 장점: %s
-                - 남한테 자주 듣는 말: %s
-                - 내가 좋아한다고 생각하는 것: %s
-                """.formatted(selfStrength, othersFeedback, favoriteThing);
+                %s
+                """.formatted(input.profileText());
 
         OpenAIRequest request = new OpenAIRequest(
                 model,

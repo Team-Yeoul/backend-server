@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -53,8 +54,8 @@ public class ClaudeAIGenerationClient implements AIGenerationPort {
     }
 
     @Override
-    public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
-        String prompt = buildPrompt(selfStrength, othersFeedback, favoriteThing);
+    public String generateFirstSentence(FirstSentenceInput input) {
+        String prompt = buildPrompt(input.profileText());
 
         ClaudeRequest request = new ClaudeRequest(
                 model,
@@ -110,15 +111,13 @@ public class ClaudeAIGenerationClient implements AIGenerationPort {
         return PatternTagSupport.parse(response.content().get(0).text(), catalog);
     }
 
-    private String buildPrompt(String selfStrength, String othersFeedback, String favoriteThing) {
+    private String buildPrompt(String profileText) {
         return """
                 당신은 메타인지 향상 다이어리 앱 '메타미'의 AI 분석가입니다.
                 사용자의 온보딩 답변을 분석하여 "나는 ___한 사람이다" 형식의 한 문장을 생성해주세요.
 
                 [사용자 입력]
-                - 내가 생각하는 내 장점: %s
-                - 남한테 자주 듣는 말: %s
-                - 내가 좋아한다고 생각하는 것: %s
+                %s
 
                 [생성 규칙]
                 1. 반드시 "나는 " 으로 시작하고 "사람이다." 로 끝나야 합니다.
@@ -129,7 +128,7 @@ public class ClaudeAIGenerationClient implements AIGenerationPort {
 
                 [출력 예시]
                 나는 타인의 감정에 민감하고, 혼자 있을 때 창의력이 높아지는 사람이다.
-                """.formatted(selfStrength, othersFeedback, favoriteThing);
+                """.formatted(profileText);
     }
 
     // Claude API Request/Response DTOs

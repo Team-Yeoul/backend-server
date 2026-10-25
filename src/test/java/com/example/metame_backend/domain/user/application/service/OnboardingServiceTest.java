@@ -8,10 +8,12 @@ import com.example.metame_backend.domain.objective.domain.MonsterRarity;
 import com.example.metame_backend.domain.objective.support.FakeMirrorMonsterRepository;
 import com.example.metame_backend.domain.objective.support.FakeUserMonsterRepository;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort;
+import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.PatternDetection;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserProfile;
+import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.infrastructure.ai_client.StubAIGenerationClient;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
@@ -71,6 +73,18 @@ class OnboardingServiceTest {
                 "코딩",
                 null
         );
+    }
+
+    private OnboardingRequest balanceRequest() {
+        return new OnboardingRequest(null, null, null, null, Map.of(
+                "1", "꽤 알아요",
+                "2", List.of("감정이 움직이는 패턴"),
+                "3", List.of("계획은 세우는데 실행이 어려워요"),
+                "4", "편안한 존댓말",
+                "5", "근거 중심형",
+                "6", List.of("무언가를 만들 때"),
+                "7", List.of("자기 전, 하루를 돌아보며"),
+                "8", "나의 강점"));
     }
 
     private OnboardingService newService(AIGenerationPort ai) {
@@ -183,15 +197,39 @@ class OnboardingServiceTest {
         }
 
         @Test
-        @DisplayName("한 문장을 보내지 않으면 최소 글자 수 검사를 하지 않고 제출된다")
-        void withoutSentence_succeeds() {
+        @DisplayName("한 문장 소개 없이 밸런스 게임 답변만 보내면 제출된다")
+        void balanceGamePath_succeeds() {
             registerUser(testUserId);
-            OnboardingRequest noSentence = new OnboardingRequest(
-                    null, "문제 해결 능력", "침착하다", "코딩", null);
 
-            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, noSentence);
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, balanceRequest());
 
             assertThat(response.firstCogni()).isNotNull();
+            assertThat(response.aiFirstSentence()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("한 문장 소개도 밸런스 게임 답변도 없으면 VALIDATION_FAILED이다")
+        void neitherPath_throwsValidationFailed() {
+            registerUser(testUserId);
+            OnboardingRequest empty = new OnboardingRequest(null, null, null, null, null);
+
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, empty))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @Test
+        @DisplayName("한 문장 경로에서 강점, 타인의 평가, 좋아하는 것 중 하나라도 비면 VALIDATION_FAILED이다")
+        void sentencePathMissingField_throwsValidationFailed() {
+            registerUser(testUserId);
+            OnboardingRequest missingFavorite = new OnboardingRequest(
+                    "나는 성장하는 사람이다 정말로", "문제 해결 능력", "침착하다", null, null);
+
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, missingFavorite))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
 
         @Test
@@ -320,14 +358,59 @@ class OnboardingServiceTest {
         }
 
         @Test
-        @DisplayName("공백만 있는 한 문장은 없는 것으로 보고 최소 글자 수를 검사하지 않는다")
-        void whitespaceOnlySentence_treatedAsAbsent() {
-            cogniAi.detections = List.of(new PatternDetection("SELF_BLAME", "근거"));
+        @DisplayName("공백만 있는 한 문장은 입력이 없는 것으로 보고 VALIDATION_FAILED이다")
+        void whitespaceOnlySentence_throwsValidationFailed() {
+            registerUser(testUserId);
+            OnboardingRequest blank = new OnboardingRequest(
+                    "          ", "문제 해결 능력", "침착하다", "코딩", null);
 
-            OnboardingResultResponse response = submitWithSentence("          ");
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, blank))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+    }
+
+    @Nested
+    @DisplayName("말투 저장")
+    class StyleSaving {
+
+        @Test
+        @DisplayName("밸런스 게임 경로는 4번과 5번 답변을 그대로 저장한다")
+        void balancePath_savesAnswerStyle() {
+            registerUser(testUserId);
+            onboardingService.submitOnboarding(testUserId, balanceRequest());
+
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("POLITE_CASUAL");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("EVIDENCE_BASED");
+        }
+
+        @Test
+        @DisplayName("한 문장 소개 경로는 AI가 추측한 말투를 저장한다")
+        void sentencePath_savesInferredStyle() {
+            registerUser(testUserId);
+            cogniAi.style = new OnboardingStyle("PLAIN", "EVIDENCE_BASED");
+
+            onboardingService.submitOnboarding(testUserId, testRequest);
+
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("PLAIN");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("EVIDENCE_BASED");
+        }
+
+        @Test
+        @DisplayName("한 문장 소개 경로에서 AI 추측이 실패해도 제출은 성공하고 기본값을 저장한다")
+        void sentencePath_inferenceFailure_savesDefaults() {
+            registerUser(testUserId);
+            cogniAi.failStyle = true;
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
 
             assertThat(response.firstCogni()).isNotNull();
-            assertThat(cogniAi.lastText).doesNotStartWith(" ");
+            var saved = userProfileRepository.findByUserId(testUserId).orElseThrow();
+            assertThat(saved.getSpeechLevel()).isEqualTo("POLITE_CASUAL");
+            assertThat(saved.getFeedbackStyle()).isEqualTo("WARM_EMPATHY");
         }
     }
 
@@ -336,29 +419,27 @@ class OnboardingServiceTest {
     class AnalysisInput {
 
         @Test
-        @DisplayName("분석 텍스트에는 보낸 문장과 필수 3항목만 들어가고 answers는 들어가지 않는다")
-        void answersAreNotAnalyzedYet() {
+        @DisplayName("한 문장 경로의 분석 텍스트에는 문장과 3개 항목이 들어간다")
+        void sentencePath_analysisTextHasAllFields() {
             registerUser(testUserId);
-            OnboardingRequest withAnswers = new OnboardingRequest(
-                    "나는 성장하는 사람이다 정말로", "문제 해결 능력", "침착하다", "코딩",
-                    Map.of("q_1", "답변 값 하나"));
 
-            onboardingService.submitOnboarding(testUserId, withAnswers);
+            onboardingService.submitOnboarding(testUserId, testRequest);
 
-            assertThat(cogniAi.lastText)
-                    .contains("나는 성장하는 사람이다 정말로", "문제 해결 능력", "침착하다", "코딩")
-                    .doesNotContain("답변 값 하나");
+            assertThat(cogniAi.lastText).isEqualTo(
+                    "나는 성장하는 사람이다 정말로\n문제 해결 능력\n침착하다\n코딩");
         }
 
         @Test
-        @DisplayName("한 문장을 보내지 않으면 분석 텍스트에 빈 줄이 들어가지 않는다")
-        void absentSentence_notInAnalysisText() {
+        @DisplayName("밸런스 게임 경로의 분석 텍스트에는 질문과 답변이 질문 순서대로 들어간다")
+        void balancePath_analysisTextHasQuestionsAndAnswers() {
             registerUser(testUserId);
 
-            onboardingService.submitOnboarding(testUserId, new OnboardingRequest(
-                    null, "문제 해결 능력", "침착하다", "코딩", null));
+            onboardingService.submitOnboarding(testUserId, balanceRequest());
 
-            assertThat(cogniAi.lastText).isEqualTo("문제 해결 능력\n침착하다\n코딩");
+            assertThat(cogniAi.lastText)
+                    .contains("내가 뭘 좋아하고 잘하는지, 얼마나 알고 있다고 느끼세요?\n답: 꽤 알아요")
+                    .contains("기록을 통해 가장 알고 싶은 나는 어떤 모습인가요?\n답: 감정이 움직이는 패턴")
+                    .contains("기록이 쌓이면 무엇을 가장 먼저 보고 싶나요?\n답: 나의 강점");
         }
 
         @Test
@@ -420,13 +501,23 @@ class OnboardingServiceTest {
         private boolean fail;
         private boolean failSentence;
         private String lastText;
+        private OnboardingStyle style = OnboardingStyle.defaults();
+        private boolean failStyle;
 
         @Override
-        public String generateFirstSentence(String selfStrength, String othersFeedback, String favoriteThing) {
+        public String generateFirstSentence(FirstSentenceInput input) {
             if (failSentence) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
-            return sentenceAi.generateFirstSentence(selfStrength, othersFeedback, favoriteThing);
+            return sentenceAi.generateFirstSentence(input);
+        }
+
+        @Override
+        public OnboardingStyle inferStyle(String profileText) {
+            if (failStyle) {
+                throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
+            }
+            return style;
         }
 
         @Override

@@ -35,6 +35,8 @@ public class FakeUserProfileRepository implements UserProfileRepositoryPort {
                 .aiFirstSentence(profile.getAiFirstSentence())
                 .firstMonsterId(profile.getFirstMonsterId())
                 .firstCogniFeatures(profile.getFirstCogniFeatures())
+                .speechLevel(profile.getSpeechLevel())
+                .feedbackStyle(profile.getFeedbackStyle())
                 .accumulatedInsight(profile.getAccumulatedInsight())
                 .insightUpdatedAt(profile.getInsightUpdatedAt())
                 .build();
