@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.counseling.application.port.out;
 
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
+import com.example.metame_backend.domain.counseling.domain.ConversationStyle;
 
 import java.util.List;
 
@@ -10,7 +11,7 @@ import java.util.List;
  */
 public interface CounselingAIPort {
 
-    String generateReply(List<Turn> history);
+    String generateReply(List<Turn> history, ConversationStyle style);
 
     record Turn(ChatRole role, String content) {}
 }

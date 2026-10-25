@@ -7,6 +7,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
+import com.example.metame_backend.domain.counseling.domain.ConversationStyle;
+
 import java.util.List;
 
 @Component
@@ -18,7 +20,7 @@ public class BedrockCounselingAIClient implements CounselingAIPort {
     private final BedrockClaudeClient bedrockClaudeClient;
 
     @Override
-    public String generateReply(List<Turn> history) {
+    public String generateReply(List<Turn> history, ConversationStyle style) {
         String prompt = """
                 %s
 
@@ -26,7 +28,7 @@ public class BedrockCounselingAIClient implements CounselingAIPort {
                 %s
 
                 위 대화의 마지막 사용자 메시지에 상담 파트너로서 답변만 출력하세요.
-                """.formatted(CounselingPrompt.SYSTEM, CounselingPrompt.transcript(history));
+                """.formatted(CounselingPrompt.system(style), CounselingPrompt.transcript(history));
         return bedrockClaudeClient.invoke(prompt, CounselingPrompt.MAX_TOKENS);
     }
 }

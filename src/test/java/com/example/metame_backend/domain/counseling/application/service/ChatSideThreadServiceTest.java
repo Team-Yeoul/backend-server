@@ -7,6 +7,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.SendChat
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSideThreadRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSideThread;
@@ -47,6 +48,7 @@ class ChatSideThreadServiceTest {
     @Mock GetChatSessionUseCase getSession;
     @Mock SendChatMessageUseCase chatMessages;
     @Mock CounselingAIPort counselingAI;
+    @Mock UserStylePort userStyles;
     ChatSideThreadService service;
 
     final UUID userId = UUID.randomUUID();
@@ -57,7 +59,7 @@ class ChatSideThreadServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new ChatSideThreadService(sideThreads, sessions, getSession, chatMessages, counselingAI);
+        service = new ChatSideThreadService(sideThreads, sessions, getSession, chatMessages, counselingAI, userStyles);
         lenient().when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session()));
         lenient().when(sideThreads.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(sideThreads.countByBranchId(branchId)).thenReturn(0L);
@@ -136,7 +138,7 @@ class ChatSideThreadServiceTest {
             given(chatMessages.listContextUntil(userId, sessionId, branchId, anchorId))
                     .willReturn(List.of(result(ChatRole.USER, "원래 질문"), result(ChatRole.ASSISTANT, "원래 답")));
             given(chatMessages.listThreadMessages(userId, sessionId, threadId)).willReturn(List.of(userMessage));
-            given(counselingAI.generateReply(any())).willReturn("사이드 답");
+            given(counselingAI.generateReply(any(), any())).willReturn("사이드 답");
             given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.ASSISTANT, "사이드 답"))
                     .willReturn(result(ChatRole.ASSISTANT, "사이드 답"));
 
@@ -146,7 +148,7 @@ class ChatSideThreadServiceTest {
             verify(counselingAI).generateReply(eq(List.of(
                     new CounselingAIPort.Turn(ChatRole.USER, "원래 질문"),
                     new CounselingAIPort.Turn(ChatRole.ASSISTANT, "원래 답"),
-                    new CounselingAIPort.Turn(ChatRole.USER, "새 질문"))));
+                    new CounselingAIPort.Turn(ChatRole.USER, "새 질문"))), any());
         }
 
         @Test
@@ -160,13 +162,13 @@ class ChatSideThreadServiceTest {
             }
             given(chatMessages.listContextUntil(userId, sessionId, branchId, anchorId)).willReturn(context);
             given(chatMessages.listThreadMessages(userId, sessionId, threadId)).willReturn(List.of(userMessage));
-            given(counselingAI.generateReply(any())).willReturn("ok");
+            given(counselingAI.generateReply(any(), any())).willReturn("ok");
             given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.ASSISTANT, "ok"))
                     .willReturn(result(ChatRole.ASSISTANT, "ok"));
 
             service.sendUserMessage(userId, sessionId, threadId, "q");
 
-            verify(counselingAI).generateReply(argThatSize(CounselingLimits.MAX_HISTORY));
+            verify(counselingAI).generateReply(argThatSize(CounselingLimits.MAX_HISTORY), any());
         }
 
         @Test
@@ -176,7 +178,7 @@ class ChatSideThreadServiceTest {
             given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.USER, "q")).willReturn(userMessage);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
             given(chatMessages.listThreadMessages(any(), any(), any())).willReturn(List.of(userMessage));
-            given(counselingAI.generateReply(any())).willThrow(new RuntimeException("down"));
+            given(counselingAI.generateReply(any(), any())).willThrow(new RuntimeException("down"));
 
             var reply = service.sendUserMessage(userId, sessionId, threadId, "q");
 
@@ -193,7 +195,7 @@ class ChatSideThreadServiceTest {
             given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.USER, "q")).willReturn(userMessage);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
             given(chatMessages.listThreadMessages(any(), any(), any())).willReturn(List.of(userMessage));
-            given(counselingAI.generateReply(any())).willReturn("  ");
+            given(counselingAI.generateReply(any(), any())).willReturn("  ");
 
             var reply = service.sendUserMessage(userId, sessionId, threadId, "q");
 
@@ -210,7 +212,7 @@ class ChatSideThreadServiceTest {
                     .willThrow(new BusinessException(ErrorCode.INVALID_REQUEST));
 
             assertError(() -> service.sendUserMessage(userId, sessionId, threadId, " "), ErrorCode.INVALID_REQUEST);
-            verify(counselingAI, never()).generateReply(any());
+            verify(counselingAI, never()).generateReply(any(), any());
         }
 
         @Test
@@ -219,7 +221,7 @@ class ChatSideThreadServiceTest {
             given(getSession.getSession(intruder, sessionId)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
 
             assertError(() -> service.sendUserMessage(intruder, sessionId, threadId, "q"), ErrorCode.FORBIDDEN);
-            verify(counselingAI, never()).generateReply(any());
+            verify(counselingAI, never()).generateReply(any(), any());
         }
 
         @Test
