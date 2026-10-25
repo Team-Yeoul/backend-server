@@ -7,6 +7,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.GetChatS
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.TempChatUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.application.port.out.TempChatStorePort;
 import com.example.metame_backend.domain.counseling.domain.ChatBranch;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
@@ -39,6 +40,7 @@ public class TempChatService implements TempChatUseCase {
     private final ChatBranchUseCase chatBranches;
     private final ChatSideThreadUseCase sideThreads;
     private final CounselingAIPort counselingAI;
+    private final UserStylePort userStyles;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -81,7 +83,7 @@ public class TempChatService implements TempChatUseCase {
             history.add(new CounselingAIPort.Turn(ChatRole.USER, content));
 
             try {
-                String reply = counselingAI.generateReply(lastTurns(history));
+                String reply = counselingAI.generateReply(lastTurns(history), userStyles.styleOf(userId));
                 if (reply == null || reply.isBlank()) {
                     throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
                 }

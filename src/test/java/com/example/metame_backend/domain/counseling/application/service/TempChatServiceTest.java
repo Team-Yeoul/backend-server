@@ -8,6 +8,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.GetChatS
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.TempChatUseCase.TempChatSaveMode;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.application.port.out.TempChatStorePort;
 import com.example.metame_backend.domain.counseling.domain.ChatBranch;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
@@ -60,6 +61,7 @@ class TempChatServiceTest {
     @Mock ChatBranchUseCase chatBranches;
     @Mock ChatSideThreadUseCase sideThreads;
     @Mock CounselingAIPort counselingAI;
+    @Mock UserStylePort userStyles;
 
     final InMemoryTempChatStore store = new InMemoryTempChatStore();
     TempChatService service;
@@ -73,7 +75,7 @@ class TempChatServiceTest {
     void setup() {
         TransactionTemplate tx = mock(TransactionTemplate.class);
         lenient().when(tx.execute(any())).thenAnswer(inv -> inv.<TransactionCallback<Object>>getArgument(0).doInTransaction(null));
-        service = new TempChatService(store, getSession, chatMessages, chatBranches, sideThreads, counselingAI, tx);
+        service = new TempChatService(store, getSession, chatMessages, chatBranches, sideThreads, counselingAI, userStyles, tx);
     }
 
     // ---------- start ----------
@@ -167,7 +169,7 @@ class TempChatServiceTest {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(userId, sessionId, branchId, anchorId))
                     .willReturn(List.of(result(ChatRole.USER, "원래 질문"), result(ChatRole.ASSISTANT, "원래 답")));
-            given(counselingAI.generateReply(any())).willReturn("임시 답변");
+            given(counselingAI.generateReply(any(), any())).willReturn("임시 답변");
 
             var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "임시 질문");
 
@@ -176,7 +178,7 @@ class TempChatServiceTest {
             verify(counselingAI).generateReply(eq(List.of(
                     new CounselingAIPort.Turn(ChatRole.USER, "원래 질문"),
                     new CounselingAIPort.Turn(ChatRole.ASSISTANT, "원래 답"),
-                    new CounselingAIPort.Turn(ChatRole.USER, "임시 질문"))));
+                    new CounselingAIPort.Turn(ChatRole.USER, "임시 질문"))), any());
             assertThat(store.find(thread.tempChatId()).orElseThrow().turns()).hasSize(2);
         }
 
@@ -184,7 +186,7 @@ class TempChatServiceTest {
         void replyTrimsWhitespaceFromTheModelOutput() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willReturn("  답변  ");
+            given(counselingAI.generateReply(any(), any())).willReturn("  답변  ");
 
             var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "질문");
 
@@ -195,7 +197,7 @@ class TempChatServiceTest {
         void aiFailureKeepsUserTurnSoItIsNotLost() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(userId, sessionId, branchId, anchorId)).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willThrow(new RuntimeException("LLM down"));
+            given(counselingAI.generateReply(any(), any())).willThrow(new RuntimeException("LLM down"));
 
             var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "잃으면 안 되는 질문");
 
@@ -208,7 +210,7 @@ class TempChatServiceTest {
         void blankAiReplyIsTreatedAsFailure() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willReturn("   ");
+            given(counselingAI.generateReply(any(), any())).willReturn("   ");
 
             var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "질문");
 
@@ -220,7 +222,7 @@ class TempChatServiceTest {
         void contentBoundary_4000Allowed_4001Rejected_blankRejected() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willReturn("ok");
+            given(counselingAI.generateReply(any(), any())).willReturn("ok");
 
             service.sendUserMessage(userId, sessionId, thread.tempChatId(), "가".repeat(CounselingLimits.MAX_CONTENT_LENGTH));
             assertError(() -> service.sendUserMessage(userId, sessionId, thread.tempChatId(),
@@ -233,7 +235,7 @@ class TempChatServiceTest {
         void turnLimitBoundary_exchangeThatFitsIsAllowed_nextOneIsRejectedBeforeAiCall() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willReturn("ok");
+            given(counselingAI.generateReply(any(), any())).willReturn("ok");
             // 38턴(19교환)을 채워 두면 다음 교환(2턴)은 정확히 40턴이 되어 허용된다
             fillTurns(thread.tempChatId(), CounselingLimits.MAX_TURNS_PER_TEMP_CHAT - 2);
 
@@ -244,7 +246,7 @@ class TempChatServiceTest {
             org.mockito.Mockito.clearInvocations(counselingAI);
             assertError(() -> service.sendUserMessage(userId, sessionId, thread.tempChatId(), "넘치는 질문"),
                     ErrorCode.COUNSELING_LIMIT_EXCEEDED);
-            verify(counselingAI, never()).generateReply(any());
+            verify(counselingAI, never()).generateReply(any(), any());
         }
 
         @Test
@@ -255,7 +257,7 @@ class TempChatServiceTest {
 
             assertError(() -> service.sendUserMessage(userId, sessionId, thread.tempChatId(), "질문"),
                     ErrorCode.COUNSELING_LIMIT_EXCEEDED);
-            verify(counselingAI, never()).generateReply(any());
+            verify(counselingAI, never()).generateReply(any(), any());
         }
 
         @Test
@@ -266,7 +268,7 @@ class TempChatServiceTest {
                     ErrorCode.FORBIDDEN);
             assertError(() -> service.sendUserMessage(userId, UUID.randomUUID(), thread.tempChatId(), "질문"),
                     ErrorCode.FORBIDDEN);
-            verify(counselingAI, never()).generateReply(any());
+            verify(counselingAI, never()).generateReply(any(), any());
         }
 
         @Test
@@ -279,7 +281,7 @@ class TempChatServiceTest {
         void lockReleasedAfterSuccessAndAfterFailure() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(counselingAI.generateReply(any())).willReturn("ok").willThrow(new RuntimeException());
+            given(counselingAI.generateReply(any(), any())).willReturn("ok").willThrow(new RuntimeException());
 
             service.sendUserMessage(userId, sessionId, thread.tempChatId(), "1");
             assertThat(store.isLocked("temp:" + thread.tempChatId())).isFalse();
@@ -294,7 +296,7 @@ class TempChatServiceTest {
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
             CountDownLatch inAi = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            given(counselingAI.generateReply(any())).willAnswer(inv -> {
+            given(counselingAI.generateReply(any(), any())).willAnswer(inv -> {
                 inAi.countDown();
                 release.await(10, TimeUnit.SECONDS);
                 return "느린 답변";

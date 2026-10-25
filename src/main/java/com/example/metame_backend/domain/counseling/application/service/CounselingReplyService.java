@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.ChatMess
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -26,6 +27,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
     private final SendChatMessageUseCase chatMessages;
     private final ChatBranchUseCase chatBranches;
     private final CounselingAIPort counselingAI;
+    private final UserStylePort userStyles;
 
     @Override
     public ReplyResult sendUserMessage(UUID userId, UUID sessionId, UUID branchId, String content) {
@@ -63,7 +65,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
         // AI 호출이 실패하면 브랜치를 만들지 않는다. AI 호출은 트랜잭션 밖에서 한다.
-        String reply = counselingAI.generateReply(turns);
+        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId));
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }
@@ -82,7 +84,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .stream()
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
-        String reply = counselingAI.generateReply(turns);
+        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId));
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }

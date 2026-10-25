@@ -17,6 +17,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 import java.time.Duration;
 import java.util.ArrayList;
+import com.example.metame_backend.domain.counseling.domain.ConversationStyle;
+
 import java.util.List;
 
 @Slf4j
@@ -43,9 +45,9 @@ public class OpenAICounselingAIClient implements CounselingAIPort {
     }
 
     @Override
-    public String generateReply(List<Turn> history) {
+    public String generateReply(List<Turn> history, ConversationStyle style) {
         List<Message> messages = new ArrayList<>();
-        messages.add(new Message("system", CounselingPrompt.SYSTEM));
+        messages.add(new Message("system", CounselingPrompt.system(style)));
         history.forEach(turn -> messages.add(
                 new Message(turn.role() == ChatRole.USER ? "user" : "assistant", turn.content())));
 

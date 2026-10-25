@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort.Turn;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
+import com.example.metame_backend.domain.counseling.domain.ConversationStyle;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -25,6 +26,17 @@ final class CounselingPrompt {
             """;
 
     private CounselingPrompt() {}
+
+    /** 기본 상담 원칙 + 사용자가 고른 말투와 피드백 방식. 안전 규칙은 스타일과 무관하게 항상 포함한다. */
+    static String system(ConversationStyle style) {
+        return SYSTEM + """
+                [말투]
+                %s
+
+                [피드백 방식]
+                %s
+                """.formatted(style.speechLevel().directive(), style.feedbackStyle().directive());
+    }
 
     static String transcript(List<Turn> history) {
         return history.stream()

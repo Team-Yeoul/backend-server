@@ -9,6 +9,7 @@ import com.example.metame_backend.domain.counseling.application.service.ChatMess
 import com.example.metame_backend.domain.counseling.application.service.ChatSessionService;
 import com.example.metame_backend.domain.counseling.application.service.CounselingReplyService;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.domain.counseling.domain.*;
@@ -50,6 +51,7 @@ class CounselingAccessTest {
     @MockitoBean JwtProvider jwtProvider;
     @MockitoBean StringRedisTemplate redisTemplate;
     @MockitoBean CounselingAIPort counselingAI;
+    @MockitoBean UserStylePort userStyles;
     @MockitoBean ChatBranchUseCase chatBranches;
     @MockitoBean MemoryBatchUseCase memoryBatches;
 
@@ -85,7 +87,7 @@ class CounselingAccessTest {
                 .activeRevisionId(historyRevisionId).createdAt(LocalDateTime.now()).build()));
         given(messages.findRevisionsByIds(List.of(historyRevisionId))).willReturn(List.of(MessageRevision.builder()
                 .revisionId(historyRevisionId).messageId(historyMessageId).content("hello").build()));
-        given(counselingAI.generateReply(any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+        given(counselingAI.generateReply(any(), any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
 
         mvc.perform(post(path).with(user(new CustomUserDetails(userId, "USER")))
                         .contentType(MediaType.APPLICATION_JSON).content(body("USER")))
@@ -93,7 +95,7 @@ class CounselingAccessTest {
                 .andExpect(jsonPath("$.content").value("hello"))
                 .andExpect(jsonPath("$.reply_status").value("FAILED"))
                 .andExpect(jsonPath("$.assistant_message").isEmpty());
-        verify(counselingAI).generateReply(List.of(new CounselingAIPort.Turn(ChatRole.USER, "hello")));
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "hello"))), any());
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.SendChat
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSideThreadRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSideThread;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
@@ -35,6 +36,7 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
     private final GetChatSessionUseCase getChatSessionUseCase;
     private final SendChatMessageUseCase chatMessages;
     private final CounselingAIPort counselingAI;
+    private final UserStylePort userStyles;
 
     @Override
     @Transactional
@@ -80,7 +82,7 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
 
             List<ChatMessageResult> combined = new ArrayList<>(context);
             combined.addAll(threadHistory);
-            String reply = counselingAI.generateReply(toTurns(combined));
+            String reply = counselingAI.generateReply(toTurns(combined), userStyles.styleOf(userId));
             if (reply == null || reply.isBlank()) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
             }
