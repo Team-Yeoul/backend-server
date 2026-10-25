@@ -76,6 +76,13 @@ metame:
 # provider: openai (MVP 기본값) | stub (테스트/로컬 더미) | claude | bedrock
 ai:
   provider: ${AI_PROVIDER:openai}
+  # 기억 계층 임베딩: Bedrock Titan Text Embeddings V2, ai.bedrock.region과 같은 리전 (global 엔드포인트 미사용).
+  # 출력 차원은 V27 마이그레이션의 vector(1024)와 맞춘다.
+  embedding:
+    worker-enabled: ${AI_EMBEDDING_WORKER_ENABLED:true}
+    worker-delay-ms: ${AI_EMBEDDING_WORKER_DELAY_MS:60000}
+    model-id: ${AI_EMBEDDING_MODEL_ID:amazon.titan-embed-text-v2:0}
+    dimension: ${AI_EMBEDDING_DIMENSION:1024}
   claude:
     api-key: ${CLAUDE_API_KEY:}
     model: ${CLAUDE_MODEL:claude-sonnet-4-20250514}
