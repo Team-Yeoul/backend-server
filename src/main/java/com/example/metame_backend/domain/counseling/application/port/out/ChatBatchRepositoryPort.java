@@ -1,0 +1,19 @@
+package com.example.metame_backend.domain.counseling.application.port.out;
+
+import com.example.metame_backend.domain.counseling.domain.ChatBatch;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface ChatBatchRepositoryPort {
+    ChatBatch save(ChatBatch batch);
+    Optional<ChatBatch> findById(UUID batchId);
+    /** 스트림(브랜치 메인 또는 사이드 스레드)의 열린 배치. 스트림당 최대 하나다. */
+    Optional<ChatBatch> findOpenBatch(UUID branchId, UUID sideThreadId);
+    long countMessages(UUID batchId);
+    void addMessage(UUID batchId, UUID messageId, int sequenceNo);
+    List<UUID> findMessageIds(UUID batchId);
+    /** 닫혔고 임베딩이 PENDING인 배치 (한 번에 최대 20개, 오래된 순). */
+    List<ChatBatch> findPendingClosed();
+}

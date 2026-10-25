@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryBatchUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
@@ -34,6 +35,7 @@ public class ChatMessageService implements SendChatMessageUseCase {
     private final ChatMessageRepositoryPort chatMessageRepository;
     private final ChatBranchRepositoryPort chatBranchRepository;
     private final GetChatSessionUseCase getChatSessionUseCase;
+    private final MemoryBatchUseCase memoryBatches;
 
     @Override
     @Transactional
@@ -76,6 +78,8 @@ public class ChatMessageService implements SendChatMessageUseCase {
 
         ChatMessage saved = chatMessageRepository.save(message);
         chatMessageRepository.saveRevision(revision);
+        // 같은 트랜잭션 안에서 배치에 넣는다 (메시지와 배치 소속이 함께 저장되거나 함께 실패)
+        memoryBatches.assignMessage(sessionId, branchId, sideThreadId, messageId, saved.getCreatedAt());
 
         log.info("Chat message created: messageId={}, role={}, sideThreadId={}", messageId, role, sideThreadId);
         return new ChatMessageResult(saved, revision.getContent());

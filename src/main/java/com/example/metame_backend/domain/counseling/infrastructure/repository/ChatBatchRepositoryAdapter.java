@@ -1,0 +1,65 @@
+package com.example.metame_backend.domain.counseling.infrastructure.repository;
+
+import com.example.metame_backend.domain.counseling.application.port.out.ChatBatchRepositoryPort;
+import com.example.metame_backend.domain.counseling.domain.BatchEmbeddingState;
+import com.example.metame_backend.domain.counseling.domain.ChatBatch;
+import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
+import com.example.metame_backend.domain.counseling.infrastructure.entity.BatchMessageEntity;
+import com.example.metame_backend.domain.counseling.infrastructure.entity.ChatBatchEntity;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+@RequiredArgsConstructor
+public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
+
+    private final ChatBatchJpaRepository batchJpa;
+    private final BatchMessageJpaRepository batchMessageJpa;
+
+    @Override
+    public ChatBatch save(ChatBatch batch) {
+        return batchJpa.save(ChatBatchEntity.fromDomain(batch)).toDomain();
+    }
+
+    @Override
+    public Optional<ChatBatch> findById(UUID batchId) {
+        return batchJpa.findById(batchId).map(ChatBatchEntity::toDomain);
+    }
+
+    @Override
+    public Optional<ChatBatch> findOpenBatch(UUID branchId, UUID sideThreadId) {
+        Optional<ChatBatchEntity> found = sideThreadId == null
+                ? batchJpa.findFirstByBranchIdAndSideThreadIdIsNullAndStatusOrderByCreatedAtDesc(branchId, ChatBatchStatus.OPEN)
+                : batchJpa.findFirstBySideThreadIdAndStatusOrderByCreatedAtDesc(sideThreadId, ChatBatchStatus.OPEN);
+        return found.map(ChatBatchEntity::toDomain);
+    }
+
+    @Override
+    public long countMessages(UUID batchId) {
+        return batchMessageJpa.countByBatchId(batchId);
+    }
+
+    @Override
+    public void addMessage(UUID batchId, UUID messageId, int sequenceNo) {
+        batchMessageJpa.save(new BatchMessageEntity(batchId, messageId, sequenceNo));
+    }
+
+    @Override
+    public List<UUID> findMessageIds(UUID batchId) {
+        return batchMessageJpa.findByBatchIdOrderBySequenceNoAsc(batchId).stream()
+                .map(BatchMessageEntity::getMessageId)
+                .toList();
+    }
+
+    @Override
+    public List<ChatBatch> findPendingClosed() {
+        return batchJpa.findTop20ByStatusAndEmbeddingStateOrderByUpdatedAtAsc(
+                        ChatBatchStatus.CLOSED, BatchEmbeddingState.PENDING).stream()
+                .map(ChatBatchEntity::toDomain)
+                .toList();
+    }
+}
