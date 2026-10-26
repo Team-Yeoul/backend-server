@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Getter
-@Builder
+@Builder(toBuilder = true)
 public class MirrorMonster {
 
     private final UUID monsterId;
