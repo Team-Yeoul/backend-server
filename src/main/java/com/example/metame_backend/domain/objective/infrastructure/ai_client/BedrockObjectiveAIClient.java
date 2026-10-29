@@ -4,9 +4,12 @@ import com.example.metame_backend.domain.objective.application.port.out.Objectiv
 import com.example.metame_backend.domain.objective.application.port.out.ObjectiveAnalysisResult;
 import com.example.metame_backend.domain.objective.domain.MonsterCode;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
+import com.example.metame_backend.global.ai.BedrockFlowClient;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -38,12 +41,24 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
     private final BedrockClaudeClient bedrockClaudeClient;
     private final ObjectMapper objectMapper;
     private final StubObjectiveAIClient fallback;
+    private final BedrockFlowClient bedrockFlowClient;
+    private final boolean objectiveMirrorFlowEnabled;
+    private final String objectiveMirrorFlowId;
+    private final String objectiveMirrorAliasId;
 
     public BedrockObjectiveAIClient(
             BedrockClaudeClient bedrockClaudeClient,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            BedrockFlowClient bedrockFlowClient,
+            @Value("${ai.bedrock.flow.objective-mirror.enabled:false}") boolean objectiveMirrorFlowEnabled,
+            @Value("${ai.bedrock.flow.objective-mirror.flow-id:}") String objectiveMirrorFlowId,
+            @Value("${ai.bedrock.flow.objective-mirror.alias-id:}") String objectiveMirrorAliasId) {
         this.bedrockClaudeClient = bedrockClaudeClient;
         this.objectMapper = objectMapper;
+        this.bedrockFlowClient = bedrockFlowClient;
+        this.objectiveMirrorFlowEnabled = objectiveMirrorFlowEnabled;
+        this.objectiveMirrorFlowId = objectiveMirrorFlowId;
+        this.objectiveMirrorAliasId = objectiveMirrorAliasId;
         this.fallback = new StubObjectiveAIClient();
     }
 
@@ -72,11 +87,38 @@ public class BedrockObjectiveAIClient implements ObjectiveAIPort {
             String objectiveFact = payload.objectiveFact() != null
                     ? payload.objectiveFact()
                     : originalEmotion;
+
+            // 몬스터 태그는 위 분석 결과를 유지하고, 객관화 문장만 Haiku + Sonnet Flow 결과로 교체한다
+            if (objectiveMirrorFlowEnabled) {
+                objectiveFact = observeWithFlow(originalEmotion, objectiveFact);
+            }
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
         } catch (Exception e) {
             // Bedrock 분석 실패: stub으로 fallback
             log.warn("Bedrock objective analysis failed. Falling back to stub: {}", e.getMessage());
             return fallback.analyze(originalEmotion);
+        }
+    }
+
+    private String observeWithFlow(String originalEmotion, String legacyObservation) {
+        try {
+            JsonNode flowResponse = bedrockFlowClient.invoke(
+                    objectiveMirrorFlowId, objectiveMirrorAliasId, originalEmotion);
+            String validation = flowResponse.path("validation").asText();
+            JsonNode finalOutput = flowResponse.path("final_output");
+            String observation = finalOutput.path("objective_observation").asText("").trim();
+
+            if ((!validation.equals("PASS") && !validation.equals("FAIL"))
+                    || observation.isBlank()
+                    || !finalOutput.path("fact_preserved").asBoolean(false)
+                    || !finalOutput.path("monster_mapping").isNull()) {
+                throw new IllegalStateException("Invalid Objective Mirror Flow output");
+            }
+            log.info("Objective Mirror Flow completed: validation={}", validation);
+            return observation;
+        } catch (Exception e) {
+            log.error("Objective Mirror Flow failed; using legacy observation", e);
+            return legacyObservation;
         }
     }
 
