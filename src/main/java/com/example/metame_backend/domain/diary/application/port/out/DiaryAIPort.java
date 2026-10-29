@@ -7,6 +7,22 @@ public interface DiaryAIPort {
 
     String generateDailyQuestion(QuestionType questionType, String userContext);
 
+
+    record DailyQuestionResult(
+        QuestionType questionType,
+        String questionText
+) {}
+
+default DailyQuestionResult generateDailyQuestionResult(
+        QuestionType questionType,
+        String userContext
+) {
+    return new DailyQuestionResult(
+            questionType,
+            generateDailyQuestion(questionType, userContext)
+    );
+}
+
     String generateTailQuestion(String parentQuestion, String parentAnswer);
 
     String generateMetacogInsight(MetacogTrigger trigger);
