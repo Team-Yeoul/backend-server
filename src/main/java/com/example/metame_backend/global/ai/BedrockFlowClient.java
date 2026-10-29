@@ -35,7 +35,9 @@ public class BedrockFlowClient {
 
     public JsonNode invoke(String flowId, String aliasId, Object context) {
         try {
-            String inputJson = objectMapper.writeValueAsString(context);
+            String inputJson = context instanceof String text
+                    ? text
+                    : objectMapper.writeValueAsString(context);
 
             InvokeFlowRequest request = InvokeFlowRequest.builder()
                     .flowIdentifier(flowId)
