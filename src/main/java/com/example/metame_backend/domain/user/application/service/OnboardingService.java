@@ -13,6 +13,8 @@ import com.example.metame_backend.domain.user.application.port.out.UserProfileRe
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.BalanceGame;
+import com.example.metame_backend.domain.user.domain.CogniKeywordMatcher;
+import com.example.metame_backend.domain.user.domain.CogniKeywords;
 import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.CogniSelector;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
@@ -174,16 +176,28 @@ public class OnboardingService implements OnboardingUseCase {
             detections = List.of();
         }
 
-        Map<String, Integer> tagCounts = detections.stream()
-                .collect(Collectors.groupingBy(PatternDetection::tag, LinkedHashMap::new, Collectors.summingInt(detection -> 1)));
-        MirrorMonster monster = CogniSelector.select(tagCounts, catalog, random);
+        // 1단계: AI가 감지한 패턴. 2단계: 단어 매칭. 3단계: COMMON 무작위(CogniSelector가 처리).
+        if (!detections.isEmpty()) {
+            Map<String, Integer> tagCounts = detections.stream()
+                    .collect(Collectors.groupingBy(PatternDetection::tag, LinkedHashMap::new, Collectors.summingInt(detection -> 1)));
+            MirrorMonster monster = CogniSelector.select(tagCounts, catalog, random);
+            List<String> reasons = detections.stream()
+                    .filter(detection -> detection.tag().equals(monster.getMonsterCode().name()))
+                    .map(PatternDetection::reason)
+                    .filter(reason -> !reason.isBlank())
+                    .toList();
+            return new CogniAssignment(monster, reasons);
+        }
 
-        List<String> reasons = detections.stream()
-                .filter(detection -> detection.tag().equals(monster.getMonsterCode().name()))
-                .map(PatternDetection::reason)
-                .filter(reason -> !reason.isBlank())
-                .toList();
-        return new CogniAssignment(monster, reasons);
+        CogniKeywordMatcher.Match keywordMatch = CogniKeywordMatcher.match(analysisText, CogniKeywords.TABLE);
+        if (!keywordMatch.isEmpty()) {
+            MirrorMonster monster = CogniSelector.select(keywordMatch.counts(), catalog, random);
+            List<String> reasons = keywordMatch.reasons().getOrDefault(monster.getMonsterCode().name(), List.of());
+            return new CogniAssignment(monster, reasons);
+        }
+
+        MirrorMonster monster = CogniSelector.select(Map.of(), catalog, random);
+        return new CogniAssignment(monster, List.of());
     }
 
     private record CogniAssignment(MirrorMonster monster, List<String> reasons) {
