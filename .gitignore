@@ -53,3 +53,12 @@ infra/terraform/*.tfstate.*
 infra/terraform/terraform.tfvars
 infra/terraform/.terraform.lock.hcl
 infra/terraform/crash.log
+
+# Sensitive local files
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+infra/terraform/tfplan
+infra/terraform/*.tfplan
