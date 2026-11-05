@@ -84,13 +84,18 @@ public class OpenAIObjectiveAIClient implements ObjectiveAIPort {
                     }
                 });
             }
-            String objectiveFact = payload.objectiveFact() != null
-                    ? payload.objectiveFact()
-                    : originalEmotion;
+            // 원문을 객관화 결과처럼 돌려주지 않는다. 검증을 통과하지 못하면 null (서비스가 실패로 응답)
+            String objectiveFact = payload.objectiveFact() == null ? null : payload.objectiveFact().strip();
+            var violation = ObjectiveFactGuard.violation(originalEmotion, objectiveFact);
+            if (violation.isPresent()) {
+                log.warn("OpenAI objective_fact rejected: reason={}", violation.get());
+                objectiveFact = null;
+            }
             return new ObjectiveAnalysisResult(objectiveFact, tagOccurrences);
         } catch (Exception e) {
-            log.warn("OpenAI objective analysis failed. Falling back to stub: {}", e.getMessage());
-            return fallback.analyze(originalEmotion);
+            // 태그는 Stub 키워드 집계로 대체하지만, Stub 문장('관찰된 사실: '+원문)은 객관화 결과로 쓰지 않는다
+            log.warn("OpenAI objective analysis failed: {}", e.getClass().getSimpleName());
+            return new ObjectiveAnalysisResult(null, fallback.analyze(originalEmotion).tagOccurrences());
         }
     }
 

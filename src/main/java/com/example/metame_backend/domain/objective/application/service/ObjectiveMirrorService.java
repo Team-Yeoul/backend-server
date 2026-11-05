@@ -53,6 +53,11 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
                 .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
 
         ObjectiveAnalysisResult analysis = objectiveAIPort.analyze(request.originalEmotion());
+        // 객관화 문장을 만들지 못했으면 원문이나 빈 값을 객관화 결과처럼 저장하지 않고 실패로 응답한다 (사용자가 다시 시도)
+        if (analysis.objectiveFact() == null || analysis.objectiveFact().isBlank()) {
+            log.warn("Objective analysis produced no usable fact: userId={}, recordId={}", userId, request.recordId());
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "객관화 문장을 만들지 못했습니다. 잠시 후 다시 시도해주세요.");
+        }
 
         ObjectiveMirror mirror = objectiveMirrorRepository.save(ObjectiveMirror.builder()
                 .userId(userId)
