@@ -99,6 +99,10 @@ ai:
         enabled: ${AI_BEDROCK_FLOW_ONBOARDING_ENABLED:false}
         flow-id: ${AI_BEDROCK_ONBOARDING_FLOW_ID:S8JF912AN0}
         alias-id: ${AI_BEDROCK_ONBOARDING_FLOW_ALIAS_ID:QFWY1QE7YP}
+      objective-mirror:
+        enabled: ${AI_BEDROCK_FLOW_OBJECTIVE_MIRROR_ENABLED:false}
+        flow-id: ${AI_BEDROCK_OBJECTIVE_MIRROR_FLOW_ID:A34MVR82SN}
+        alias-id: ${AI_BEDROCK_OBJECTIVE_MIRROR_FLOW_ALIAS_ID:WVMYD4YU9M}
     # 자격증명은 환경변수/IAM 역할(ECS 태스크 역할 권장) 등 AWS 기본 자격증명 체인을 사용 — API 키를 직접 관리하지 않음
     region: ${AWS_BEDROCK_REGION:ap-northeast-2}
     # 분석용 모델 (Sonnet-5: 고정확도)
