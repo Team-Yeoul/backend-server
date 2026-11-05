@@ -75,6 +75,10 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
         }
 
         JsonNode finalOutput = result.path("final_output");
+        // FAIL이면 Sonnet이 고친 결과(corrected_output)가 최종 결과여야 한다. 다르면 어느 쪽도 믿지 않는다
+        if (validation.equals("FAIL") && !finalOutput.equals(result.path("corrected_output"))) {
+            throw new IllegalStateException("Onboarding Flow final_output does not match corrected_output");
+        }
         String sentence = finalOutput.path("first_sentence").asText("").trim();
         String status = finalOutput.path("status").asText();
         double confidence = finalOutput.path("confidence").asDouble(-1);
