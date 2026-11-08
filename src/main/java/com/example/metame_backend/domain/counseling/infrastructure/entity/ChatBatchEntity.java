@@ -42,11 +42,19 @@ public class ChatBatchEntity {
     @Column(nullable = false, length = 20)
     private BatchEmbeddingState embeddingState;
 
+    @Column(name = "analysis_version", length = 50)
+    private String analysisVersion;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+    public ChatBatchEntity withAnalysisVersion(String version) {
+        this.analysisVersion = version;
+        return this;
+    }
 
     public static ChatBatchEntity fromDomain(ChatBatch domain) {
         return ChatBatchEntity.builder()
@@ -56,6 +64,7 @@ public class ChatBatchEntity {
                 .sideThreadId(domain.getSideThreadId())
                 .status(domain.getStatus())
                 .embeddingState(domain.getEmbeddingState())
+                .analysisVersion(domain.getAnalysisVersion())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
@@ -69,6 +78,7 @@ public class ChatBatchEntity {
                 .sideThreadId(sideThreadId)
                 .status(status)
                 .embeddingState(embeddingState)
+                .analysisVersion(analysisVersion)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .build();

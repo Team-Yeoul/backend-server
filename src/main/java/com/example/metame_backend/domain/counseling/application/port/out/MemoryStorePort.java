@@ -1,0 +1,38 @@
+package com.example.metame_backend.domain.counseling.application.port.out;
+
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** 장기 기억(주제, 출현, 관계, 인사이트, 근거) 저장 포트. */
+public interface MemoryStorePort {
+
+    UserTopic saveTopic(UserTopic topic);
+    Optional<UserTopic> findTopic(UUID topicId);
+    /** 정규화된 제목이 같은 활성 주제. 같은 주제 판단(SAME)의 가장 단순한 형태다. */
+    Optional<UserTopic> findActiveTopicByTitle(UUID userId, String normalizedTitle);
+    List<UserTopic> findActiveTopics(UUID userId);
+    void linkMessageTopic(UUID messageId, UUID topicId, double relevance);
+
+    TopicOccurrence saveOccurrence(TopicOccurrence occurrence);
+    void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance);
+
+    /** 같은 (from, to, type) 관계가 이미 있으면 그것을 반환한다. */
+    Optional<TopicRelation> findRelation(UUID fromTopicId, UUID toTopicId, com.example.metame_backend.domain.counseling.domain.analysis.RelationType type);
+    List<TopicRelation> findSubtopicRelations(UUID userId);
+    TopicRelation saveRelation(TopicRelation relation);
+
+    UserInsight saveInsight(UserInsight insight);
+    Optional<UserInsight> findInsight(UUID userId, InsightType type, String content);
+    Optional<UserInsight> findInsightById(UUID insightId);
+    InsightEvidence saveEvidence(InsightEvidence evidence);
+    List<InsightEvidence> findEvidence(UUID insightId);
+    long countEvidenceInGroup(UUID insightId, UUID groupId);
+}

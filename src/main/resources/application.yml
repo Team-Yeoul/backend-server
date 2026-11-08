@@ -81,6 +81,11 @@ ai:
   provider: ${AI_PROVIDER:openai}
   # 기억 계층 임베딩: Bedrock Titan Text Embeddings V2, ai.bedrock.region과 같은 리전 (global 엔드포인트 미사용).
   # 출력 차원은 V27 마이그레이션의 vector(1024)와 맞춘다.
+  # 기억 분석(토픽·인사이트 추출). 분석기 구현(LLM)이 붙기 전에는 켜지 않는다.
+  memory:
+    analysis:
+      enabled: ${AI_MEMORY_ANALYSIS_ENABLED:false}
+      delay-ms: ${AI_MEMORY_ANALYSIS_DELAY_MS:120000}
   embedding:
     worker-enabled: ${AI_EMBEDDING_WORKER_ENABLED:true}
     worker-delay-ms: ${AI_EMBEDDING_WORKER_DELAY_MS:60000}

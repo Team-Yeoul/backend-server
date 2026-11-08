@@ -16,4 +16,7 @@ public interface ChatBatchRepositoryPort {
     List<UUID> findMessageIds(UUID batchId);
     /** 닫혔고 임베딩이 PENDING인 배치 (한 번에 최대 20개, 오래된 순). */
     List<ChatBatch> findPendingClosed();
+    /** 닫혔고 아직 분석하지 않은 배치 (한 번에 최대 20개, 오래된 순). */
+    List<ChatBatch> findPendingAnalysis();
+    void saveAnalysisVersion(java.util.UUID batchId, String version);
 }

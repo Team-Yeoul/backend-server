@@ -1,0 +1,454 @@
+package com.example.metame_backend.domain.counseling.application.service;
+
+import com.example.metame_backend.domain.counseling.application.port.out.ChatBatchRepositoryPort;
+import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
+import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.AnalysisResult;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.AnalyzedMessage;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.InsightCandidate;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.RelationCandidate;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.TopicCandidate;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.domain.BatchEmbeddingState;
+import com.example.metame_backend.domain.counseling.domain.ChatBatch;
+import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
+import com.example.metame_backend.domain.counseling.domain.ChatMessage;
+import com.example.metame_backend.domain.counseling.domain.ChatRole;
+import com.example.metame_backend.domain.counseling.domain.ChatSession;
+import com.example.metame_backend.domain.counseling.domain.MessageRevision;
+import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
+import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+class MemoryAnalysisServiceTest {
+
+    @Mock ChatBatchRepositoryPort batches;
+    @Mock ChatSessionRepositoryPort sessions;
+    @Mock ChatMessageRepositoryPort messages;
+    @Mock MemoryAnalyzerPort analyzer;
+    final FakeMemoryStore store = new FakeMemoryStore();
+    MemoryAnalysisService service;
+
+    final UUID userId = UUID.randomUUID();
+    final UUID sessionA = UUID.randomUUID();
+    final UUID sessionB = UUID.randomUUID();
+    final UUID branchId = UUID.randomUUID();
+    final LocalDateTime t0 = LocalDateTime.of(2026, 10, 26, 10, 0);
+    final Map<UUID, ChatMessage> messageById = new HashMap<>();
+
+    @BeforeEach
+    void setup() {
+        TransactionTemplate tx = mock(TransactionTemplate.class);
+        // 트랜잭션은 콜백을 그대로 실행하는 것으로 대체한다
+        lenient().doAnswer(inv -> {
+            ((java.util.function.Consumer<Object>) inv.getArgument(0)).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        lenient().when(sessions.findById(any())).thenAnswer(inv -> Optional.of(ChatSession.builder()
+                .sessionId(inv.getArgument(0)).userId(userId).title("t").createdAt(t0).updatedAt(t0).build()));
+        lenient().when(messages.findById(any())).thenAnswer(inv -> Optional.ofNullable(messageById.get(inv.getArgument(0))));
+        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx);
+    }
+
+    /** 배치를 만들고, 메시지를 순서대로 등록한다. */
+    private ChatBatch batch(UUID sessionId, List<ChatMessage> contents) {
+        ChatBatch batch = ChatBatch.builder().batchId(UUID.randomUUID()).sessionId(sessionId).branchId(branchId)
+                .status(ChatBatchStatus.CLOSED).embeddingState(BatchEmbeddingState.DONE)
+                .createdAt(t0).updatedAt(t0.plusMinutes(5)).build();
+        for (ChatMessage message : contents) {
+            messageById.put(message.getMessageId(), message);
+        }
+        return batch;
+    }
+
+    private ChatMessage message(UUID sessionId, ChatRole role) {
+        UUID messageId = UUID.randomUUID();
+        return ChatMessage.builder().messageId(messageId).sessionId(sessionId).branchId(branchId)
+                .role(role).activeRevisionId(UUID.randomUUID()).createdAt(t0).build();
+    }
+
+    private AnalyzedMessage input(int index, ChatMessage message) {
+        return new AnalyzedMessage(index, message.getMessageId(), message.getRole() == ChatRole.USER, "내용" + index);
+    }
+
+    private void run(ChatBatch batch, List<AnalyzedMessage> input, AnalysisResult result) {
+        service.apply(batch, input, result);
+    }
+
+    @Nested
+    class Topics {
+
+        @Test
+        void sameTopicWithDifferentCaseAndSpacingIsOneTopic() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            ChatMessage m2 = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m1, m2));
+            run(b, List.of(input(0, m1), input(1, m2)), new AnalysisResult(
+                    List.of(new TopicCandidate("Career  Change", "진로", List.of(0)),
+                            new TopicCandidate("career change", "진로 변경", List.of(1))),
+                    List.of(), List.of()));
+
+            assertThat(store.topics.values()).hasSize(1);
+        }
+
+        @Test
+        void existingActiveTopicIsReusedAcrossBatches() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            ChatBatch first = batch(sessionA, List.of(m1));
+            run(first, List.of(input(0, m1)), new AnalysisResult(
+                    List.of(new TopicCandidate("운동", "요약", List.of(0))), List.of(), List.of()));
+            ChatMessage m2 = message(sessionB, ChatRole.USER);
+            ChatBatch second = batch(sessionB, List.of(m2));
+            run(second, List.of(input(0, m2)), new AnalysisResult(
+                    List.of(new TopicCandidate("운동", "다시", List.of(0))), List.of(), List.of()));
+
+            assertThat(store.topics.values()).hasSize(1);
+            // 주제는 두 세션에 걸친 하나, 출현은 배치마다 하나씩
+            assertThat(store.occurrences).hasSize(2);
+        }
+
+        @Test
+        void topicGetsOneOccurrencePerBatchEvenIfMentionedTwice() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m1));
+            run(b, List.of(input(0, m1)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "a", List.of(0)), new TopicCandidate("수면", "b", List.of(0))),
+                    List.of(), List.of()));
+
+            assertThat(store.occurrences).hasSize(1);
+            assertThat(store.occurrences.get(0).sessionId()).isEqualTo(sessionA);
+        }
+
+        @Test
+        void blankTopicTitleIsSkipped() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1)), List.of(input(0, m1)), new AnalysisResult(
+                    List.of(new TopicCandidate("   ", "x", List.of(0))), List.of(), List.of()));
+
+            assertThat(store.topics).isEmpty();
+        }
+
+        @Test
+        void messageLinkedToTopicIsRecorded() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1)), List.of(input(0, m1)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "요약", List.of(0))), List.of(), List.of()));
+
+            assertThat(store.messageTopicLinks).containsKey(m1.getMessageId());
+        }
+    }
+
+    @Nested
+    class Insights {
+
+        @Test
+        void userEvidenceCreatesSupportingInsightWithWeightAndConfidence() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "아침형 사람", EvidencePolarity.SUPPORT, 0.8, 0)),
+                    List.of()));
+
+            UserInsight insight = store.insights.values().iterator().next();
+            InsightEvidence evidence = store.evidence.get(0);
+            assertThat(evidence.weight()).isCloseTo(0.8, within(1e-9));
+            assertThat(insight.confidence()).isCloseTo((0.8 + 1) / (0.8 + 2), within(1e-9));
+            assertThat(insight.status()).isEqualTo(InsightStatus.ACTIVE);
+        }
+
+        @Test
+        void assistantMessageNeverBecomesEvidence() {
+            ChatMessage assistant = message(sessionA, ChatRole.ASSISTANT);
+            run(batch(sessionA, List.of(assistant)), List.of(input(0, assistant)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.FACT, "사실", EvidencePolarity.SUPPORT, 1.0, 0)),
+                    List.of()));
+
+            assertThat(store.insights).isEmpty();
+            assertThat(store.evidence).isEmpty();
+        }
+
+        @Test
+        void insightPointingToMissingIndexIsIgnored() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.FACT, "사실", EvidencePolarity.SUPPORT, 1.0, 5)),
+                    List.of()));
+
+            assertThat(store.evidence).isEmpty();
+        }
+
+        @Test
+        void repeatedExpressionInSameEventIsDiminished() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            ChatMessage m2 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1, m2)), List.of(input(0, m1), input(1, m2)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 0),
+                            new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 1)),
+                    List.of()));
+
+            // 같은 배치(사건)의 반복: 첫 근거 1.0, 두 번째 근거 0.5 (독립 계수 1/2)
+            assertThat(store.evidence.get(0).weight()).isCloseTo(1.0, within(1e-9));
+            assertThat(store.evidence.get(1).weight()).isCloseTo(0.5, within(1e-9));
+            assertThat(store.evidence.get(0).independenceGroupId()).isEqualTo(store.evidence.get(1).independenceGroupId());
+        }
+
+        @Test
+        void differentBatchesAreIndependentEvidence() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1)), List.of(input(0, m1)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 0)), List.of()));
+            ChatMessage m2 = message(sessionB, ChatRole.USER);
+            run(batch(sessionB, List.of(m2)), List.of(input(0, m2)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 0)), List.of()));
+
+            assertThat(store.insights).hasSize(1);
+            assertThat(store.evidence).extracting(InsightEvidence::weight).containsOnly(1.0);
+        }
+
+        @Test
+        void opposingEvidenceOfEqualWeightMakesInsightContested() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1)), List.of(input(0, m1)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "조용한 곳", EvidencePolarity.SUPPORT, 1.0, 0)),
+                    List.of()));
+            ChatMessage m2 = message(sessionB, ChatRole.USER);
+            run(batch(sessionB, List.of(m2)), List.of(input(0, m2)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "조용한 곳", EvidencePolarity.OPPOSE, 1.0, 0)),
+                    List.of()));
+
+            UserInsight insight = store.insights.values().iterator().next();
+            assertThat(insight.status()).isEqualTo(InsightStatus.CONTESTED);
+            assertThat(insight.confidence()).isCloseTo(0.5, within(1e-9));
+        }
+
+        @Test
+        void stabilityGrowsWithSupportAcrossSessions() {
+            List<ChatMessage> all = new ArrayList<>();
+            for (int i = 0; i < 5; i++) {
+                UUID session = UUID.randomUUID();
+                ChatMessage m = message(session, ChatRole.USER);
+                all.add(m);
+                run(batch(session, List.of(m)), List.of(input(0, m)), new AnalysisResult(List.of(),
+                        List.of(new InsightCandidate(InsightType.VALUE, "가족 중요", EvidencePolarity.SUPPORT, 1.0, 0)),
+                        List.of()));
+            }
+
+            UserInsight insight = store.insights.values().iterator().next();
+            // 근거 5개, 서로 다른 세션 5개 → 지속성 1, 다양성 1
+            assertThat(insight.stability()).isCloseTo(1.0, within(1e-9));
+        }
+
+        @Test
+        void lastReinforcedIsOnlyUpdatedBySupport() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m1)), List.of(input(0, m1)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.FACT, "사실", EvidencePolarity.OPPOSE, 1.0, 0)), List.of()));
+
+            assertThat(store.insights.values().iterator().next().lastReinforcedAt()).isEqualTo(t0);
+        }
+    }
+
+    @Nested
+    class Relations {
+
+        @Test
+        void relationBetweenKnownTopicsIsStoredInCanonicalForm() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "a", List.of(0)), new TopicCandidate("피로", "b", List.of(0))),
+                    List.of(),
+                    List.of(new RelationCandidate("피로", "수면", RelationType.RELATED, 0.7, "관련"))));
+
+            assertThat(store.relations).hasSize(1);
+            TopicRelation r = store.relations.get(0);
+            assertThat(r.relationType()).isEqualTo(RelationType.RELATED);
+            assertThat(r.confidence()).isCloseTo(0.7, within(1e-9));
+        }
+
+        @Test
+        void relationToUnknownTopicIsSkipped() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "a", List.of(0))), List.of(),
+                    List.of(new RelationCandidate("수면", "없는 주제", RelationType.INFLUENCES, 0.5, "x"))));
+
+            assertThat(store.relations).isEmpty();
+        }
+
+        @Test
+        void selfRelationIsSkipped() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "a", List.of(0))), List.of(),
+                    List.of(new RelationCandidate("수면", "수면", RelationType.RELATED, 0.5, "x"))));
+
+            assertThat(store.relations).isEmpty();
+        }
+
+        @Test
+        void duplicateRelationIsNotStoredTwice() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            RelationCandidate rel = new RelationCandidate("수면", "피로", RelationType.INFLUENCES, 0.5, "x");
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(
+                    List.of(new TopicCandidate("수면", "a", List.of(0)), new TopicCandidate("피로", "b", List.of(0))),
+                    List.of(), List.of(rel, rel)));
+
+            assertThat(store.relations).hasSize(1);
+        }
+
+        @Test
+        void subtopicThatWouldCloseACycleIsRejected() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(
+                    List.of(new TopicCandidate("A", "a", List.of(0)), new TopicCandidate("B", "b", List.of(0))),
+                    List.of(),
+                    List.of(new RelationCandidate("A", "B", RelationType.SUBTOPIC, 0.9, "A ⊃ B"),
+                            new RelationCandidate("B", "A", RelationType.SUBTOPIC, 0.9, "B ⊃ A (순환)"))));
+
+            assertThat(store.relations).hasSize(1);
+            assertThat(store.relations.get(0).relationType()).isEqualTo(RelationType.SUBTOPIC);
+        }
+    }
+
+    @Nested
+    class Lifecycle {
+
+        @Test
+        void analyzedBatchIsMarkedWithVersion() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m));
+            run(b, List.of(input(0, m)), AnalysisResult.empty());
+
+            verify(batches).saveAnalysisVersion(b.getBatchId(), MemoryAnalysisService.ANALYSIS_VERSION);
+        }
+
+        @Test
+        void openBatchIsNeverAnalyzed() {
+            UUID batchId = UUID.randomUUID();
+            given(batches.findById(batchId)).willReturn(Optional.of(ChatBatch.builder().batchId(batchId)
+                    .sessionId(sessionA).branchId(branchId).status(ChatBatchStatus.OPEN)
+                    .embeddingState(BatchEmbeddingState.PENDING).createdAt(t0).updatedAt(t0).build()));
+
+            assertThatThrownBy(() -> service.analyzeBatch(batchId)).isInstanceOf(IllegalStateException.class);
+            verify(analyzer, never()).analyze(any());
+        }
+
+        @Test
+        void analyzerFailureLeavesBatchUnmarked() {
+            UUID batchId = UUID.randomUUID();
+            given(batches.findById(batchId)).willReturn(Optional.of(ChatBatch.builder().batchId(batchId)
+                    .sessionId(sessionA).branchId(branchId).status(ChatBatchStatus.CLOSED)
+                    .embeddingState(BatchEmbeddingState.DONE).createdAt(t0).updatedAt(t0).build()));
+            given(batches.findMessageIds(batchId)).willReturn(List.of());
+            given(analyzer.analyze(any())).willThrow(new RuntimeException("LLM down"));
+
+            assertThatThrownBy(() -> service.analyzeBatch(batchId)).isInstanceOf(RuntimeException.class);
+            verify(batches, never()).saveAnalysisVersion(any(), anyString());
+        }
+
+        @Test
+        void inputKeepsOnlyMessagesWithContentAndMarksRoles() {
+            ChatMessage user = message(sessionA, ChatRole.USER);
+            ChatMessage blank = message(sessionA, ChatRole.ASSISTANT);
+            messageById.put(user.getMessageId(), user);
+            messageById.put(blank.getMessageId(), blank);
+            given(messages.findRevisionById(user.getActiveRevisionId())).willReturn(Optional.of(
+                    MessageRevision.builder().revisionId(user.getActiveRevisionId()).messageId(user.getMessageId())
+                            .revisionNo(1).content("내용").createdAt(t0).build()));
+            given(messages.findRevisionById(blank.getActiveRevisionId())).willReturn(Optional.of(
+                    MessageRevision.builder().revisionId(blank.getActiveRevisionId()).messageId(blank.getMessageId())
+                            .revisionNo(1).content("  ").createdAt(t0).build()));
+            ChatBatch b = batch(sessionA, List.of());
+            given(batches.findMessageIds(b.getBatchId())).willReturn(List.of(user.getMessageId(), blank.getMessageId()));
+
+            List<AnalyzedMessage> input = service.loadInput(b);
+
+            assertThat(input).hasSize(1);
+            assertThat(input.get(0).fromUser()).isTrue();
+            assertThat(input.get(0).content()).isEqualTo("내용");
+        }
+    }
+
+    /** 저장소 계약을 흉내 내는 메모리 구현. 규칙 검증에 필요한 최소 동작만 둔다. */
+    static class FakeMemoryStore implements MemoryStorePort {
+        final Map<UUID, UserTopic> topics = new HashMap<>();
+        final List<TopicOccurrence> occurrences = new ArrayList<>();
+        final Map<UUID, List<UUID>> messageTopicLinks = new HashMap<>();
+        final List<TopicRelation> relations = new ArrayList<>();
+        final Map<UUID, UserInsight> insights = new HashMap<>();
+        final List<InsightEvidence> evidence = new ArrayList<>();
+
+        @Override public UserTopic saveTopic(UserTopic topic) { topics.put(topic.topicId(), topic); return topic; }
+        @Override public Optional<UserTopic> findTopic(UUID topicId) { return Optional.ofNullable(topics.get(topicId)); }
+        @Override public Optional<UserTopic> findActiveTopicByTitle(UUID userId, String key) {
+            return topics.values().stream()
+                    .filter(t -> t.userId().equals(userId) && t.status().name().equals("ACTIVE")
+                            && key.equals(t.title().strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT)))
+                    .findFirst();
+        }
+        @Override public List<UserTopic> findActiveTopics(UUID userId) {
+            return topics.values().stream().filter(t -> t.userId().equals(userId)).collect(Collectors.toList());
+        }
+        @Override public void linkMessageTopic(UUID messageId, UUID topicId, double relevance) {
+            messageTopicLinks.computeIfAbsent(messageId, k -> new ArrayList<>()).add(topicId);
+        }
+        @Override public TopicOccurrence saveOccurrence(TopicOccurrence occurrence) { occurrences.add(occurrence); return occurrence; }
+        @Override public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) { }
+        @Override public Optional<TopicRelation> findRelation(UUID from, UUID to, RelationType type) {
+            return relations.stream().filter(r -> r.fromTopicId().equals(from) && r.toTopicId().equals(to)
+                    && r.relationType() == type).findFirst();
+        }
+        @Override public List<TopicRelation> findSubtopicRelations(UUID userId) {
+            return relations.stream().filter(r -> r.relationType() == RelationType.SUBTOPIC).toList();
+        }
+        @Override public TopicRelation saveRelation(TopicRelation relation) { relations.add(relation); return relation; }
+        @Override public UserInsight saveInsight(UserInsight insight) { insights.put(insight.insightId(), insight); return insight; }
+        @Override public Optional<UserInsight> findInsight(UUID userId, InsightType type, String content) {
+            return insights.values().stream().filter(i -> i.userId().equals(userId)
+                    && i.insightType() == type && i.content().equals(content)).findFirst();
+        }
+        @Override public Optional<UserInsight> findInsightById(UUID insightId) { return Optional.ofNullable(insights.get(insightId)); }
+        @Override public InsightEvidence saveEvidence(InsightEvidence item) { evidence.add(item); return item; }
+        @Override public List<InsightEvidence> findEvidence(UUID insightId) {
+            return evidence.stream().filter(e -> e.insightId().equals(insightId)).toList();
+        }
+        @Override public long countEvidenceInGroup(UUID insightId, UUID groupId) {
+            return evidence.stream().filter(e -> e.insightId().equals(insightId)
+                    && groupId.equals(e.independenceGroupId())).count();
+        }
+    }
+}

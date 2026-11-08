@@ -27,7 +27,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MemoryBatchService implements MemoryBatchUseCase {
 
-    /** 마지막 메시지 이후 이 시간을 넘게 조용하면 새 배치로 본다. 초기 값. */
+    /**
+     * 마지막 메시지 이후 이 시간을 넘게 조용하면 새 배치로 본다.
+     * 근거: 웹 세션 비활동 기준으로 널리 쓰이는 30분 (Wikimedia Research:Session analysis, 1994년 브라우징 연구 유래).
+     * LLM 플랫폼 세션 연구도 30분을 기준으로 60·90분에서 결론이 유지되는지 확인했다 (arXiv 2609.23274).
+     * 사고 흐름 경계의 직접 근거는 아니므로 §89 평가로 확인한다.
+     */
     static final Duration BATCH_TIME_GAP = Duration.ofMinutes(30);
 
     private final ChatBatchRepositoryPort batches;
