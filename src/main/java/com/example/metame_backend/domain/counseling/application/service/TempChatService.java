@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.ChatBran
 import com.example.metame_backend.domain.counseling.application.port.in.ChatSideThreadUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase.ReplyStatus;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.TempChatUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
@@ -41,6 +42,7 @@ public class TempChatService implements TempChatUseCase {
     private final ChatSideThreadUseCase sideThreads;
     private final CounselingAIPort counselingAI;
     private final UserStylePort userStyles;
+    private final MemoryRetrievalUseCase memories;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -83,7 +85,9 @@ public class TempChatService implements TempChatUseCase {
             history.add(new CounselingAIPort.Turn(ChatRole.USER, content));
 
             try {
-                String reply = counselingAI.generateReply(lastTurns(history), userStyles.styleOf(userId));
+                var turns = lastTurns(history);
+                String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId),
+                        MemoryRecall.forTurns(memories, userId, turns));
                 if (reply == null || reply.isBlank()) {
                     throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
                 }

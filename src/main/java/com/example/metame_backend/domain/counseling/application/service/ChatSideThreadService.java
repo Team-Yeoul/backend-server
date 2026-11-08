@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.ChatSide
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase.ReplyResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase.ReplyStatus;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSideThreadRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
@@ -37,6 +38,7 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
     private final SendChatMessageUseCase chatMessages;
     private final CounselingAIPort counselingAI;
     private final UserStylePort userStyles;
+    private final MemoryRetrievalUseCase memories;
 
     @Override
     @Transactional
@@ -82,7 +84,9 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
 
             List<ChatMessageResult> combined = new ArrayList<>(context);
             combined.addAll(threadHistory);
-            String reply = counselingAI.generateReply(toTurns(combined), userStyles.styleOf(userId));
+            var turns = toTurns(combined);
+            String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId),
+                    MemoryRecall.forTurns(memories, userId, turns));
             if (reply == null || reply.isBlank()) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
             }

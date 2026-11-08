@@ -55,7 +55,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "회사 일이 너무 힘들어");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "회사 일이 너무 힘들어")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(memories.retrieve(userId, "회사 일이 너무 힘들어", CounselingReplyService.MAX_RECALLED_MEMORIES))
+        given(memories.retrieve(userId, "회사 일이 너무 힘들어", MemoryRecall.MAX_RECALLED_MEMORIES))
                 .willReturn(List.of(new RetrievedMemory("상사 평가를 걱정하는 편이다", null, 0.8, 0.5)));
         given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답")).willReturn(result(ChatRole.ASSISTANT, "답"));

@@ -25,8 +25,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CounselingReplyService implements GenerateCounselingReplyUseCase {
 
-    static final int MAX_RECALLED_MEMORIES = 3;
-
     private final SendChatMessageUseCase chatMessages;
     private final ChatBranchUseCase chatBranches;
     private final CounselingAIPort counselingAI;
@@ -69,7 +67,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
         // AI 호출이 실패하면 브랜치를 만들지 않는다. AI 호출은 트랜잭션 밖에서 한다.
-        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), recall(userId, turns));
+        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), MemoryRecall.forTurns(memories, userId, turns));
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }
@@ -88,25 +86,10 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .stream()
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
-        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), recall(userId, turns));
+        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), MemoryRecall.forTurns(memories, userId, turns));
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }
         return chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, reply.strip());
-    }
-
-    /**
-     * 마지막 사용자 발화로 기억을 찾는다. 기억 조회 실패가 답변 실패로 번지지 않도록 빈 목록으로 대체한다.
-     */
-    private List<String> recall(UUID userId, List<CounselingAIPort.Turn> turns) {
-        String query = turns.get(turns.size() - 1).content();
-        try {
-            return memories.retrieve(userId, query, MAX_RECALLED_MEMORIES).stream()
-                    .map(MemoryRetrievalUseCase.RetrievedMemory::content)
-                    .toList();
-        } catch (RuntimeException e) {
-            log.warn("Memory recall failed; replying without memories: userId={}", userId, e);
-            return List.of();
-        }
     }
 }
