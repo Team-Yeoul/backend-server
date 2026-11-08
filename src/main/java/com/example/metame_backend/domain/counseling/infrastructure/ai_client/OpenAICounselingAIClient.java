@@ -45,9 +45,9 @@ public class OpenAICounselingAIClient implements CounselingAIPort {
     }
 
     @Override
-    public String generateReply(List<Turn> history, ConversationStyle style) {
+    public String generateReply(List<Turn> history, ConversationStyle style, List<String> memories) {
         List<Message> messages = new ArrayList<>();
-        messages.add(new Message("system", CounselingPrompt.system(style)));
+        messages.add(new Message("system", CounselingPrompt.system(style, memories)));
         history.forEach(turn -> messages.add(
                 new Message(turn.role() == ChatRole.USER ? "user" : "assistant", turn.content())));
 

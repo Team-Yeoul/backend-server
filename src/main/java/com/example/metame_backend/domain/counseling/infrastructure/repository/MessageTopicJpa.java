@@ -21,4 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface MessageTopicJpa extends JpaRepository<MessageTopicEntity, MessageTopicEntity.Id> {}
+public interface MessageTopicJpa extends JpaRepository<MessageTopicEntity, MessageTopicEntity.Id> {
+
+    void deleteByTopicIdIn(java.util.Collection<UUID> topicIds);
+}

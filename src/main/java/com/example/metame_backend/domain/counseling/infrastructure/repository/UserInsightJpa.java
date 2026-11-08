@@ -24,4 +24,6 @@ import java.util.UUID;
 public interface UserInsightJpa extends JpaRepository<UserInsightEntity, UUID> {
 
     Optional<UserInsightEntity> findFirstByUserIdAndInsightTypeAndContent(UUID userId, InsightType type, String content);
+
+    List<UserInsightEntity> findByUserId(UUID userId);
 }

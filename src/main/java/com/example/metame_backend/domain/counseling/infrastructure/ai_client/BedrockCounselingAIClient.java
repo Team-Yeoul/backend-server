@@ -20,7 +20,7 @@ public class BedrockCounselingAIClient implements CounselingAIPort {
     private final BedrockClaudeClient bedrockClaudeClient;
 
     @Override
-    public String generateReply(List<Turn> history, ConversationStyle style) {
+    public String generateReply(List<Turn> history, ConversationStyle style, List<String> memories) {
         String prompt = """
                 %s
 
@@ -28,7 +28,7 @@ public class BedrockCounselingAIClient implements CounselingAIPort {
                 %s
 
                 위 대화의 마지막 사용자 메시지에 상담 파트너로서 답변만 출력하세요.
-                """.formatted(CounselingPrompt.system(style), CounselingPrompt.transcript(history));
+                """.formatted(CounselingPrompt.system(style, memories), CounselingPrompt.transcript(history));
         return bedrockClaudeClient.invoke(prompt, CounselingPrompt.MAX_TOKENS);
     }
 }

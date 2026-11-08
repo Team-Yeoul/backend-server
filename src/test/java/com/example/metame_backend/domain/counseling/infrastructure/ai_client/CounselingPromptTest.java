@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.counseling.domain.ConversationStyle;
 import com.example.metame_backend.domain.counseling.domain.ConversationStyle.FeedbackStyle;
 import com.example.metame_backend.domain.counseling.domain.ConversationStyle.SpeechLevel;
 import org.junit.jupiter.api.Test;
+import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -64,5 +65,31 @@ class CounselingPromptTest {
             directives.add(feedback.directive());
         }
         assertThat(directives).hasSize(SpeechLevel.values().length + FeedbackStyle.values().length);
+    }
+
+    @Test
+    void memorySectionIsOmittedWhenThereAreNoMemories() {
+        assertThat(CounselingPrompt.system(ConversationStyle.DEFAULT, List.of()))
+                .isEqualTo(CounselingPrompt.system(ConversationStyle.DEFAULT))
+                .doesNotContain("[참고할 사용자 기억]");
+    }
+
+    @Test
+    void memoriesAreListedAsUnconfirmedHints() {
+        String system = CounselingPrompt.system(ConversationStyle.DEFAULT,
+                List.of("상사 평가를 걱정하는 편이다", "주말에는 혼자 쉬고 싶어 한다"));
+
+        assertThat(system)
+                .contains("[참고할 사용자 기억]")
+                .contains("- 상사 평가를 걱정하는 편이다")
+                .contains("- 주말에는 혼자 쉬고 싶어 한다")
+                .contains("확정된 사실이 아닙니다");
+    }
+
+    @Test
+    void safetyRulesStayWhenMemoriesArePresent() {
+        String system = CounselingPrompt.system(ConversationStyle.DEFAULT, List.of("무언가"));
+
+        assertThat(system).contains("109");
     }
 }

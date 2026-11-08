@@ -10,6 +10,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelatio
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
+import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -149,5 +150,51 @@ class MemoryStoreAdapterTest {
         UserInsight loaded = store.findInsightById(i.insightId()).orElseThrow();
         assertThat(loaded.confidence()).isCloseTo(0.9, within(1e-9));
         assertThat(loaded.status()).isEqualTo(InsightStatus.CONTESTED);
+    }
+
+    @Test
+    void deletingAnInsightAlsoDeletesItsEvidence() {
+        UserInsight i = insight("지울 기억");
+        UUID group = UUID.randomUUID();
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), group,
+                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now));
+        UserInsight keep = insight("남는 기억");
+
+        store.deleteInsight(i.insightId());
+
+        assertThat(store.findInsightById(i.insightId())).isEmpty();
+        assertThat(store.findEvidence(i.insightId())).isEmpty();
+        assertThat(store.findInsightById(keep.insightId())).isPresent();
+    }
+
+    @Test
+    void accountDeletionRemovesOnlyThatUsersDerivatives() {
+        UserTopic topic = topic("내 주제", TopicStatus.ACTIVE);
+        UserTopic child = topic("내 하위 주제", TopicStatus.ACTIVE);
+        store.saveRelation(new TopicRelation(UUID.randomUUID(), topic.topicId(), child.topicId(),
+                RelationType.SUBTOPIC, 0.8, "x", "analysis-v1", now));
+        UUID message = UUID.randomUUID();
+        store.linkMessageTopic(message, topic.topicId(), 1.0);
+        UserInsight mine = insight("내 기억");
+        UUID group = UUID.randomUUID();
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), mine.insightId(), UUID.randomUUID(), group,
+                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now));
+
+        // 다른 사용자의 데이터
+        UUID other = UUID.randomUUID();
+        UserTopic theirTopic = store.saveTopic(new UserTopic(UUID.randomUUID(), other, "남의 주제", null,
+                TopicStatus.ACTIVE, null, "analysis-v1", now, now, now, now));
+        UserInsight theirs = store.saveInsight(new UserInsight(UUID.randomUUID(), other, InsightType.FACT, "남의 기억",
+                0.5, 0, InsightStatus.ACTIVE, "analysis-v1", now, now, now, now));
+
+        store.deleteAllForUser(userId);
+
+        assertThat(store.findInsightById(mine.insightId())).isEmpty();
+        assertThat(store.findEvidence(mine.insightId())).isEmpty();
+        assertThat(store.findActiveTopics(userId)).isEmpty();
+        assertThat(store.findTopic(topic.topicId())).isEmpty();
+        assertThat(store.findRelation(topic.topicId(), child.topicId(), RelationType.SUBTOPIC)).isEmpty();
+        assertThat(store.findTopic(theirTopic.topicId())).isPresent();
+        assertThat(store.findInsightById(theirs.insightId())).isPresent();
     }
 }

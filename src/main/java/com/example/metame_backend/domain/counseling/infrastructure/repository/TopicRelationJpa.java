@@ -26,6 +26,10 @@ public interface TopicRelationJpa extends JpaRepository<TopicRelationEntity, UUI
     Optional<TopicRelationEntity> findByFromTopicIdAndToTopicIdAndRelationType(UUID fromTopicId, UUID toTopicId,
                                                                                RelationType relationType);
 
+    void deleteByFromTopicIdIn(java.util.Collection<UUID> topicIds);
+
+    void deleteByToTopicIdIn(java.util.Collection<UUID> topicIds);
+
     @Query("select r from TopicRelationEntity r where r.relationType = :type and r.fromTopicId in "
             + "(select t.topicId from UserTopicEntity t where t.userId = :userId)")
     List<TopicRelationEntity> findByTypeForUser(@Param("type") RelationType type, @Param("userId") UUID userId);

@@ -446,6 +446,16 @@ class MemoryAnalysisServiceTest {
         @Override public List<InsightEvidence> findEvidence(UUID insightId) {
             return evidence.stream().filter(e -> e.insightId().equals(insightId)).toList();
         }
+        @Override public List<UserInsight> findInsightsByUser(UUID userId) {
+            return insights.values().stream().filter(i -> i.userId().equals(userId)).toList();
+        }
+        @Override public void deleteInsight(UUID insightId) {
+            insights.remove(insightId);
+            evidence.removeIf(e -> e.insightId().equals(insightId));
+        }
+        @Override public void deleteAllForUser(UUID userId) {
+            insights.values().removeIf(i -> i.userId().equals(userId));
+        }
         @Override public long countEvidenceInGroup(UUID insightId, UUID groupId) {
             return evidence.stream().filter(e -> e.insightId().equals(insightId)
                     && groupId.equals(e.independenceGroupId())).count();

@@ -3,6 +3,8 @@ package com.example.metame_backend.domain.counseling.application.service;
 import com.example.metame_backend.domain.counseling.application.port.in.ChatBranchUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GenerateCounselingReplyUseCase.ReplyStatus;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase.RetrievedMemory;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
@@ -24,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -36,6 +39,7 @@ class CounselingReplyServiceTest {
     @Mock ChatBranchUseCase chatBranches;
     @Mock CounselingAIPort counselingAI;
     @Mock UserStylePort userStyles;
+    @Mock MemoryRetrievalUseCase memories;
     CounselingReplyService service;
     final UUID userId = UUID.randomUUID();
     final UUID sessionId = UUID.randomUUID();
@@ -43,7 +47,37 @@ class CounselingReplyServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles);
+        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories);
+    }
+
+    @Test
+    void retrievedMemoriesArePassedToTheReplyWithTheLatestUserMessageAsQuery() {
+        var user = result(ChatRole.USER, "회사 일이 너무 힘들어");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "회사 일이 너무 힘들어")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        given(memories.retrieve(userId, "회사 일이 너무 힘들어", CounselingReplyService.MAX_RECALLED_MEMORIES))
+                .willReturn(List.of(new RetrievedMemory("상사 평가를 걱정하는 편이다", null, 0.8, 0.5)));
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답")).willReturn(result(ChatRole.ASSISTANT, "답"));
+
+        service.sendUserMessage(userId, sessionId, branchId, "회사 일이 너무 힘들어");
+
+        verify(counselingAI).generateReply(any(), any(), eq(List.of("상사 평가를 걱정하는 편이다")));
+    }
+
+    @Test
+    void memoryRecallFailureStillProducesAReplyWithoutMemories() {
+        var user = result(ChatRole.USER, "hi");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "hi")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        given(memories.retrieve(any(), any(), anyInt())).willThrow(new RuntimeException("db down"));
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답")).willReturn(result(ChatRole.ASSISTANT, "답"));
+
+        var result = service.sendUserMessage(userId, sessionId, branchId, "hi");
+
+        assertThat(result.replyStatus()).isEqualTo(ReplyStatus.CREATED);
+        verify(counselingAI).generateReply(any(), any(), eq(List.of()));
     }
 
     @Test
@@ -52,7 +86,7 @@ class CounselingReplyServiceTest {
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "요즘 자꾸 미뤄요")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId))
                 .willReturn(List.of(result(ChatRole.USER, "안녕"), result(ChatRole.ASSISTANT, "안녕하세요"), user));
-        given(counselingAI.generateReply(any(), any())).willReturn("  어떤 일을 미루게 되나요?  ");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("  어떤 일을 미루게 되나요?  ");
         var assistant = result(ChatRole.ASSISTANT, "어떤 일을 미루게 되나요?");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "어떤 일을 미루게 되나요?"))
                 .willReturn(assistant);
@@ -64,7 +98,7 @@ class CounselingReplyServiceTest {
         verify(counselingAI).generateReply(eq(List.of(
                 new CounselingAIPort.Turn(ChatRole.USER, "안녕"),
                 new CounselingAIPort.Turn(ChatRole.ASSISTANT, "안녕하세요"),
-                new CounselingAIPort.Turn(ChatRole.USER, "요즘 자꾸 미뤄요"))), any());
+                new CounselingAIPort.Turn(ChatRole.USER, "요즘 자꾸 미뤄요"))), any(), any());
     }
 
     @Test
@@ -72,7 +106,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "hi");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "hi")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(counselingAI.generateReply(any(), any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+        given(counselingAI.generateReply(any(), any(), any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
 
         var result = service.sendUserMessage(userId, sessionId, branchId, "hi");
 
@@ -89,7 +123,7 @@ class CounselingReplyServiceTest {
         assertThatThrownBy(() -> service.replyToLatest(userId, sessionId, branchId))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
-        verify(counselingAI, never()).generateReply(any(), any());
+        verify(counselingAI, never()).generateReply(any(), any(), any());
         verify(chatMessages, never()).sendMessage(any(), any(), any(), eq(ChatRole.ASSISTANT), any());
     }
 
@@ -99,7 +133,7 @@ class CounselingReplyServiceTest {
         var answer = result(ChatRole.ASSISTANT, "안녕하세요");
         var later = result(ChatRole.USER, "나중 질문");
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(first, answer, later));
-        given(counselingAI.generateReply(any(), any())).willReturn("  다른 답변  ");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("  다른 답변  ");
         var saved = result(ChatRole.ASSISTANT, "다른 답변");
         given(chatBranches.createRegenerationBranch(userId, sessionId, first.message().getMessageId(), "다른 답변"))
                 .willReturn(new ChatBranchUseCase.RegenerationResult(null, saved));
@@ -107,7 +141,7 @@ class CounselingReplyServiceTest {
         var reply = service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId());
 
         assertThat(reply).isEqualTo(saved);
-        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "안녕"))), any());
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "안녕"))), any(), any());
         verify(chatBranches).createRegenerationBranch(userId, sessionId, first.message().getMessageId(), "다른 답변");
     }
 
@@ -116,7 +150,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "질문");
         var answer = result(ChatRole.ASSISTANT, "답");
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
-        given(counselingAI.generateReply(any(), any())).willThrow(new RuntimeException("LLM down"));
+        given(counselingAI.generateReply(any(), any(), any())).willThrow(new RuntimeException("LLM down"));
 
         assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId()))
                 .isInstanceOf(RuntimeException.class);
@@ -128,7 +162,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "질문");
         var answer = result(ChatRole.ASSISTANT, "답");
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
-        given(counselingAI.generateReply(any(), any())).willReturn("  ");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("  ");
 
         assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId()))
                 .isInstanceOf(BusinessException.class)
@@ -147,7 +181,7 @@ class CounselingReplyServiceTest {
         var target = result(ChatRole.ASSISTANT, "old reply");
         history.add(target);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(history);
-        given(counselingAI.generateReply(any(), any())).willReturn("새 답");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("새 답");
         given(chatBranches.createRegenerationBranch(any(), any(), any(), any()))
                 .willReturn(new ChatBranchUseCase.RegenerationResult(null, result(ChatRole.ASSISTANT, "새 답")));
 
@@ -155,7 +189,7 @@ class CounselingReplyServiceTest {
 
         verify(counselingAI).generateReply(argThat(turns -> turns.size() == CounselingLimits.MAX_HISTORY
                 && turns.get(turns.size() - 1).role() == ChatRole.USER
-                && turns.get(0).content().equals("m4")), any());
+                && turns.get(0).content().equals("m4")), any(), any());
         verify(chatBranches).createRegenerationBranch(userId, sessionId, history.get(23).message().getMessageId(), "새 답");
     }
 
@@ -164,13 +198,13 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "첫 질문");
         var answer = result(ChatRole.ASSISTANT, "첫 답");
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
-        given(counselingAI.generateReply(any(), any())).willReturn("새 첫 답");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("새 첫 답");
         given(chatBranches.createRegenerationBranch(any(), any(), any(), any()))
                 .willReturn(new ChatBranchUseCase.RegenerationResult(null, result(ChatRole.ASSISTANT, "새 첫 답")));
 
         service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId());
 
-        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "첫 질문"))), any());
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "첫 질문"))), any(), any());
         verify(chatBranches).createRegenerationBranch(userId, sessionId, user.message().getMessageId(), "새 첫 답");
     }
 
@@ -182,7 +216,7 @@ class CounselingReplyServiceTest {
         assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, user.message().getMessageId()))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
-        verify(counselingAI, never()).generateReply(any(), any());
+        verify(counselingAI, never()).generateReply(any(), any(), any());
         verify(chatBranches, never()).createRegenerationBranch(any(), any(), any(), any());
     }
 
@@ -193,7 +227,7 @@ class CounselingReplyServiceTest {
 
         assertThatThrownBy(() -> service.regenerateReply(userId, sessionId, branchId, orphan.message().getMessageId()))
                 .isInstanceOf(BusinessException.class);
-        verify(counselingAI, never()).generateReply(any(), any());
+        verify(counselingAI, never()).generateReply(any(), any(), any());
     }
 
     @Test
@@ -214,13 +248,13 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "질문");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "질문")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(counselingAI.generateReply(any(), any())).willReturn("답");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답"))
                 .willReturn(result(ChatRole.ASSISTANT, "답"));
 
         service.sendUserMessage(userId, sessionId, branchId, "질문");
 
-        verify(counselingAI).generateReply(any(), eq(style));
+        verify(counselingAI).generateReply(any(), eq(style), any());
     }
 
     @Test
@@ -230,13 +264,13 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "질문");
         var answer = result(ChatRole.ASSISTANT, "답");
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user, answer));
-        given(counselingAI.generateReply(any(), any())).willReturn("새 답");
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("새 답");
         given(chatBranches.createRegenerationBranch(any(), any(), any(), any()))
                 .willReturn(new ChatBranchUseCase.RegenerationResult(null, result(ChatRole.ASSISTANT, "새 답")));
 
         service.regenerateReply(userId, sessionId, branchId, answer.message().getMessageId());
 
-        verify(counselingAI).generateReply(any(), eq(style));
+        verify(counselingAI).generateReply(any(), eq(style), any());
     }
 
     private ChatMessageResult result(ChatRole role, String content) {

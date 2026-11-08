@@ -13,7 +13,7 @@ public final class MemoryMath {
      * 안정성 계산에서 지속성이 최대가 되는 근거 수. 문헌 근거를 찾지 못한 설계 기본값이다.
      * §89 평가 데이터셋으로 조정해야 한다.
      */
-    static final int PERSISTENCE_SATURATION = 5;
+    public static final int PERSISTENCE_SATURATION = 5;
 
     private MemoryMath() {}
 

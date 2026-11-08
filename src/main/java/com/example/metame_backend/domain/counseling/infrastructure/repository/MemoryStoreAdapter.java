@@ -154,6 +154,42 @@ public class MemoryStoreAdapter implements MemoryStorePort {
         return evidences.countByInsightIdAndIndependenceGroupId(insightId, groupId);
     }
 
+    @Override
+    public List<UserInsight> findInsightsByUser(UUID userId) {
+        return insights.findByUserId(userId).stream().map(MemoryStoreAdapter::toDomain).toList();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteInsight(UUID insightId) {
+        evidences.deleteByInsightId(insightId);
+        insights.deleteById(insightId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteAllForUser(UUID userId) {
+        List<UUID> insightIds = insights.findByUserId(userId).stream().map(UserInsightEntity::getInsightId).toList();
+        for (UUID insightId : insightIds) {
+            evidences.deleteByInsightId(insightId);
+        }
+        insights.deleteAll(insights.findByUserId(userId));
+        List<UUID> topicIds = topics.findByUserIdAndStatus(userId, TopicStatus.ACTIVE).stream()
+                .map(UserTopicEntity::getTopicId).toList();
+        List<UUID> allTopicIds = new java.util.ArrayList<>(topicIds);
+        allTopicIds.addAll(topics.findByUserIdAndStatus(userId, TopicStatus.MERGED).stream()
+                .map(UserTopicEntity::getTopicId).toList());
+        allTopicIds.addAll(topics.findByUserIdAndStatus(userId, TopicStatus.ARCHIVED).stream()
+                .map(UserTopicEntity::getTopicId).toList());
+        if (!allTopicIds.isEmpty()) {
+            relations.deleteByFromTopicIdIn(allTopicIds);
+            relations.deleteByToTopicIdIn(allTopicIds);
+            messageTopics.deleteByTopicIdIn(allTopicIds);
+            occurrences.deleteByTopicIdIn(allTopicIds);
+        }
+        topics.deleteAll(topics.findAllById(allTopicIds));
+    }
+
     static UserTopic toDomain(UserTopicEntity e) {
         return new UserTopic(e.getTopicId(), e.getUserId(), e.getTitle(), e.getSummary(), e.getStatus(),
                 e.getMergedIntoTopicId(), e.getAnalysisVersion(), e.getFirstObservedAt(), e.getLastObservedAt(),

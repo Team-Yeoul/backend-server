@@ -1,0 +1,151 @@
+package com.example.metame_backend.domain.counseling.application.service;
+
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
+import com.example.metame_backend.domain.counseling.domain.analysis.MemoryMath;
+import com.example.metame_backend.domain.counseling.domain.analysis.QueryClassifier;
+import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 검색 점수 R = w1·유사도 + w2·그래프 + w3·신뢰도 + w4·현재성 + w5·질문 유형 적합도 + w6·근거 품질 (§44).
+ * 선택은 MMR 방식으로 한다: λ·관련도 - (1-λ)·이미 고른 기억과의 유사도 (§46).
+ *
+ * 한계: 유사도는 문자 두 글자 조각의 겹침이다(임베딩 아님). 그래프 점수는 인사이트와 주제가 아직 연결되어 있지 않아 0이다.
+ * 가중치와 λ는 설계 기본값이다. 문헌 근거가 없으므로 §89 평가로 조정해야 한다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MemoryRetrievalService implements MemoryRetrievalUseCase {
+
+    static final double W_SIMILARITY = 0.35;
+    static final double W_GRAPH = 0.10;
+    static final double W_CONFIDENCE = 0.20;
+    static final double W_CURRENTNESS = 0.20;
+    static final double W_AFFINITY = 0.10;
+    static final double W_EVIDENCE = 0.05;
+    static final double MMR_LAMBDA = 0.7;
+
+    private final MemoryStorePort store;
+
+    @Override
+    public List<RetrievedMemory> retrieve(UUID userId, String query, int limit) {
+        if (limit <= 0 || query == null || query.isBlank()) {
+            return List.of();
+        }
+        QueryType queryType = QueryClassifier.classify(query);
+        LocalDateTime now = LocalDateTime.now();
+        List<Candidate> candidates = new ArrayList<>();
+        for (UserInsight insight : store.findInsightsByUser(userId)) {
+            if (insight.status() != InsightStatus.ACTIVE && insight.status() != InsightStatus.CONTESTED) {
+                continue;
+            }
+            double similarity = similarity(query, insight.content());
+            // 질문과 겹치는 단서가 없으면 일반 대화 질문에서만 후보가 된다
+            if (similarity == 0 && queryType != QueryType.SELF_UNDERSTANDING && queryType != QueryType.OPEN_CONVERSATION) {
+                continue;
+            }
+            candidates.add(new Candidate(insight, similarity, score(insight, similarity, queryType, now)));
+        }
+        return select(candidates, limit);
+    }
+
+    double score(UserInsight insight, double similarity, QueryType queryType, LocalDateTime now) {
+        LocalDateTime anchor = insight.lastReinforcedAt() != null ? insight.lastReinforcedAt() : insight.createdAt();
+        double ageDays = Duration.between(anchor, now).toMinutes() / 1440.0;
+        double currentness = MemoryMath.currentness(ageDays);
+        double evidenceQuality = Math.min(1.0, (double) store.findEvidence(insight.insightId()).size()
+                / MemoryMath.PERSISTENCE_SATURATION);
+        double graph = 0; // 인사이트-주제 연결이 생기면 그래프 관련도를 넣는다
+        return W_SIMILARITY * similarity
+                + W_GRAPH * graph
+                + W_CONFIDENCE * insight.confidence()
+                + W_CURRENTNESS * currentness
+                + W_AFFINITY * affinity(queryType, insight.insightType())
+                + W_EVIDENCE * evidenceQuality;
+    }
+
+    /** 질문 유형과 기억 종류가 잘 맞는지 (§43 유형별 선호). 0~1. */
+    static double affinity(QueryType queryType, InsightType type) {
+        return switch (queryType) {
+            case SELF_UNDERSTANDING -> type == InsightType.VALUE || type == InsightType.PREFERENCE
+                    || type == InsightType.PATTERN ? 1.0 : 0.5;
+            case CURRENT_STATE -> type == InsightType.UNCERTAINTY || type == InsightType.CHANGE
+                    || type == InsightType.AMBIVALENCE ? 1.0 : 0.5;
+            case EXACT_RECALL -> type == InsightType.FACT ? 1.0 : 0.3;
+            case RELATION_REASONING -> type == InsightType.PATTERN || type == InsightType.CHANGE ? 1.0 : 0.5;
+            case OPEN_CONVERSATION -> 0.5;
+        };
+    }
+
+    /** MMR 선택 (§46). */
+    private List<RetrievedMemory> select(List<Candidate> candidates, int limit) {
+        List<Candidate> remaining = new ArrayList<>(candidates);
+        List<Candidate> chosen = new ArrayList<>();
+        while (chosen.size() < limit && !remaining.isEmpty()) {
+            Candidate best = null;
+            double bestValue = Double.NEGATIVE_INFINITY;
+            for (Candidate c : remaining) {
+                double redundancy = 0;
+                for (Candidate picked : chosen) {
+                    redundancy = Math.max(redundancy, bigramOverlap(c.insight().content(), picked.insight().content()));
+                }
+                double value = MMR_LAMBDA * c.score() - (1 - MMR_LAMBDA) * redundancy;
+                if (value > bestValue) {
+                    bestValue = value;
+                    best = c;
+                }
+            }
+            chosen.add(best);
+            remaining.remove(best);
+        }
+        return chosen.stream()
+                .map(c -> new RetrievedMemory(c.insight().content(), c.insight().insightType(),
+                        c.insight().confidence(), c.score()))
+                .toList();
+    }
+
+    static double similarity(String query, String content) {
+        return bigramOverlap(query, content);
+    }
+
+    /** 문자 두 글자 조각의 Jaccard 유사도. 띄어쓰기와 대소문자는 무시한다. */
+    static double bigramOverlap(String a, String b) {
+        Set<String> left = bigrams(a);
+        Set<String> right = bigrams(b);
+        if (left.isEmpty() || right.isEmpty()) {
+            return 0;
+        }
+        Set<String> intersection = new HashSet<>(left);
+        intersection.retainAll(right);
+        Set<String> union = new HashSet<>(left);
+        union.addAll(right);
+        return (double) intersection.size() / union.size();
+    }
+
+    static Set<String> bigrams(String text) {
+        String compact = text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        Set<String> grams = new HashSet<>();
+        for (int i = 0; i + 1 < compact.length(); i++) {
+            grams.add(compact.substring(i, i + 2));
+        }
+        return grams;
+    }
+
+    private record Candidate(UserInsight insight, double similarity, double score) {}
+}

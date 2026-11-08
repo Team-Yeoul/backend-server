@@ -35,4 +35,11 @@ public interface MemoryStorePort {
     InsightEvidence saveEvidence(InsightEvidence evidence);
     List<InsightEvidence> findEvidence(UUID insightId);
     long countEvidenceInGroup(UUID insightId, UUID groupId);
+
+    /** 사용자의 모든 인사이트 (상태 무관). */
+    List<UserInsight> findInsightsByUser(UUID userId);
+    /** 인사이트와 그 근거를 함께 지운다 (§86). */
+    void deleteInsight(UUID insightId);
+    /** 사용자의 기억 파생 데이터 전부를 지운다 (계정 탈퇴, §86). */
+    void deleteAllForUser(UUID userId);
 }

@@ -26,4 +26,6 @@ public interface InsightEvidenceJpa extends JpaRepository<InsightEvidenceEntity,
     List<InsightEvidenceEntity> findByInsightId(UUID insightId);
 
     long countByInsightIdAndIndependenceGroupId(UUID insightId, UUID independenceGroupId);
+
+    void deleteByInsightId(UUID insightId);
 }
