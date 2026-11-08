@@ -11,7 +11,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvide
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,22 +36,32 @@ import java.util.UUID;
  * 가중치와 λ는 설계 기본값이다. 문헌 근거가 없으므로 §89 평가로 조정해야 한다.
  */
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MemoryRetrievalService implements MemoryRetrievalUseCase {
 
-    static final double W_SIMILARITY = 0.35;
-    static final double W_GRAPH = 0.10;
-    static final double W_CONFIDENCE = 0.20;
-    static final double W_CURRENTNESS = 0.20;
-    static final double W_AFFINITY = 0.10;
-    static final double W_EVIDENCE = 0.05;
+    /** 검색 점수 가중치 (§44). 기본값은 {@link #DEFAULT_WEIGHTS}. */
+    public record Weights(double similarity, double graph, double confidence, double currentness,
+                          double affinity, double evidence) {}
+
+    public static final Weights DEFAULT_WEIGHTS = new Weights(0.35, 0.10, 0.20, 0.20, 0.10, 0.05);
     static final double MMR_LAMBDA = 0.7;
     static final int BEAM_WIDTH = 5;
     static final int MAX_HOPS = 2;
     static final double HOP_DECAY = 0.5;
 
     private final MemoryStorePort store;
+    private final Weights weights;
+
+    @Autowired
+    public MemoryRetrievalService(MemoryStorePort store) {
+        this(store, DEFAULT_WEIGHTS);
+    }
+
+    /** 가중치를 바꿔 평가할 때 쓴다. 운영 경로는 기본 가중치 생성자를 쓴다. */
+    MemoryRetrievalService(MemoryStorePort store, Weights weights) {
+        this.store = store;
+        this.weights = weights;
+    }
 
     @Override
     public List<RetrievedMemory> retrieve(UUID userId, String query, int limit) {
@@ -84,12 +94,12 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
         double currentness = MemoryMath.currentness(ageDays);
         double evidenceQuality = Math.min(1.0, (double) store.findEvidence(insight.insightId()).size()
                 / MemoryMath.PERSISTENCE_SATURATION);
-        return W_SIMILARITY * similarity
-                + W_GRAPH * graph
-                + W_CONFIDENCE * insight.confidence()
-                + W_CURRENTNESS * currentness
-                + W_AFFINITY * affinity(queryType, insight.insightType())
-                + W_EVIDENCE * evidenceQuality;
+        return weights.similarity() * similarity
+                + weights.graph() * graph
+                + weights.confidence() * insight.confidence()
+                + weights.currentness() * currentness
+                + weights.affinity() * affinity(queryType, insight.insightType())
+                + weights.evidence() * evidenceQuality;
     }
 
     /** 인사이트의 근거 메시지가 속한 주제들 중 가장 강하게 활성화된 값 (§44 그래프 관련도). */
