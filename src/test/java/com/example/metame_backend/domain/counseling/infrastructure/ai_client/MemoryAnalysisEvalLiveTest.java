@@ -158,7 +158,7 @@ class MemoryAnalysisEvalLiveTest {
                 }
             }
             System.out.println("[" + c.name() + "] insights=" + got.stream()
-                    .map(i -> i.type() + "/" + i.polarity() + "@" + i.messageIndex()).toList()
+                    .map(i -> i.type() + "/" + i.polarity() + "@" + i.messageIndex() + "~" + i.explicitness()).toList()
                     + " relations=" + result.relations().stream().map(RelationCandidate::type).toList());
         }
 

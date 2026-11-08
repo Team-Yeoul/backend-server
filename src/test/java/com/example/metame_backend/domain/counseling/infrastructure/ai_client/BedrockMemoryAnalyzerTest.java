@@ -1,6 +1,7 @@
 package com.example.metame_backend.domain.counseling.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.AnalyzedMessage;
+import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.InsightCandidate;
 import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
@@ -186,5 +187,35 @@ class BedrockMemoryAnalyzerTest {
                 .contains("[2] 사용자: 보고서요")
                 .contains("\"사용자\" 발화의 인덱스입니다")
                 .contains("PATTERN");
+    }
+
+    @Test
+    void onlyTheMostExplicitInsightSurvivesWhenOneUtteranceYieldsSeveral() {
+        // 프롬프트 규칙 3(발화당 최대 1개)을 모델이 어기는 경우를 코드에서 막는다
+        String json = """
+                {"topics":[],
+                 "insights":[
+                   {"type":"VALUE","content":"가족을 중요하게 여김","polarity":"SUPPORT","explicitness":1.0,"messageIndex":0,"quote":"요요"},
+                   {"type":"PATTERN","content":"주말마다 집에 감","polarity":"SUPPORT","explicitness":0.9,"messageIndex":0,"quote":"요요"}],
+                 "relations":[]}
+                """;
+        List<AnalyzedMessage> input = List.of(new AnalyzedMessage(0, UUID.randomUUID(), true, "요요"));
+
+        var result = analyzer.parse(json, input);
+
+        assertThat(result.insights()).singleElement()
+                .satisfies(i -> assertThat(i.type())
+                        .isEqualTo(com.example.metame_backend.domain.counseling.domain.analysis.InsightType.VALUE));
+    }
+
+    @Test
+    void keepsOneInsightPerUtteranceAndAllInsightsOnDifferentUtterances() {
+        var kept = BedrockMemoryAnalyzer.keepOnePerUtterance(List.of(
+                new InsightCandidate(InsightType.FACT, "a", EvidencePolarity.SUPPORT, 0.5, 0),
+                new InsightCandidate(InsightType.PATTERN, "b", EvidencePolarity.SUPPORT, 0.5, 0),
+                new InsightCandidate(InsightType.VALUE, "c", EvidencePolarity.SUPPORT, 0.3, 1)));
+
+        // 같은 명시성이면 먼저 나온 것을 남기고, 다른 발화의 인사이트는 그대로 둔다
+        assertThat(kept).extracting(InsightCandidate::content).containsExactly("a", "c");
     }
 }

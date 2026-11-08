@@ -12,7 +12,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 배치 대화를 Bedrock(서울 리전 모델)으로 분석해 주제·인사이트·관계 후보를 뽑는다.
@@ -100,7 +102,17 @@ public class BedrockMemoryAnalyzer implements MemoryAnalyzerPort {
             insights.add(new InsightCandidate(type, content, polarity, clamp01(node.path("explicitness").asDouble(0)),
                     index.asInt()));
         }
-        return insights;
+        return keepOnePerUtterance(insights);
+    }
+
+    // 프롬프트 규칙 3: 한 발화에서는 인사이트를 최대 1개만 만든다. 모델이 어기면 명시성이 가장 높은 것만 남긴다(같으면 먼저 나온 것).
+    static List<InsightCandidate> keepOnePerUtterance(List<InsightCandidate> candidates) {
+        Map<Integer, InsightCandidate> best = new LinkedHashMap<>();
+        for (InsightCandidate candidate : candidates) {
+            best.merge(candidate.messageIndex(), candidate,
+                    (kept, challenger) -> challenger.explicitness() > kept.explicitness() ? challenger : kept);
+        }
+        return new ArrayList<>(best.values());
     }
 
     static boolean isGrounded(String quote, AnalyzedMessage message) {
