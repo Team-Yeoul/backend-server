@@ -7,7 +7,10 @@ import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.MemoryMath;
 import com.example.metame_backend.domain.counseling.domain.analysis.QueryClassifier;
 import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,7 +31,8 @@ import java.util.UUID;
  * 검색 점수 R = w1·유사도 + w2·그래프 + w3·신뢰도 + w4·현재성 + w5·질문 유형 적합도 + w6·근거 품질 (§44).
  * 선택은 MMR 방식으로 한다: λ·관련도 - (1-λ)·이미 고른 기억과의 유사도 (§46).
  *
- * 한계: 유사도는 문자 두 글자 조각의 겹침이다(임베딩 아님). 그래프 점수는 인사이트와 주제가 아직 연결되어 있지 않아 0이다.
+ * 한계: 유사도는 문자 두 글자 조각의 겹침이다(임베딩 아님). 그래프 점수는 근거 메시지의 주제가 빔 탐색으로 얼마나 활성화됐는지다.
+ * 사용자 진술 근거에는 메시지가 없으므로 그래프 점수가 없다.
  * 가중치와 λ는 설계 기본값이다. 문헌 근거가 없으므로 §89 평가로 조정해야 한다.
  */
 @Service
@@ -40,6 +47,9 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
     static final double W_AFFINITY = 0.10;
     static final double W_EVIDENCE = 0.05;
     static final double MMR_LAMBDA = 0.7;
+    static final int BEAM_WIDTH = 5;
+    static final int MAX_HOPS = 2;
+    static final double HOP_DECAY = 0.5;
 
     private final MemoryStorePort store;
 
@@ -50,6 +60,7 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
         }
         QueryType queryType = QueryClassifier.classify(query);
         LocalDateTime now = LocalDateTime.now();
+        Map<UUID, Double> activation = activate(store.findActiveTopics(userId), store.findRelationsByUser(userId), query);
         List<Candidate> candidates = new ArrayList<>();
         for (UserInsight insight : store.findInsightsByUser(userId)) {
             if (insight.status() != InsightStatus.ACTIVE && insight.status() != InsightStatus.CONTESTED) {
@@ -57,27 +68,96 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
             }
             double similarity = similarity(query, insight.content());
             // 질문과 겹치는 단서가 없으면 일반 대화 질문에서만 후보가 된다
-            if (similarity == 0 && queryType != QueryType.SELF_UNDERSTANDING && queryType != QueryType.OPEN_CONVERSATION) {
+            double graph = graphScore(insight, activation);
+            if (similarity == 0 && graph == 0 && queryType != QueryType.SELF_UNDERSTANDING
+                    && queryType != QueryType.OPEN_CONVERSATION) {
                 continue;
             }
-            candidates.add(new Candidate(insight, similarity, score(insight, similarity, queryType, now)));
+            candidates.add(new Candidate(insight, similarity, score(insight, similarity, graph, queryType, now)));
         }
         return select(candidates, limit);
     }
 
-    double score(UserInsight insight, double similarity, QueryType queryType, LocalDateTime now) {
+    double score(UserInsight insight, double similarity, double graph, QueryType queryType, LocalDateTime now) {
         LocalDateTime anchor = insight.lastReinforcedAt() != null ? insight.lastReinforcedAt() : insight.createdAt();
         double ageDays = Duration.between(anchor, now).toMinutes() / 1440.0;
         double currentness = MemoryMath.currentness(ageDays);
         double evidenceQuality = Math.min(1.0, (double) store.findEvidence(insight.insightId()).size()
                 / MemoryMath.PERSISTENCE_SATURATION);
-        double graph = 0; // 인사이트-주제 연결이 생기면 그래프 관련도를 넣는다
         return W_SIMILARITY * similarity
                 + W_GRAPH * graph
                 + W_CONFIDENCE * insight.confidence()
                 + W_CURRENTNESS * currentness
                 + W_AFFINITY * affinity(queryType, insight.insightType())
                 + W_EVIDENCE * evidenceQuality;
+    }
+
+    /** 인사이트의 근거 메시지가 속한 주제들 중 가장 강하게 활성화된 값 (§44 그래프 관련도). */
+    private double graphScore(UserInsight insight, Map<UUID, Double> activation) {
+        if (activation.isEmpty()) {
+            return 0;
+        }
+        double best = 0;
+        for (InsightEvidence evidence : store.findEvidence(insight.insightId())) {
+            if (evidence.messageId() == null) {
+                continue;
+            }
+            for (UUID topicId : store.findTopicIdsByMessage(evidence.messageId())) {
+                best = Math.max(best, activation.getOrDefault(topicId, 0.0));
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 질문과 제목이 겹치는 주제에서 시작해 관계를 따라 퍼지는 빔 탐색 (§45).
+     * 매 단계 상위 BEAM_WIDTH개만 이어가고, 방문한 주제는 다시 넣지 않는다. 한 단계 갈 때마다 HOP_DECAY를 곱한다.
+     * 관계의 방향은 무시한다. 방향이 의미를 바꾸는지는 §89 평가로 확인해야 한다.
+     */
+    static Map<UUID, Double> activate(List<UserTopic> topics, List<TopicRelation> relations, String query) {
+        Map<UUID, Double> seeds = new HashMap<>();
+        for (UserTopic topic : topics) {
+            double sim = similarity(query, topic.title());
+            if (sim > 0) {
+                seeds.put(topic.topicId(), sim);
+            }
+        }
+        Map<UUID, Double> beam = top(seeds);
+        Map<UUID, Double> activation = new HashMap<>(beam);
+        Set<UUID> visited = new HashSet<>(beam.keySet());
+        Map<UUID, List<UUID>> adjacency = adjacency(relations);
+        for (int hop = 1; hop <= MAX_HOPS && !beam.isEmpty(); hop++) {
+            Map<UUID, Double> next = new HashMap<>();
+            for (Map.Entry<UUID, Double> entry : beam.entrySet()) {
+                for (UUID neighbor : adjacency.getOrDefault(entry.getKey(), List.of())) {
+                    if (!visited.contains(neighbor)) {
+                        next.merge(neighbor, entry.getValue() * HOP_DECAY, Math::max);
+                    }
+                }
+            }
+            beam = top(next);
+            visited.addAll(beam.keySet());
+            beam.forEach((id, value) -> activation.merge(id, value, Math::max));
+        }
+        return activation;
+    }
+
+    private static Map<UUID, Double> top(Map<UUID, Double> scores) {
+        Map<UUID, Double> kept = new LinkedHashMap<>();
+        scores.entrySet().stream()
+                .sorted(Map.Entry.<UUID, Double>comparingByValue().reversed())
+                .limit(BEAM_WIDTH)
+                .forEach(e -> kept.put(e.getKey(), e.getValue()));
+        return kept;
+    }
+
+    private static Map<UUID, List<UUID>> adjacency(List<TopicRelation> relations) {
+        Map<UUID, List<UUID>> adjacency = new HashMap<>();
+        for (TopicRelation relation : relations) {
+            adjacency.computeIfAbsent(relation.fromTopicId(), k -> new ArrayList<>()).add(relation.toTopicId());
+            adjacency.computeIfAbsent(relation.toTopicId(), k -> new ArrayList<>()).add(relation.fromTopicId());
+        }
+        return adjacency;
     }
 
     /** 질문 유형과 기억 종류가 잘 맞는지 (§43 유형별 선호). 0~1. */

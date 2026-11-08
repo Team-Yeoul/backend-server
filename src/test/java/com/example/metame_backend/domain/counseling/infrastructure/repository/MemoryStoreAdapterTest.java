@@ -211,4 +211,32 @@ class MemoryStoreAdapterTest {
             assertThat(e.messageId()).isNull();
         });
     }
+
+    @Test
+    void relationsByUserCoverEveryTypeAndExcludeOtherUsers() {
+        UserTopic a = topic("회사", TopicStatus.ACTIVE);
+        UserTopic b = topic("팀", TopicStatus.ACTIVE);
+        UUID other = UUID.randomUUID();
+        UserTopic theirs = store.saveTopic(new UserTopic(UUID.randomUUID(), other, "남의 주제", null,
+                TopicStatus.ACTIVE, null, "analysis-v1", now, now, now, now));
+        store.saveRelation(new TopicRelation(UUID.randomUUID(), a.topicId(), b.topicId(), RelationType.RELATED, 0.8,
+                "관련", "analysis-v1", now));
+        store.saveRelation(new TopicRelation(UUID.randomUUID(), theirs.topicId(), a.topicId(), RelationType.RELATED, 0.8,
+                "남", "analysis-v1", now));
+
+        assertThat(store.findRelationsByUser(userId)).singleElement()
+                .satisfies(r -> assertThat(r.fromTopicId()).isEqualTo(a.topicId()));
+    }
+
+    @Test
+    void topicIdsOfAMessageAreFoundForEachLink() {
+        UserTopic a = topic("회사", TopicStatus.ACTIVE);
+        UserTopic b = topic("팀", TopicStatus.ACTIVE);
+        UUID message = UUID.randomUUID();
+        store.linkMessageTopic(message, a.topicId(), 1.0);
+        store.linkMessageTopic(message, b.topicId(), 0.5);
+
+        assertThat(store.findTopicIdsByMessage(message)).containsExactlyInAnyOrder(a.topicId(), b.topicId());
+        assertThat(store.findTopicIdsByMessage(UUID.randomUUID())).isEmpty();
+    }
 }

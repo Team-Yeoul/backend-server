@@ -2,7 +2,13 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase.RetrievedMemory;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
+import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
@@ -13,10 +19,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -98,6 +107,77 @@ class MemoryRetrievalServiceTest {
     void bigramOverlapIgnoresSpacingAndCase() {
         assertThat(MemoryRetrievalService.bigramOverlap("Work Stress", "workstress")).isEqualTo(1.0);
         assertThat(MemoryRetrievalService.bigramOverlap("", "abc")).isEqualTo(0.0);
+    }
+
+    @Test
+    void activationDecaysPerHopAndStopsAtTwoHops() {
+        UserTopic a = topic("회사");
+        UserTopic b = topic("팀");
+        UserTopic c = topic("평가");
+        UserTopic d = topic("야근");
+        List<TopicRelation> relations = List.of(relation(a, b), relation(b, c), relation(c, d));
+
+        Map<UUID, Double> activation = MemoryRetrievalService.activate(List.of(a, b, c, d), relations, "회사 일");
+
+        // 질문과 제목이 겹치는 "회사"가 시작점(0.5)이고, 관계를 한 번 건널 때마다 0.5를 곱한다
+        assertThat(activation.get(a.topicId())).isCloseTo(0.5, within(1e-9));
+        assertThat(activation.get(b.topicId())).isCloseTo(0.25, within(1e-9));
+        assertThat(activation.get(c.topicId())).isCloseTo(0.125, within(1e-9));
+        assertThat(activation).doesNotContainKey(d.topicId());
+    }
+
+    @Test
+    void activationTerminatesOnCyclesAndDoesNotReVisitTopics() {
+        UserTopic a = topic("회사");
+        UserTopic b = topic("팀");
+        List<TopicRelation> relations = List.of(relation(a, b), relation(b, a), relation(a, b));
+
+        Map<UUID, Double> activation = MemoryRetrievalService.activate(List.of(a, b), relations, "회사 일");
+
+        assertThat(activation).containsOnlyKeys(a.topicId(), b.topicId());
+        assertThat(activation.get(a.topicId())).isCloseTo(0.5, within(1e-9));
+    }
+
+    @Test
+    void beamKeepsOnlyTheTopSeedsOfTheWidth() {
+        List<UserTopic> topics = new ArrayList<>();
+        for (String suffix : List.of("가", "나", "다", "라", "마", "바", "사")) {
+            topics.add(topic("회사" + suffix));
+        }
+
+        Map<UUID, Double> activation = MemoryRetrievalService.activate(topics, List.of(), "회사 일");
+
+        assertThat(activation).hasSize(MemoryRetrievalService.BEAM_WIDTH);
+    }
+
+    @Test
+    void insightWhoseEvidenceMessageSitsInAMatchingTopicRanksHigher() {
+        UserTopic work = topic("회사");
+        UUID linkedMessage = UUID.randomUUID();
+        UserInsight linked = insight("가나다", InsightType.UNCERTAINTY, InsightStatus.ACTIVE);
+        UserInsight unlinked = insight("라마바", InsightType.UNCERTAINTY, InsightStatus.ACTIVE);
+        when(store.findInsightsByUser(USER)).thenReturn(List.of(unlinked, linked));
+        when(store.findActiveTopics(USER)).thenReturn(List.of(work));
+        when(store.findEvidence(linked.insightId())).thenReturn(List.of(new InsightEvidence(UUID.randomUUID(),
+                linked.insightId(), linkedMessage, null, EvidencePolarity.SUPPORT, 1.0, 0.8, UUID.randomUUID(), 0.8,
+                NOW, null)));
+        when(store.findTopicIdsByMessage(linkedMessage)).thenReturn(List.of(work.topicId()));
+        when(store.findEvidence(unlinked.insightId())).thenReturn(List.of());
+
+        List<RetrievedMemory> result = service.retrieve(USER, "회사 일", 2);
+
+        assertThat(result.get(0).content()).isEqualTo("가나다");
+        assertThat(result.get(0).score()).isGreaterThan(result.get(1).score());
+    }
+
+    private UserTopic topic(String title) {
+        return new UserTopic(UUID.randomUUID(), USER, title, null, TopicStatus.ACTIVE, null, "analysis-v1",
+                NOW, NOW, NOW, NOW);
+    }
+
+    private TopicRelation relation(UserTopic from, UserTopic to) {
+        return new TopicRelation(UUID.randomUUID(), from.topicId(), to.topicId(), RelationType.RELATED, 0.8,
+                "관련", "analysis-v1", NOW);
     }
 
     private UserInsight insight(String content, InsightType type, InsightStatus status) {

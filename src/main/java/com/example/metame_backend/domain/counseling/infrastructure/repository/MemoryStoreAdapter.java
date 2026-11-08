@@ -102,6 +102,16 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     }
 
     @Override
+    public List<TopicRelation> findRelationsByUser(UUID userId) {
+        return relations.findAllForUser(userId).stream().map(MemoryStoreAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<UUID> findTopicIdsByMessage(UUID messageId) {
+        return messageTopics.findByMessageId(messageId).stream().map(MessageTopicEntity::getTopicId).toList();
+    }
+
+    @Override
     public TopicRelation saveRelation(TopicRelation relation) {
         LocalDateTime now = LocalDateTime.now();
         relations.save(TopicRelationEntity.builder()

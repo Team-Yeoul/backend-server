@@ -27,6 +27,10 @@ public interface MemoryStorePort {
     /** 같은 (from, to, type) 관계가 이미 있으면 그것을 반환한다. */
     Optional<TopicRelation> findRelation(UUID fromTopicId, UUID toTopicId, com.example.metame_backend.domain.counseling.domain.analysis.RelationType type);
     List<TopicRelation> findSubtopicRelations(UUID userId);
+    /** 사용자의 모든 종류 관계 (그래프 탐색용). */
+    List<TopicRelation> findRelationsByUser(UUID userId);
+    /** 메시지가 속한 주제 id들. */
+    List<UUID> findTopicIdsByMessage(UUID messageId);
     TopicRelation saveRelation(TopicRelation relation);
 
     UserInsight saveInsight(UserInsight insight);

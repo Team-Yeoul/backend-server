@@ -464,6 +464,8 @@ class MemoryAnalysisServiceTest {
         }
         @Override public TopicOccurrence saveOccurrence(TopicOccurrence occurrence) { occurrences.add(occurrence); return occurrence; }
         @Override public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) { }
+        @Override public List<UUID> findTopicIdsByMessage(UUID messageId) { return messageTopicLinks.getOrDefault(messageId, List.of()); }
+        @Override public List<TopicRelation> findRelationsByUser(UUID userId) { return relations; }
         @Override public Optional<TopicRelation> findRelation(UUID from, UUID to, RelationType type) {
             return relations.stream().filter(r -> r.fromTopicId().equals(from) && r.toTopicId().equals(to)
                     && r.relationType() == type).findFirst();

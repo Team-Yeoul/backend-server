@@ -24,4 +24,6 @@ import java.util.UUID;
 public interface MessageTopicJpa extends JpaRepository<MessageTopicEntity, MessageTopicEntity.Id> {
 
     void deleteByTopicIdIn(java.util.Collection<UUID> topicIds);
+
+    List<MessageTopicEntity> findByMessageId(UUID messageId);
 }

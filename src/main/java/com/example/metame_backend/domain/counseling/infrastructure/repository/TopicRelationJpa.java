@@ -33,4 +33,8 @@ public interface TopicRelationJpa extends JpaRepository<TopicRelationEntity, UUI
     @Query("select r from TopicRelationEntity r where r.relationType = :type and r.fromTopicId in "
             + "(select t.topicId from UserTopicEntity t where t.userId = :userId)")
     List<TopicRelationEntity> findByTypeForUser(@Param("type") RelationType type, @Param("userId") UUID userId);
+
+    @Query("select r from TopicRelationEntity r where r.fromTopicId in "
+            + "(select t.topicId from UserTopicEntity t where t.userId = :userId)")
+    List<TopicRelationEntity> findAllForUser(@Param("userId") UUID userId);
 }
