@@ -140,7 +140,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
                 .batchId(evidence.batchId()).polarity(evidence.polarity())
                 .sourceReliability(evidence.sourceReliability()).explicitness(evidence.explicitness())
                 .independenceGroupId(evidence.independenceGroupId()).weight(evidence.weight())
-                .createdAt(evidence.createdAt()).build());
+                .createdAt(evidence.createdAt()).userStatementKind(evidence.userStatementKind()).build());
         return evidence;
     }
 
@@ -210,6 +210,6 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     static InsightEvidence toDomain(InsightEvidenceEntity e) {
         return new InsightEvidence(e.getEvidenceId(), e.getInsightId(), e.getMessageId(), e.getBatchId(),
                 e.getPolarity(), e.getSourceReliability(), e.getExplicitness(), e.getIndependenceGroupId(),
-                e.getWeight(), e.getCreatedAt());
+                e.getWeight(), e.getCreatedAt(), e.getUserStatementKind());
     }
 }

@@ -2,10 +2,12 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryCorrectionUseCase.InsightView;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserStatementKind;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -173,6 +175,38 @@ class MemoryCorrectionServiceTest {
 
     @Nested
     class RetractAndDelete {
+
+        @Test
+        void correctionRecordsExplicitCorrectionEvidenceOnTheReplacement() {
+            UserInsight mine = insight(userId, InsightStatus.ACTIVE, now);
+            given(store.findInsightById(mine.insightId())).willReturn(Optional.of(mine));
+            given(store.saveInsight(any())).willAnswer(inv -> inv.getArgument(0));
+            given(store.findEvidence(any())).willReturn(List.of());
+
+            service.correct(userId, mine.insightId(), "주말에 몰아서 한다");
+
+            ArgumentCaptor<InsightEvidence> saved = ArgumentCaptor.forClass(InsightEvidence.class);
+            verify(store, org.mockito.Mockito.atLeastOnce()).saveEvidence(saved.capture());
+            assertThat(saved.getAllValues()).anySatisfy(e -> {
+                assertThat(e.userStatementKind()).isEqualTo(UserStatementKind.EXPLICIT_CORRECTION);
+                assertThat(e.polarity()).isEqualTo(EvidencePolarity.SUPPORT);
+                assertThat(e.messageId()).isNull();
+            });
+        }
+
+        @Test
+        void confirmRecordsExplicitStatementEvidence() {
+            UserInsight mine = insight(userId, InsightStatus.ACTIVE, now);
+            given(store.findInsightById(mine.insightId())).willReturn(Optional.of(mine));
+            given(store.saveInsight(any())).willAnswer(inv -> inv.getArgument(0));
+
+            service.confirm(userId, mine.insightId());
+
+            ArgumentCaptor<InsightEvidence> saved = ArgumentCaptor.forClass(InsightEvidence.class);
+            verify(store).saveEvidence(saved.capture());
+            assertThat(saved.getValue().userStatementKind()).isEqualTo(UserStatementKind.EXPLICIT_STATEMENT);
+            assertThat(saved.getValue().insightId()).isEqualTo(mine.insightId());
+        }
 
         @Test
         void retractMarksRetractedWithoutDeletingTheRecord() {

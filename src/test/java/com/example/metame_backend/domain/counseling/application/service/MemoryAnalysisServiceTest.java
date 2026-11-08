@@ -21,10 +21,12 @@ import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePola
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
+import com.example.metame_backend.domain.counseling.domain.analysis.MemoryMath;
 import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserStatementKind;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -253,6 +255,40 @@ class MemoryAnalysisServiceTest {
             UserInsight insight = store.insights.values().iterator().next();
             assertThat(insight.status()).isEqualTo(InsightStatus.CONTESTED);
             assertThat(insight.confidence()).isCloseTo(0.5, within(1e-9));
+        }
+
+        @Test
+        void supersededInsightIsNotRevivedByInference() {
+            // §34: 사용자가 정정해 대체된 기억을 AI가 같은 문장으로 다시 뽑아도 되살리지 않는다
+            UserInsight old = new UserInsight(UUID.randomUUID(), userId, InsightType.PREFERENCE, "조용한 곳",
+                    0.9, 0, InsightStatus.SUPERSEDED, "user-correction", t0, t0, t0, t0);
+            store.insights.put(old.insightId(), old);
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "조용한 곳", EvidencePolarity.SUPPORT, 1.0, 0)),
+                    List.of()));
+
+            assertThat(store.insights.get(old.insightId()).status()).isEqualTo(InsightStatus.SUPERSEDED);
+            assertThat(store.evidence).isEmpty();
+        }
+
+        @Test
+        void userStatedInsightIsNotContestedByInferenceOpposition() {
+            // §34: 사용자 진술이 있으면 AI 추론의 반대 근거가 상태를 CONTESTED로 바꾸지 못한다
+            UserInsight stated = new UserInsight(UUID.randomUUID(), userId, InsightType.PREFERENCE, "조용한 곳",
+                    0.9, 0, InsightStatus.ACTIVE, "user-correction", t0, t0, t0, t0);
+            store.insights.put(stated.insightId(), stated);
+            store.evidence.add(new InsightEvidence(UUID.randomUUID(), stated.insightId(), null, null,
+                    EvidencePolarity.SUPPORT, 1.0, 1.0, UUID.randomUUID(), 1.0, t0,
+                    UserStatementKind.EXPLICIT_STATEMENT));
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            run(batch(sessionA, List.of(m)), List.of(input(0, m)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "조용한 곳", EvidencePolarity.OPPOSE, 1.0, 0)),
+                    List.of()));
+
+            UserInsight after = store.insights.get(stated.insightId());
+            assertThat(after.status()).isEqualTo(InsightStatus.ACTIVE);
+            assertThat(after.confidence()).isGreaterThanOrEqualTo(MemoryMath.USER_STATED_CONFIDENCE);
         }
 
         @Test

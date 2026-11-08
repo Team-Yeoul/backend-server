@@ -14,6 +14,10 @@ public final class MemoryMath {
      * §89 평가 데이터셋으로 조정해야 한다.
      */
     public static final int PERSISTENCE_SATURATION = 5;
+    /**
+     * 사용자가 직접 말하거나 고친 기억의 신뢰도 하한 (§34). 설계 기본값이며 문헌 근거는 없다.
+     */
+    public static final double USER_STATED_CONFIDENCE = 0.9;
 
     private MemoryMath() {}
 

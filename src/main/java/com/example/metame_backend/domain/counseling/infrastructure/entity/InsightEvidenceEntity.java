@@ -13,6 +13,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatu
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserStatementKind;
 
 @Entity
 @Table(name = "insight_evidences")
@@ -52,4 +53,9 @@ public class InsightEvidenceEntity {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    // 사용자 진술 근거(§34)에만 값이 있다. 추론 근거는 null이다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "user_statement_kind", length = 30)
+    private UserStatementKind userStatementKind;
 }

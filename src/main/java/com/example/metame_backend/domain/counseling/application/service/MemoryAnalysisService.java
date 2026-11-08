@@ -167,6 +167,11 @@ public class MemoryAnalysisService {
                     .orElseGet(() -> store.saveInsight(new UserInsight(UUID.randomUUID(), userId, candidate.type(),
                             content, INITIAL_CONFIDENCE, 0, InsightStatus.ACTIVE, ANALYSIS_VERSION,
                             batch.getCreatedAt(), batch.getCreatedAt(), now, now)));
+            // §34: 사용자가 대체하거나 철회한 기억은 AI 추론으로 되살리지 않는다
+            if (insight.status() == InsightStatus.SUPERSEDED || insight.status() == InsightStatus.RETRACTED) {
+                log.debug("Insight skipped: user superseded or retracted it");
+                continue;
+            }
 
             // §29: 같은 배치(사건)의 반복 표현은 독립 근거가 아니다
             UUID group = batch.getBatchId();
@@ -175,15 +180,17 @@ public class MemoryAnalysisService {
                     MemoryMath.independenceFactor(prior));
             store.saveEvidence(new InsightEvidence(UUID.randomUUID(), insight.insightId(), source.messageId(),
                     batch.getBatchId(), candidate.polarity(), USER_SOURCE_RELIABILITY,
-                    clamp01(candidate.explicitness()), group, weight, now));
+                    clamp01(candidate.explicitness()), group, weight, now, null));
 
             refreshInsight(insight, now, candidate.polarity() == EvidencePolarity.SUPPORT);
         }
     }
 
-    // §31·§33: 근거 전체로 신뢰도, 상태, 안정성을 다시 계산한다
+    // §31·§33: 근거 전체로 신뢰도, 상태, 안정성을 다시 계산한다.
+    // §34: 사용자 진술이 있으면 AI 추론의 반대 근거는 신뢰도와 상태를 바꾸지 못한다.
     private void refreshInsight(UserInsight insight, LocalDateTime now, boolean reinforced) {
         List<InsightEvidence> evidence = store.findEvidence(insight.insightId());
+        boolean userStated = evidence.stream().anyMatch(item -> item.userStatementKind() != null);
         double support = 0;
         double oppose = 0;
         int supportCount = 0;
@@ -192,13 +199,19 @@ public class MemoryAnalysisService {
             if (item.polarity() == EvidencePolarity.SUPPORT) {
                 support += item.weight();
                 supportCount++;
-                messages.findById(item.messageId()).ifPresent(message -> supportSessions.add(message.getSessionId()));
-            } else {
+                if (item.messageId() != null) {
+                    messages.findById(item.messageId()).ifPresent(message -> supportSessions.add(message.getSessionId()));
+                }
+            } else if (item.userStatementKind() != null || !userStated) {
                 oppose += item.weight();
             }
         }
+        double confidence = MemoryMath.confidence(support, oppose);
+        if (userStated) {
+            confidence = Math.max(confidence, MemoryMath.USER_STATED_CONFIDENCE);
+        }
         store.saveInsight(new UserInsight(insight.insightId(), insight.userId(), insight.insightType(),
-                insight.content(), MemoryMath.confidence(support, oppose),
+                insight.content(), confidence,
                 MemoryMath.stability(supportCount, supportSessions.size()),
                 MemoryMath.statusFor(support, oppose), ANALYSIS_VERSION, insight.firstObservedAt(),
                 reinforced ? now : insight.lastReinforcedAt(), insight.createdAt(), now));

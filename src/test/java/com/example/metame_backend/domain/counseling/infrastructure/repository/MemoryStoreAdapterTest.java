@@ -9,6 +9,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurre
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
+import com.example.metame_backend.domain.counseling.domain.analysis.UserStatementKind;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
 import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
 import org.junit.jupiter.api.Test;
@@ -130,9 +131,9 @@ class MemoryStoreAdapterTest {
         UUID batchGroup = UUID.randomUUID();
         UUID otherGroup = UUID.randomUUID();
         store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), batchGroup,
-                EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.8, now));
+                EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.8, now, null));
         store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), batchGroup,
-                EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.4, now));
+                EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.4, now, null));
 
         assertThat(store.countEvidenceInGroup(i.insightId(), batchGroup)).isEqualTo(2);
         assertThat(store.countEvidenceInGroup(i.insightId(), otherGroup)).isZero();
@@ -157,7 +158,7 @@ class MemoryStoreAdapterTest {
         UserInsight i = insight("지울 기억");
         UUID group = UUID.randomUUID();
         store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), group,
-                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now));
+                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now, null));
         UserInsight keep = insight("남는 기억");
 
         store.deleteInsight(i.insightId());
@@ -178,7 +179,7 @@ class MemoryStoreAdapterTest {
         UserInsight mine = insight("내 기억");
         UUID group = UUID.randomUUID();
         store.saveEvidence(new InsightEvidence(UUID.randomUUID(), mine.insightId(), UUID.randomUUID(), group,
-                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now));
+                EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now, null));
 
         // 다른 사용자의 데이터
         UUID other = UUID.randomUUID();
@@ -196,5 +197,18 @@ class MemoryStoreAdapterTest {
         assertThat(store.findRelation(topic.topicId(), child.topicId(), RelationType.SUBTOPIC)).isEmpty();
         assertThat(store.findTopic(theirTopic.topicId())).isPresent();
         assertThat(store.findInsightById(theirs.insightId())).isPresent();
+    }
+
+    @Test
+    void userStatementEvidenceRoundTripsWithoutMessageSource() {
+        UserInsight i = insight("사용자가 직접 정정한 기억");
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), null, null,
+                EvidencePolarity.SUPPORT, 1.0, 1.0, UUID.randomUUID(), 1.0, now,
+                UserStatementKind.EXPLICIT_CORRECTION));
+
+        assertThat(store.findEvidence(i.insightId())).singleElement().satisfies(e -> {
+            assertThat(e.userStatementKind()).isEqualTo(UserStatementKind.EXPLICIT_CORRECTION);
+            assertThat(e.messageId()).isNull();
+        });
     }
 }
