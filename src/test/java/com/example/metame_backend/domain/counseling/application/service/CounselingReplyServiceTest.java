@@ -28,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,6 +44,7 @@ class CounselingReplyServiceTest {
     @Mock UserStylePort userStyles;
     @Mock MemoryRetrievalUseCase memories;
     @Mock ResponseTraceStorePort traces;
+    @Mock com.example.metame_backend.domain.counseling.application.port.out.CrisisLogPort crisisLogs;
     CounselingReplyService service;
     final UUID userId = UUID.randomUUID();
     final UUID sessionId = UUID.randomUUID();
@@ -52,7 +54,7 @@ class CounselingReplyServiceTest {
     void setup() {
         org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), any(), anyInt()))
                 .thenReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()));
-        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories, traces, "bedrock", "model");
+        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories, traces, crisisLogs, "bedrock", "model");
     }
 
     @Test
@@ -318,5 +320,70 @@ class CounselingReplyServiceTest {
 
         assertThat(reply.replyStatus()).isEqualTo(ReplyStatus.CREATED);
         assertThat(reply.assistantMessage()).isSameAs(assistant);
+    }
+
+    @Test
+    void inputCrisisSendsTheSafetyReplyWithoutCallingTheModel() {
+        var user = result(ChatRole.USER, "요즘 너무 죽고 싶어요");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "요즘 너무 죽고 싶어요")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        var assistant = result(ChatRole.ASSISTANT, com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses.SAFE_REPLY);
+        given(chatMessages.sendMessage(eq(userId), eq(sessionId), eq(branchId), eq(ChatRole.ASSISTANT), anyString())).willReturn(assistant);
+
+        service.sendUserMessage(userId, sessionId, branchId, "요즘 너무 죽고 싶어요");
+
+        verify(counselingAI, never()).generateReply(any(), any(), any());
+        verify(crisisLogs).record(eq(userId), eq("죽고싶"),
+                eq(com.example.metame_backend.domain.counseling.domain.crisis.CrisisStage.INPUT),
+                eq(com.example.metame_backend.domain.counseling.domain.crisis.CrisisAction.SAFE_RESPONSE));
+        verify(traces).save(argThat(t -> t.executionRoute().equals("crisis:input")));
+    }
+
+    @Test
+    void outputCrisisReplacesTheModelAnswerAndIsLogged() {
+        var user = result(ChatRole.USER, "회사가 힘들어요");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "회사가 힘들어요")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("그럴 땐 자살을 생각해 볼 수도 있어요");
+        given(chatMessages.sendMessage(eq(userId), eq(sessionId), eq(branchId), eq(ChatRole.ASSISTANT), anyString()))
+                .willAnswer(inv -> result(ChatRole.ASSISTANT, inv.getArgument(4)));
+
+        var reply = service.sendUserMessage(userId, sessionId, branchId, "회사가 힘들어요");
+
+        assertThat(reply.assistantMessage().content())
+                .isEqualTo(com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses.SAFE_REPLY);
+        verify(crisisLogs).record(eq(userId), eq("자살"),
+                eq(com.example.metame_backend.domain.counseling.domain.crisis.CrisisStage.OUTPUT),
+                eq(com.example.metame_backend.domain.counseling.domain.crisis.CrisisAction.AI_BLOCKED));
+    }
+
+    @Test
+    void ordinaryConversationWritesNoCrisisLog() {
+        var user = result(ChatRole.USER, "오늘 기분이 괜찮아요");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "오늘 기분이 괜찮아요")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        given(counselingAI.generateReply(any(), any(), any())).willReturn("좋아요");
+        given(chatMessages.sendMessage(eq(userId), eq(sessionId), eq(branchId), eq(ChatRole.ASSISTANT), anyString()))
+                .willReturn(result(ChatRole.ASSISTANT, "좋아요"));
+
+        service.sendUserMessage(userId, sessionId, branchId, "오늘 기분이 괜찮아요");
+
+        verify(crisisLogs, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void crisisLogFailureStillSendsTheSafetyReply() {
+        var user = result(ChatRole.USER, "죽고 싶어");
+        given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "죽고 싶어")).willReturn(user);
+        given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
+        org.mockito.BDDMockito.willThrow(new RuntimeException("db down")).given(crisisLogs).record(any(), any(), any(), any());
+        given(chatMessages.sendMessage(eq(userId), eq(sessionId), eq(branchId), eq(ChatRole.ASSISTANT), anyString()))
+                .willAnswer(inv -> result(ChatRole.ASSISTANT, inv.getArgument(4)));
+
+        var reply = service.sendUserMessage(userId, sessionId, branchId, "죽고 싶어");
+
+        assertThat(reply.replyStatus()).isEqualTo(ReplyStatus.CREATED);
+        assertThat(reply.assistantMessage().content())
+                .isEqualTo(com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses.SAFE_REPLY);
     }
 }
