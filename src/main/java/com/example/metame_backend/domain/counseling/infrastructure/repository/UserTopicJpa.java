@@ -23,6 +23,8 @@ import java.util.UUID;
 @Repository
 public interface UserTopicJpa extends JpaRepository<UserTopicEntity, UUID> {
 
+    List<UserTopicEntity> findByUserId(UUID userId);
+
     @Query("select t from UserTopicEntity t where t.userId = :userId and t.status = :status and lower(trim(t.title)) = :key")
     List<UserTopicEntity> findActiveByTitleKey(@Param("userId") UUID userId, @Param("status") TopicStatus status,
                                                @Param("key") String key);

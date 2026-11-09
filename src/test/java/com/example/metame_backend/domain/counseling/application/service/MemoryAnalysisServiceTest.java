@@ -466,6 +466,14 @@ class MemoryAnalysisServiceTest {
         @Override public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) { }
         @Override public List<UUID> findTopicIdsByMessage(UUID messageId) { return messageTopicLinks.getOrDefault(messageId, List.of()); }
         @Override public List<TopicRelation> findRelationsByUser(UUID userId) { return relations; }
+        @Override public List<UserTopic> findAllTopics(UUID userId) {
+            return topics.values().stream().filter(t -> t.userId().equals(userId)).collect(Collectors.toList());
+        }
+        @Override public List<UUID> findMessageIdsByTopic(UUID topicId) {
+            return messageTopicLinks.entrySet().stream().filter(e -> e.getValue().contains(topicId))
+                    .map(Map.Entry::getKey).toList();
+        }
+        @Override public void deleteRelation(UUID relationId) { relations.removeIf(r -> r.relationId().equals(relationId)); }
         @Override public Optional<TopicRelation> findRelation(UUID from, UUID to, RelationType type) {
             return relations.stream().filter(r -> r.fromTopicId().equals(from) && r.toTopicId().equals(to)
                     && r.relationType() == type).findFirst();

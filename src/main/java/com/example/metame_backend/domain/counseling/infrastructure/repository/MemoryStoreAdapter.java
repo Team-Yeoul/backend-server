@@ -59,6 +59,21 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     }
 
     @Override
+    public List<UserTopic> findAllTopics(UUID userId) {
+        return topics.findByUserId(userId).stream().map(MemoryStoreAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<UUID> findMessageIdsByTopic(UUID topicId) {
+        return messageTopics.findByTopicId(topicId).stream().map(MessageTopicEntity::getMessageId).toList();
+    }
+
+    @Override
+    public void deleteRelation(UUID relationId) {
+        relations.deleteById(relationId);
+    }
+
+    @Override
     public List<UserTopic> findActiveTopics(UUID userId) {
         return topics.findByUserIdAndStatus(userId, TopicStatus.ACTIVE).stream()
                 .map(MemoryStoreAdapter::toDomain).toList();

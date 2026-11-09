@@ -19,6 +19,11 @@ public interface MemoryStorePort {
     /** 정규화된 제목이 같은 활성 주제. 같은 주제 판단(SAME)의 가장 단순한 형태다. */
     Optional<UserTopic> findActiveTopicByTitle(UUID userId, String normalizedTitle);
     List<UserTopic> findActiveTopics(UUID userId);
+    /** 사용자의 모든 주제 (MERGED 포함). 병합 체인을 따라가거나 병합 계획을 세울 때 쓴다. */
+    List<UserTopic> findAllTopics(UUID userId);
+    /** 주제에 연결된 메시지 id들. */
+    List<UUID> findMessageIdsByTopic(UUID topicId);
+    void deleteRelation(UUID relationId);
     void linkMessageTopic(UUID messageId, UUID topicId, double relevance);
 
     TopicOccurrence saveOccurrence(TopicOccurrence occurrence);

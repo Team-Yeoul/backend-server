@@ -239,4 +239,28 @@ class MemoryStoreAdapterTest {
         assertThat(store.findTopicIdsByMessage(message)).containsExactlyInAnyOrder(a.topicId(), b.topicId());
         assertThat(store.findTopicIdsByMessage(UUID.randomUUID())).isEmpty();
     }
+
+    @Test
+    void allTopicsIncludeMergedAndMessageLinksAreListedPerTopic() {
+        UserTopic active = topic("활성 주제", TopicStatus.ACTIVE);
+        UserTopic merged = topic("합쳐진 주제", TopicStatus.MERGED);
+        UUID message = UUID.randomUUID();
+        store.linkMessageTopic(message, merged.topicId(), 1.0);
+
+        assertThat(store.findAllTopics(userId)).extracting(UserTopic::topicId)
+                .containsExactlyInAnyOrder(active.topicId(), merged.topicId());
+        assertThat(store.findMessageIdsByTopic(merged.topicId())).containsExactly(message);
+    }
+
+    @Test
+    void deletedRelationIsNoLongerFound() {
+        UserTopic x = topic("x", TopicStatus.ACTIVE);
+        UserTopic y = topic("y", TopicStatus.ACTIVE);
+        TopicRelation r = store.saveRelation(new TopicRelation(UUID.randomUUID(), x.topicId(), y.topicId(),
+                RelationType.RELATED, 0.8, "관련", "analysis-v1", now));
+
+        store.deleteRelation(r.relationId());
+
+        assertThat(store.findRelationsByUser(userId)).isEmpty();
+    }
 }
