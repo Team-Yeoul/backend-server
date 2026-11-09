@@ -26,7 +26,7 @@ import java.util.UUID;
  * 유사도가 임계값 이상인 것만 의미 판단을 부른다. 판단이 SAME, CHILD_OF, PARENT_OF, RELATED 중 하나면 그 주제와 연결한다.
  *
  * 모델 호출(임베딩과 판단)을 하므로 트랜잭션 밖에서 호출한다. 실패하면 DISTINCT로 두어 새 주제로 저장한다.
- * 임계값 0.80과 K=3은 설계 기본값이며 평가 데이터로 조정해야 한다.
+ * 임계값 0.25(라이브 측정 기반)와 K=3은 조정 대상이다.
  */
 @Slf4j
 @Component
@@ -34,7 +34,10 @@ import java.util.UUID;
 @ConditionalOnProperty(name = "ai.memory.analysis.enabled", havingValue = "true")
 public class TopicMatcher {
 
-    static final double JUDGE_THRESHOLD = 0.80;
+    // 라이브 측정(Titan V2, 2026-11-09, 8쌍): 같은 주제 0.42~0.55, 하위 0.26, 연관 0.31, 상위 0.14, 무관 -0.00~0.10.
+    // 0.80은 측정된 어떤 쌍도 넘지 못해 판단이 한 번도 실행되지 않았다. 같은 주제·하위·연관이 판단에 도달하도록 0.25로 낮췄다.
+    // 표본이 8쌍뿐이라 평가 데이터로 다시 맞춰야 한다.
+    static final double JUDGE_THRESHOLD = 0.25;
     static final int NEIGHBOR_LIMIT = 3;
 
     private final TextEmbeddingPort embeddings;

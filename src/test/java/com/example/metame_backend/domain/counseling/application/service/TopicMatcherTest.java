@@ -125,6 +125,14 @@ class TopicMatcherTest {
     }
 
     @Test
+    void measuredSameTopicAndChildPairsReachTheJudgeAtTheCurrentThreshold() {
+        // 라이브 측정에서 같은 주제(0.42~0.55)와 하위(0.26) 쌍이 판단에 도달해야 한다
+        assertThat(0.264).isGreaterThanOrEqualTo(TopicMatcher.JUDGE_THRESHOLD);
+        assertThat(0.421).isGreaterThanOrEqualTo(TopicMatcher.JUDGE_THRESHOLD);
+        assertThat(0.099).isLessThan(TopicMatcher.JUDGE_THRESHOLD);
+    }
+
+    @Test
     void candidateWithAnExactActiveTitleIsSkipped() {
         given(store.findActiveTopicByTitle(userId, "운동")).willReturn(Optional.of(topic(UUID.randomUUID(), "운동")));
 
