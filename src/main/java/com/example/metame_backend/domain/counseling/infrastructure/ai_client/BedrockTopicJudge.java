@@ -17,7 +17,8 @@ import java.util.Locale;
 @ConditionalOnProperty(name = "ai.provider", havingValue = "bedrock")
 public class BedrockTopicJudge implements TopicJudgePort {
 
-    static final int MAX_TOKENS = 20;
+    // 20토큰이면 텍스트 블록 없이 끝나는 응답이 실제로 나왔다(라이브 확인). 여유를 둔다.
+    static final int MAX_TOKENS = 300;
 
     private final BedrockClaudeClient bedrock;
 
@@ -26,9 +27,9 @@ public class BedrockTopicJudge implements TopicJudgePort {
         return parse(bedrock.invoke(prompt(candidate, existing), MAX_TOKENS));
     }
 
-    // 응답이 판단 단어로 시작하지 않으면 DISTINCT다. 애매하면 합치지 않는다.
+    // 응답 앞의 마크다운(**)이나 공백을 걷고 판단 단어로 시작하는지 본다. 그 밖이면 DISTINCT다. 애매하면 합치지 않는다.
     static TopicJudgment parse(String raw) {
-        String text = raw == null ? "" : raw.strip().toUpperCase(Locale.ROOT);
+        String text = raw == null ? "" : raw.strip().toUpperCase(Locale.ROOT).replaceFirst("^[^A-Z]+", "");
         for (TopicJudgment judgment : TopicJudgment.values()) {
             if (text.startsWith(judgment.name())) {
                 return judgment;

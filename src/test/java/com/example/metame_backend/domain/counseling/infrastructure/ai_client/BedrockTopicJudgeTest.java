@@ -35,6 +35,11 @@ class BedrockTopicJudgeTest {
     }
 
     @Test
+    void markdownEmphasisBeforeTheWordIsIgnored() {
+        assertThat(BedrockTopicJudge.parse("**CHILD_OF**\n\n근거: 요가는 운동의 한 종류다")).isEqualTo(TopicJudgment.CHILD_OF);
+    }
+
+    @Test
     void surroundingSpaceAndLowerCaseAreAccepted() {
         assertThat(BedrockTopicJudge.parse(" child_of\n")).isEqualTo(TopicJudgment.CHILD_OF);
     }
