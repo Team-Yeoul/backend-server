@@ -218,4 +218,12 @@ class BedrockMemoryAnalyzerTest {
         // 같은 명시성이면 먼저 나온 것을 남기고, 다른 발화의 인사이트는 그대로 둔다
         assertThat(kept).extracting(InsightCandidate::content).containsExactly("a", "c");
     }
+
+    @Test
+    void batchSummaryFromTheSameCallIsKeptAndCapped() {
+        var result = BedrockMemoryAnalyzer.summaryOf("  운동 습관을 고민 중이다.  ");
+        assertThat(result).isEqualTo("운동 습관을 고민 중이다.");
+        assertThat(BedrockMemoryAnalyzer.summaryOf("가".repeat(600))).hasSize(500);
+        assertThat(BedrockMemoryAnalyzer.summaryOf(null)).isEmpty();
+    }
 }

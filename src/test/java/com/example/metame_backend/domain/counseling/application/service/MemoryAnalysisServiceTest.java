@@ -97,7 +97,7 @@ class MemoryAnalysisServiceTest {
         lenient().when(sessions.findById(any())).thenAnswer(inv -> Optional.of(ChatSession.builder()
                 .sessionId(inv.getArgument(0)).userId(userId).title("t").createdAt(t0).updatedAt(t0).build()));
         lenient().when(messages.findById(any())).thenAnswer(inv -> Optional.ofNullable(messageById.get(inv.getArgument(0))));
-        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx, topicMatcher, topicSummaries, topicRefiner);
+        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx, topicMatcher, topicSummaries, topicRefiner, mock(BranchRelationAnalyzer.class));
     }
 
     /** 배치를 만들고, 메시지를 순서대로 등록한다. */
@@ -523,6 +523,29 @@ class MemoryAnalysisServiceTest {
 
             assertThat(store.topics).hasSize(2);
             assertThat(store.relations).isEmpty();
+        }
+    }
+
+    @Nested
+    class BatchSummary {
+
+        @Test
+        void summaryFromTheAnalysisCallIsStoredOnTheBatch() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m));
+            service.apply(b, List.of(input(0, m)),
+                    new AnalysisResult(List.of(), List.of(), List.of(), "꾸준한 운동을 고민하는 대화"), Map.of());
+
+            verify(batches).saveBatchSummary(b.getBatchId(), "꾸준한 운동을 고민하는 대화");
+        }
+
+        @Test
+        void blankSummaryIsNotWritten() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m));
+            service.apply(b, List.of(input(0, m)), new AnalysisResult(List.of(), List.of(), List.of()));
+
+            verify(batches, never()).saveBatchSummary(any(), any());
         }
     }
 

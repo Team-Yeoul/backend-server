@@ -19,6 +19,8 @@ public interface ChatBatchRepositoryPort {
     /** 닫혔고 아직 분석하지 않은 배치 (한 번에 최대 20개, 오래된 순). */
     List<ChatBatch> findPendingAnalysis();
     void saveAnalysisVersion(java.util.UUID batchId, String version);
+    /** 배치 요약을 저장한다 (§84 구조화 출력의 Summary). */
+    void saveBatchSummary(java.util.UUID batchId, String summary);
     /** 닫혔고 분석 버전이 현재 버전과 다른 배치 (분석 버전 재계산 대상, §40). 최대 20개. */
     List<ChatBatch> findStaleAnalysis(String currentVersion);
 }

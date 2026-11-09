@@ -45,6 +45,10 @@ public class ChatBatchEntity {
     @Column(name = "analysis_version", length = 50)
     private String analysisVersion;
 
+    // 배치 종료 뒤 분석 호출이 채운다 (§84). 도메인 객체에는 싣지 않고 전용 갱신으로만 쓴다.
+    @Column(columnDefinition = "text")
+    private String summary;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -53,6 +57,11 @@ public class ChatBatchEntity {
 
     public ChatBatchEntity withAnalysisVersion(String version) {
         this.analysisVersion = version;
+        return this;
+    }
+
+    public ChatBatchEntity withSummary(String text) {
+        this.summary = text;
         return this;
     }
 

@@ -20,7 +20,13 @@ public interface MemoryAnalyzerPort {
     record AnalysisResult(
             List<TopicCandidate> topics,
             List<InsightCandidate> insights,
-            List<RelationCandidate> relations) {
+            List<RelationCandidate> relations,
+            String batchSummary) {
+
+        public AnalysisResult(List<TopicCandidate> topics, List<InsightCandidate> insights,
+                              List<RelationCandidate> relations) {
+            this(topics, insights, relations, "");
+        }
 
         public static AnalysisResult empty() {
             return new AnalysisResult(List.of(), List.of(), List.of());

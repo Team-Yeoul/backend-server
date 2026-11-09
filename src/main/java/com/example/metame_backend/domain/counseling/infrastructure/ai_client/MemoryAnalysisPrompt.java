@@ -24,7 +24,8 @@ final class MemoryAnalysisPrompt {
                 {
                   "topics": [{"title": "짧은 주제명", "summary": "한 문장 요약", "messageIndexes": [0, 2]}],
                   "insights": [{"type": "종류", "content": "사용자에 대한 한 문장 이해", "quote": "근거가 된 사용자 발화의 원문 구절", "polarity": "SUPPORT 또는 OPPOSE", "explicitness": 0.0~1.0, "messageIndex": 0}],
-                  "relations": [{"fromTitle": "주제명", "toTitle": "주제명", "type": "관계 종류", "confidence": 0.0~1.0, "summary": "관계 설명"}]
+                  "relations": [{"fromTitle": "주제명", "toTitle": "주제명", "type": "관계 종류", "confidence": 0.0~1.0, "summary": "관계 설명"}],
+                  "summary": "이 대화의 두세 문장 요약"
                 }
 
                 [인사이트 원칙]

@@ -63,7 +63,14 @@ public class BedrockMemoryAnalyzer implements MemoryAnalyzerPort {
         }
         return new AnalysisResult(parseTopics(root.path("topics"), messageCount),
                 parseInsights(root.path("insights"), messageCount, messages),
-                parseRelations(root.path("relations")));
+                parseRelations(root.path("relations")),
+                summaryOf(text(root, "summary")));
+    }
+
+    // 배치 요약은 길이를 제한한다. 긴 응답이 DB 열을 채우지 않도록 한다.
+    static String summaryOf(String raw) {
+        String text = raw == null ? "" : raw.strip();
+        return text.length() > 500 ? text.substring(0, 500) : text;
     }
 
     private List<TopicCandidate> parseTopics(JsonNode array, int messageCount) {

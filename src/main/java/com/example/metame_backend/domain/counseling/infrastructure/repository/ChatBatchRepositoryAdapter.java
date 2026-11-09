@@ -71,6 +71,11 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     }
 
     @Override
+    public void saveBatchSummary(UUID batchId, String summary) {
+        batchJpa.findById(batchId).ifPresent(entity -> batchJpa.save(entity.withSummary(summary)));
+    }
+
+    @Override
     public void saveAnalysisVersion(UUID batchId, String version) {
         batchJpa.findById(batchId).ifPresent(entity -> batchJpa.save(entity.withAnalysisVersion(version)));
     }

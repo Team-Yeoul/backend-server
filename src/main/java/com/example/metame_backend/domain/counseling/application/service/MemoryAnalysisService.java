@@ -78,6 +78,7 @@ public class MemoryAnalysisService {
     private final TopicMatcher topicMatcher;
     private final TopicSummaryPort topicSummaries;
     private final TopicRefinementPort topicRefiner;
+    private final BranchRelationAnalyzer branchRelations;
 
     /** 배치 하나를 분석하고 결과를 저장한다. 분석 호출이 실패하면 배치는 미분석 상태로 남는다. */
     public void analyzeBatch(UUID batchId) {
@@ -96,6 +97,7 @@ public class MemoryAnalysisService {
         // 요약 재구성은 모델을 부르므로 트랜잭션 밖에서 한다 (§39)
         refreshSummaries(touched.get());
         refineTopics(touched.get());
+        branchRelations.analyze(batch.getSessionId(), batch.getBranchId(), batch.getSideThreadId(), touched.get());
         log.info("Batch analyzed: batchId={}, topics={}, insights={}, relations={}",
                 batchId, result.topics().size(), result.insights().size(), result.relations().size());
     }
@@ -141,6 +143,9 @@ public class MemoryAnalysisService {
         applyInsights(batch, byIndex, result.insights());
         applyRelations(batch, userId, topicsByTitle, result.relations());
 
+        if (result.batchSummary() != null && !result.batchSummary().isBlank()) {
+            batches.saveBatchSummary(batch.getBatchId(), result.batchSummary());
+        }
         batches.saveAnalysisVersion(batch.getBatchId(), ANALYSIS_VERSION);
         return topicsByTitle.values().stream().map(UserTopic::topicId).collect(Collectors.toSet());
     }
