@@ -20,6 +20,7 @@ import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase.RetrievedMemory;
+import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -78,6 +80,8 @@ class TempChatServiceTest {
     void setup() {
         TransactionTemplate tx = mock(TransactionTemplate.class);
         lenient().when(tx.execute(any())).thenAnswer(inv -> inv.<TransactionCallback<Object>>getArgument(0).doInTransaction(null));
+        org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), anyInt()))
+                .thenReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()));
         service = new TempChatService(store, getSession, chatMessages, chatBranches, sideThreads, counselingAI, userStyles, memories, tx);
     }
 
@@ -189,8 +193,8 @@ class TempChatServiceTest {
         void replyReceivesRecalledMemoriesForTheLatestTempMessage() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(memories.retrieve(userId, "임시 질문", MemoryRecall.MAX_RECALLED_MEMORIES))
-                    .willReturn(List.of(new RetrievedMemory("혼자 생각을 정리하는 편이다", null, 0.8, 0.5)));
+            given(memories.search(userId, "임시 질문", MemoryRecall.MAX_RECALLED_MEMORIES))
+                    .willReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of(new RetrievedMemory("혼자 생각을 정리하는 편이다", null, 0.8, 0.5))));
             given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
 
             service.sendUserMessage(userId, sessionId, thread.tempChatId(), "임시 질문");

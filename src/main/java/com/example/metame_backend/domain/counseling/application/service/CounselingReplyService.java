@@ -6,13 +6,15 @@ import com.example.metame_backend.domain.counseling.application.port.in.Generate
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.ResponseTraceStorePort;
+import com.example.metame_backend.domain.counseling.domain.trace.ResponseTrace;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,7 +24,6 @@ import java.util.UUID;
 // 메시지 저장/조회는 각각 트랜잭션을 가진 ChatMessageService에 위임한다
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CounselingReplyService implements GenerateCounselingReplyUseCase {
 
     private final SendChatMessageUseCase chatMessages;
@@ -30,6 +31,27 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
     private final CounselingAIPort counselingAI;
     private final UserStylePort userStyles;
     private final MemoryRetrievalUseCase memories;
+    private final ResponseTraceStorePort traces;
+    // 추적에 남길 모델 정보. 호출 기록(ai_model_runs)과 같은 설정을 읽는다.
+    private final String provider;
+    private final String modelId;
+
+    static final String RETRIEVAL_POLICY_VERSION = "retrieval-v1";
+
+    public CounselingReplyService(SendChatMessageUseCase chatMessages, ChatBranchUseCase chatBranches,
+                                  CounselingAIPort counselingAI, UserStylePort userStyles,
+                                  MemoryRetrievalUseCase memories, ResponseTraceStorePort traces,
+                                  @Value("${ai.provider:}") String provider,
+                                  @Value("${ai.bedrock.model-id:}") String modelId) {
+        this.chatMessages = chatMessages;
+        this.chatBranches = chatBranches;
+        this.counselingAI = counselingAI;
+        this.userStyles = userStyles;
+        this.memories = memories;
+        this.traces = traces;
+        this.provider = provider;
+        this.modelId = modelId;
+    }
 
     @Override
     public ReplyResult sendUserMessage(UUID userId, UUID sessionId, UUID branchId, String content) {
@@ -67,12 +89,11 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
         // AI 호출이 실패하면 브랜치를 만들지 않는다. AI 호출은 트랜잭션 밖에서 한다.
-        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), MemoryRecall.forTurns(memories, userId, turns));
-        if (reply == null || reply.isBlank()) {
-            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
-        }
-        return chatBranches.createRegenerationBranch(
-                userId, sessionId, forkPoint.message().getMessageId(), reply.strip()).assistantMessage();
+        Answer answer = answer(userId, turns);
+        ChatMessageResult assistant = chatBranches.createRegenerationBranch(
+                userId, sessionId, forkPoint.message().getMessageId(), answer.reply()).assistantMessage();
+        trace(assistant, answer.recall());
+        return assistant;
     }
 
     @Override
@@ -86,10 +107,34 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
                 .stream()
                 .map(result -> new CounselingAIPort.Turn(result.message().getRole(), result.content()))
                 .toList();
-        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), MemoryRecall.forTurns(memories, userId, turns));
+        Answer answer = answer(userId, turns);
+        ChatMessageResult assistant = chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, answer.reply());
+        trace(assistant, answer.recall());
+        return assistant;
+    }
+
+    private record Answer(String reply, MemoryRetrievalUseCase.RetrievalResult recall) {}
+
+    // 질문 유형은 검색 한 번으로 정하고, 그 결과를 답변 프롬프트와 추적에 함께 쓴다
+    private Answer answer(UUID userId, List<CounselingAIPort.Turn> turns) {
+        MemoryRetrievalUseCase.RetrievalResult recall = MemoryRecall.search(memories, userId, turns);
+        List<String> recalled = recall.memories().stream()
+                .map(MemoryRetrievalUseCase.RetrievedMemory::content)
+                .toList();
+        String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId), recalled);
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }
-        return chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, reply.strip());
+        return new Answer(reply.strip(), recall);
+    }
+
+    // 추적은 부가 기록이다. 저장이 실패해도 답변은 돌려준다.
+    private void trace(ChatMessageResult assistant, MemoryRetrievalUseCase.RetrievalResult recall) {
+        try {
+            traces.save(new ResponseTrace(assistant.message().getMessageId(), recall.queryType(),
+                    "memories:" + recall.memories().size(), provider, modelId, RETRIEVAL_POLICY_VERSION));
+        } catch (RuntimeException e) {
+            log.warn("Response trace save failed, reply kept: messageId={}", assistant.message().getMessageId(), e);
+        }
     }
 }

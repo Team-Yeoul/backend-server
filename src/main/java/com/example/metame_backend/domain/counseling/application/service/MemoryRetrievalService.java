@@ -66,9 +66,9 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
     }
 
     @Override
-    public List<RetrievedMemory> retrieve(UUID userId, String query, int limit) {
+    public RetrievalResult search(UUID userId, String query, int limit) {
         if (limit <= 0 || query == null || query.isBlank()) {
-            return List.of();
+            return new RetrievalResult(QueryType.OPEN_CONVERSATION, List.of());
         }
         QueryType queryType = queryTypes.classify(query);
         LocalDateTime now = LocalDateTime.now();
@@ -87,7 +87,7 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
             }
             candidates.add(new Candidate(insight, similarity, score(insight, similarity, graph, queryType, now)));
         }
-        return select(candidates, limit);
+        return new RetrievalResult(queryType, select(candidates, limit));
     }
 
     double score(UserInsight insight, double similarity, double graph, QueryType queryType, LocalDateTime now) {

@@ -7,6 +7,7 @@ import com.example.metame_backend.domain.counseling.application.port.out.TextEmb
 import com.example.metame_backend.domain.counseling.application.service.BatchEmbeddingWorker;
 import com.example.metame_backend.domain.counseling.application.service.ChatMessageService;
 import com.example.metame_backend.domain.counseling.application.service.MemoryBatchService;
+import com.example.metame_backend.domain.counseling.application.service.OutboxPublisher;
 import com.example.metame_backend.domain.counseling.domain.BatchEmbeddingState;
 import com.example.metame_backend.domain.counseling.domain.ChatBatch;
 import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
@@ -37,14 +38,15 @@ import static org.mockito.Mockito.verify;
  * 임베딩 모델과 벡터 저장소(pgvector)는 목으로 둔다. 벡터 SQL은 PostgreSQL에서만 확인 가능하다.
  */
 @DataJpaTest
-@Import({ChatMessageService.class, MemoryBatchService.class, BatchEmbeddingWorker.class,
-        ChatMessageRepositoryAdapter.class, ChatBranchRepositoryAdapter.class, ChatSessionRepositoryAdapter.class,
-        ChatBatchRepositoryAdapter.class})
+@Import({ChatMessageService.class, MemoryBatchService.class, BatchEmbeddingWorker.class, OutboxPublisher.class,
+        OutboxRepositoryAdapter.class, ChatMessageRepositoryAdapter.class, ChatBranchRepositoryAdapter.class,
+        ChatSessionRepositoryAdapter.class, ChatBatchRepositoryAdapter.class})
 class MemoryBatchingIntegrationTest {
 
     @Autowired ChatMessageService chatMessages;
     @Autowired MemoryBatchService memoryBatches;
     @Autowired BatchEmbeddingWorker worker;
+    @Autowired OutboxPublisher publisher;
     @Autowired ChatBatchRepositoryAdapter batches;
     @Autowired ChatBranchRepositoryAdapter branches;
     @Autowired ChatSessionRepositoryAdapter sessions;
@@ -71,8 +73,11 @@ class MemoryBatchingIntegrationTest {
     @Test
     void consecutiveMessagesShareOneOpenBatchWithContiguousSequence() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "첫 번째");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "두 번째");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "세 번째");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
 
         ChatBatch open = batches.findOpenBatch(branchId, null).orElseThrow();
         assertThat(batches.findMessageIds(open.getBatchId())).hasSize(3);
@@ -83,8 +88,10 @@ class MemoryBatchingIntegrationTest {
     @Test
     void sideThreadMessagesGoToSeparateBatchFromMainStream() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "메인");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         UUID thread = UUID.randomUUID();
         chatMessages.saveToThread(userId, sessionId, branchId, thread, ChatRole.USER, "스레드");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
 
         ChatBatch main = batches.findOpenBatch(branchId, null).orElseThrow();
         ChatBatch side = batches.findOpenBatch(branchId, thread).orElseThrow();
@@ -105,7 +112,9 @@ class MemoryBatchingIntegrationTest {
     @Test
     void closedBatchIsEmbeddedFromItsPersistedContentInSequenceOrder() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "첫 질문");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "첫 답");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         ChatBatch open = batches.findOpenBatch(branchId, null).orElseThrow();
         // 30분을 넘긴 메시지가 들어오면 기존 배치가 닫히고 새 배치가 열린다
         memoryBatches.assignMessage(sessionId, branchId, null, UUID.randomUUID(),
@@ -123,6 +132,7 @@ class MemoryBatchingIntegrationTest {
     @Test
     void openBatchIsNotEmbeddedYet() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "진행 중");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
 
         worker.embedPendingBatches();
 
@@ -134,6 +144,7 @@ class MemoryBatchingIntegrationTest {
     void revisedContentIsWhatGetsEmbedded() {
         ChatMessageResult original = chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "원래 내용");
         chatMessages.reviseMessage(userId, sessionId, original.message().getMessageId(), "고친 내용");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         memoryBatches.assignMessage(sessionId, branchId, null, UUID.randomUUID(), LocalDateTime.now().plusMinutes(31));
 
         given(embedding.embed(anyString())).willReturn(new float[1024]);
@@ -160,6 +171,7 @@ class MemoryBatchingIntegrationTest {
     @Test
     void contentLimitBoundaryIsRespectedEndToEnd() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "가".repeat(CounselingLimits.MAX_CONTENT_LENGTH));
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         memoryBatches.assignMessage(sessionId, branchId, null, UUID.randomUUID(), LocalDateTime.now().plusMinutes(31));
         given(embedding.embed(anyString())).willReturn(new float[1024]);
 
@@ -172,6 +184,7 @@ class MemoryBatchingIntegrationTest {
     @Test
     void messagesAreStillStoredWhenEmbeddingFailsLater() {
         chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "질문");
+        publisher.publish(); // 배치 소속은 아웃박스 워커가 정한다 (§85)
         memoryBatches.assignMessage(sessionId, branchId, null, UUID.randomUUID(), LocalDateTime.now().plusMinutes(31));
         given(embedding.embed(anyString())).willThrow(new RuntimeException("model down"));
 

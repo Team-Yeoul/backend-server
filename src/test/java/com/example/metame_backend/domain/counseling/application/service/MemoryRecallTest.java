@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase.RetrievedMemory;
+import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort.Turn;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import org.junit.jupiter.api.Test;
@@ -32,13 +33,13 @@ class MemoryRecallTest {
         assertThat(MemoryRecall.forTurns(memories, userId, List.of())).isEmpty();
         assertThat(MemoryRecall.forTurns(memories, userId, null)).isEmpty();
 
-        verify(memories, never()).retrieve(any(), any(), anyInt());
+        verify(memories, never()).search(any(), any(), anyInt());
     }
 
     @Test
     void lastTurnIsTheQueryAndContentsAreReturned() {
-        given(memories.retrieve(userId, "요즘 많이 지쳐요", MemoryRecall.MAX_RECALLED_MEMORIES))
-                .willReturn(List.of(new RetrievedMemory("쉬는 시간이 필요하다", null, 0.9, 0.7)));
+        given(memories.search(userId, "요즘 많이 지쳐요", MemoryRecall.MAX_RECALLED_MEMORIES))
+                .willReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of(new RetrievedMemory("쉬는 시간이 필요하다", null, 0.9, 0.7))));
 
         List<String> recalled = MemoryRecall.forTurns(memories, userId, List.of(
                 new Turn(ChatRole.ASSISTANT, "안녕하세요"),
@@ -49,7 +50,7 @@ class MemoryRecallTest {
 
     @Test
     void retrievalFailureFallsBackToNoMemories() {
-        given(memories.retrieve(any(), anyString(), anyInt())).willThrow(new RuntimeException("db down"));
+        given(memories.search(any(), anyString(), anyInt())).willThrow(new RuntimeException("db down"));
 
         assertThat(MemoryRecall.forTurns(memories, userId, List.of(new Turn(ChatRole.USER, "hi")))).isEmpty();
     }

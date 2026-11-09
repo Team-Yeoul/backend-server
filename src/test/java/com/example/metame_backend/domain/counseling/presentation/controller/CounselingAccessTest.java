@@ -54,6 +54,8 @@ class CounselingAccessTest {
     @MockitoBean CounselingAIPort counselingAI;
     @MockitoBean UserStylePort userStyles;
     @MockitoBean MemoryRetrievalUseCase memories;
+    @MockitoBean com.example.metame_backend.domain.counseling.application.port.out.OutboxPort outbox;
+    @MockitoBean com.example.metame_backend.domain.counseling.application.port.out.ResponseTraceStorePort responseTraces;
     @MockitoBean ChatBranchUseCase chatBranches;
     @MockitoBean MemoryBatchUseCase memoryBatches;
 

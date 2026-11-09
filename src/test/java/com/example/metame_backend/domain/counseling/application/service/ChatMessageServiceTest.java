@@ -2,7 +2,10 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.ChatMessageResult;
 import com.example.metame_backend.domain.counseling.application.port.in.GetChatSessionUseCase;
-import com.example.metame_backend.domain.counseling.application.port.in.MemoryBatchUseCase;
+import com.example.metame_backend.domain.counseling.application.port.out.OutboxPort;
+import com.example.metame_backend.domain.counseling.domain.outbox.MessagePersistedPayload;
+import com.example.metame_backend.domain.counseling.domain.outbox.OutboxEvent;
+import org.mockito.ArgumentCaptor;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatBranchRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatMessageRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.*;
@@ -38,7 +41,7 @@ class ChatMessageServiceTest {
     @Mock ChatMessageRepositoryPort messages;
     @Mock ChatBranchRepositoryPort branches;
     @Mock GetChatSessionUseCase sessions;
-    @Mock MemoryBatchUseCase memoryBatches;
+    @Mock OutboxPort outbox;
     ChatMessageService service;
 
     final UUID userId = UUID.randomUUID();
@@ -48,7 +51,7 @@ class ChatMessageServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new ChatMessageService(messages, branches, sessions, memoryBatches);
+        service = new ChatMessageService(messages, branches, sessions, outbox);
         lenient().when(messages.findRevisionsByIds(anyCollection())).thenAnswer(inv -> revisionsFor(inv.getArgument(0)));
         lenient().when(messages.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(messages.findGenerationsByIds(anyCollection())).thenReturn(List.of());
@@ -161,8 +164,11 @@ class ChatMessageServiceTest {
 
             ChatMessageResult saved = service.sendMessage(userId, sessionId, mainBranchId, ChatRole.USER, "hi");
 
-            verify(memoryBatches).assignMessage(sessionId, mainBranchId, null,
-                    saved.message().getMessageId(), saved.message().getCreatedAt());
+            MessagePersistedPayload payload = capturedPayload(saved.message().getMessageId());
+            assertThat(payload.sessionId()).isEqualTo(sessionId);
+            assertThat(payload.branchId()).isEqualTo(mainBranchId);
+            assertThat(payload.sideThreadId()).isNull();
+            assertThat(payload.createdAt()).isEqualTo(saved.message().getCreatedAt());
         }
 
         @Test
@@ -172,8 +178,7 @@ class ChatMessageServiceTest {
 
             ChatMessageResult saved = service.saveToThread(userId, sessionId, mainBranchId, thread, ChatRole.USER, "t");
 
-            verify(memoryBatches).assignMessage(sessionId, mainBranchId, thread,
-                    saved.message().getMessageId(), saved.message().getCreatedAt());
+            assertThat(capturedPayload(saved.message().getMessageId()).sideThreadId()).isEqualTo(thread);
         }
 
         @Test
@@ -181,7 +186,7 @@ class ChatMessageServiceTest {
             ownedBranch(mainBranchId, null, null);
 
             assertError(() -> service.sendMessage(userId, sessionId, mainBranchId, ChatRole.USER, " "), ErrorCode.INVALID_REQUEST);
-            verify(memoryBatches, never()).assignMessage(any(), any(), any(), any(), any());
+            verify(outbox, never()).append(any());
         }
 
         @Test
@@ -413,6 +418,14 @@ class ChatMessageServiceTest {
 
         assertError(() -> service.getMessage(userId, sessionId, otherSession.getMessageId()), ErrorCode.RESOURCE_NOT_FOUND);
         assertError(() -> service.getMessage(userId, sessionId, unknown), ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    private MessagePersistedPayload capturedPayload(UUID messageId) {
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outbox).append(captor.capture());
+        assertThat(captor.getValue().eventType()).isEqualTo(OutboxEvent.MESSAGE_PERSISTED);
+        assertThat(captor.getValue().aggregateId()).isEqualTo(messageId);
+        return MessagePersistedPayload.fromJson(captor.getValue().payload());
     }
 
     private void ownedBranch(UUID branchId, UUID parentId, UUID forkId) {

@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -20,17 +21,26 @@ final class MemoryRecall {
      * 검색 실패가 답변 실패로 번지지 않도록 빈 목록으로 대체한다.
      */
     static List<String> forTurns(MemoryRetrievalUseCase memories, UUID userId, List<CounselingAIPort.Turn> turns) {
+        return search(memories, userId, turns).memories().stream()
+                .map(MemoryRetrievalUseCase.RetrievedMemory::content)
+                .toList();
+    }
+
+    /** 질문 유형과 기억을 함께 고른다. 실패하면 일반 대화이고 기억은 없다. */
+    static MemoryRetrievalUseCase.RetrievalResult search(MemoryRetrievalUseCase memories, UUID userId,
+                                                         List<CounselingAIPort.Turn> turns) {
+        MemoryRetrievalUseCase.RetrievalResult empty =
+                new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of());
         if (turns == null || turns.isEmpty()) {
-            return List.of();
+            return empty;
         }
         String query = turns.get(turns.size() - 1).content();
         try {
-            return memories.retrieve(userId, query, MAX_RECALLED_MEMORIES).stream()
-                    .map(MemoryRetrievalUseCase.RetrievedMemory::content)
-                    .toList();
+            MemoryRetrievalUseCase.RetrievalResult result = memories.search(userId, query, MAX_RECALLED_MEMORIES);
+            return result == null ? empty : result;
         } catch (RuntimeException e) {
             log.warn("Memory recall failed; replying without memories: userId={}", userId, e);
-            return List.of();
+            return empty;
         }
     }
 }
