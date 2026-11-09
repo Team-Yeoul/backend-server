@@ -65,8 +65,10 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
         this.queryTypes = queryTypes;
     }
 
+    static final double W_SAME_SIDE_THREAD = 0.10;
+
     @Override
-    public RetrievalResult search(UUID userId, String query, int limit) {
+    public RetrievalResult search(UUID userId, String query, UUID sideThreadId, int limit) {
         if (limit <= 0 || query == null || query.isBlank()) {
             return new RetrievalResult(QueryType.OPEN_CONVERSATION, List.of());
         }
@@ -85,7 +87,9 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
                     && queryType != QueryType.OPEN_CONVERSATION) {
                 continue;
             }
-            candidates.add(new Candidate(insight, similarity, score(insight, similarity, graph, queryType, now)));
+            double affinity = sideThreadId != null && store.findSideThreadIdsOfInsight(insight.insightId()).contains(sideThreadId)
+                    ? W_SAME_SIDE_THREAD : 0;
+            candidates.add(new Candidate(insight, similarity, score(insight, similarity, graph, queryType, now) + affinity));
         }
         return new RetrievalResult(queryType, select(candidates, limit));
     }

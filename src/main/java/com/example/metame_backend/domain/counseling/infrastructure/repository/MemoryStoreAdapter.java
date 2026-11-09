@@ -23,6 +23,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -66,6 +67,21 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     @Override
     public List<UUID> findMessageIdsByTopic(UUID topicId) {
         return messageTopics.findByTopicId(topicId).stream().map(MessageTopicEntity::getMessageId).toList();
+    }
+
+    @Override
+    public Set<UUID> findSideThreadIdsOfInsight(UUID insightId) {
+        return new java.util.HashSet<>(evidences.findSideThreadIdsOfInsight(insightId));
+    }
+
+    @Override
+    public List<UUID> findBatchIdsByOccurrence(UUID occurrenceId) {
+        return occurrenceBatches.findByOccurrenceId(occurrenceId).stream().map(OccurrenceBatchEntity::getBatchId).toList();
+    }
+
+    @Override
+    public List<TopicOccurrence> findOccurrencesByTopic(UUID topicId) {
+        return occurrences.findByTopicId(topicId).stream().map(MemoryStoreAdapter::toDomain).toList();
     }
 
     @Override
@@ -267,6 +283,12 @@ public class MemoryStoreAdapter implements MemoryStorePort {
         return new UserInsight(e.getInsightId(), e.getUserId(), e.getInsightType(), e.getContent(),
                 e.getConfidence(), e.getStability(), e.getStatus(), e.getAnalysisVersion(),
                 e.getFirstObservedAt(), e.getLastReinforcedAt(), e.getCreatedAt(), e.getUpdatedAt());
+    }
+
+    static TopicOccurrence toDomain(TopicOccurrenceEntity e) {
+        return new TopicOccurrence(e.getOccurrenceId(), e.getTopicId(), e.getSessionId(), e.getBranchId(),
+                e.getSideThreadId(), e.getLocalSummary(), e.getConfidence() == null ? 0 : e.getConfidence(),
+                e.getFirstObservedAt(), e.getLastObservedAt(), e.getAnalysisVersion());
     }
 
     static InsightEvidence toDomain(InsightEvidenceEntity e) {

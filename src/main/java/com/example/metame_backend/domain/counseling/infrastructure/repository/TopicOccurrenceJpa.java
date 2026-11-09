@@ -23,5 +23,7 @@ import java.util.UUID;
 @Repository
 public interface TopicOccurrenceJpa extends JpaRepository<TopicOccurrenceEntity, UUID> {
 
+    List<TopicOccurrenceEntity> findByTopicId(UUID topicId);
+
     void deleteByTopicIdIn(java.util.Collection<UUID> topicIds);
 }

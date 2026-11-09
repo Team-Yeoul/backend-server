@@ -9,6 +9,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** 장기 기억(주제, 출현, 관계, 인사이트, 근거) 저장 포트. */
@@ -24,6 +25,12 @@ public interface MemoryStorePort {
     /** 주제에 연결된 메시지 id들. */
     List<UUID> findMessageIdsByTopic(UUID topicId);
     void deleteRelation(UUID relationId);
+    /** 기억의 근거 배치가 속한 사이드 스레드들 (문맥 친화도, §63). */
+    Set<UUID> findSideThreadIdsOfInsight(UUID insightId);
+    /** 출현이 속한 배치 id들 (주제 분리 때 메시지를 옮기려고 쓴다, §37). */
+    List<UUID> findBatchIdsByOccurrence(UUID occurrenceId);
+    /** 주제의 출현들 (요약 재구성용, §39). */
+    List<TopicOccurrence> findOccurrencesByTopic(UUID topicId);
     /** 배치에서 만들어진 근거 (재계산용, §40). */
     List<InsightEvidence> findEvidenceByBatch(UUID batchId);
     void deleteEvidence(UUID evidenceId);

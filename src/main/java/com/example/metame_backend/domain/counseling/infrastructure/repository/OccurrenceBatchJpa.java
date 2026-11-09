@@ -28,6 +28,8 @@ public interface OccurrenceBatchJpa extends JpaRepository<OccurrenceBatchEntity,
 
     List<OccurrenceBatchEntity> findByBatchId(UUID batchId);
 
+    List<OccurrenceBatchEntity> findByOccurrenceId(UUID occurrenceId);
+
     long countByOccurrenceId(UUID occurrenceId);
 
     void deleteByOccurrenceIdAndBatchId(UUID occurrenceId, UUID batchId);

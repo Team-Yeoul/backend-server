@@ -14,7 +14,15 @@ public interface MemoryRetrievalUseCase {
     }
 
     /** 질문 유형과 고른 기억을 함께 돌려준다. 응답 추적에 질문 유형을 남기려고 따로 둔다. */
-    RetrievalResult search(UUID userId, String query, int limit);
+    default RetrievalResult search(UUID userId, String query, int limit) {
+        return search(userId, query, null, limit);
+    }
+
+    /**
+     * sideThreadId가 있으면 그 사이드 스레드에서 생긴 기억의 점수를 조금 올린다 (§63 ContextAffinity).
+     * sideThreadId가 null이면 일반 검색과 같다.
+     */
+    RetrievalResult search(UUID userId, String query, UUID sideThreadId, int limit);
 
     record RetrievedMemory(String content, InsightType type, double confidence, double score) {}
 

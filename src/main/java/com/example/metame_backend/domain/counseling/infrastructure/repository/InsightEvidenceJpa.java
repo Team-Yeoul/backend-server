@@ -27,6 +27,10 @@ public interface InsightEvidenceJpa extends JpaRepository<InsightEvidenceEntity,
 
     List<InsightEvidenceEntity> findByBatchId(UUID batchId);
 
+    @Query("select distinct b.sideThreadId from ChatBatchEntity b, InsightEvidenceEntity e "
+            + "where e.batchId = b.batchId and e.insightId = :insightId and b.sideThreadId is not null")
+    List<UUID> findSideThreadIdsOfInsight(@Param("insightId") UUID insightId);
+
     long countByInsightIdAndIndependenceGroupId(UUID insightId, UUID independenceGroupId);
 
     void deleteByInsightId(UUID insightId);

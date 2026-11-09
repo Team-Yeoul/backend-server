@@ -86,7 +86,7 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
             combined.addAll(threadHistory);
             var turns = toTurns(combined);
             String reply = counselingAI.generateReply(turns, userStyles.styleOf(userId),
-                    MemoryRecall.forTurns(memories, userId, turns));
+                    MemoryRecall.forTurns(memories, userId, turns, sideThreadId));
             if (reply == null || reply.isBlank()) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
             }

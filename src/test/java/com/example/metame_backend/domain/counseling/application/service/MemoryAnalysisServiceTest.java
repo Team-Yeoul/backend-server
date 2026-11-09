@@ -28,6 +28,9 @@ import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurre
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicJudgment;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
+import com.example.metame_backend.domain.counseling.application.port.out.TopicSummaryPort;
+import com.example.metame_backend.domain.counseling.application.port.out.TopicRefinementPort;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelationRules;
 import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
@@ -80,6 +83,8 @@ class MemoryAnalysisServiceTest {
     final LocalDateTime t0 = LocalDateTime.of(2026, 10, 26, 10, 0);
     final Map<UUID, ChatMessage> messageById = new HashMap<>();
     final TopicMatcher topicMatcher = mock(TopicMatcher.class);
+    final TopicSummaryPort topicSummaries = mock(TopicSummaryPort.class);
+    final TopicRefinementPort topicRefiner = mock(TopicRefinementPort.class);
 
     @BeforeEach
     void setup() {
@@ -92,7 +97,7 @@ class MemoryAnalysisServiceTest {
         lenient().when(sessions.findById(any())).thenAnswer(inv -> Optional.of(ChatSession.builder()
                 .sessionId(inv.getArgument(0)).userId(userId).title("t").createdAt(t0).updatedAt(t0).build()));
         lenient().when(messages.findById(any())).thenAnswer(inv -> Optional.ofNullable(messageById.get(inv.getArgument(0))));
-        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx, topicMatcher);
+        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx, topicMatcher, topicSummaries, topicRefiner);
     }
 
     /** 배치를 만들고, 메시지를 순서대로 등록한다. */
@@ -522,6 +527,137 @@ class MemoryAnalysisServiceTest {
     }
 
     @Nested
+    class Refinement {
+
+        final UUID parentId = UUID.randomUUID();
+        final UUID batchA = UUID.randomUUID();
+        final UUID batchB = UUID.randomUUID();
+        final UUID messageA = UUID.randomUUID();
+        final UUID messageB = UUID.randomUUID();
+
+        @BeforeEach
+        void parentWithTwoOccurrences() {
+            store.topics.put(parentId, new UserTopic(parentId, userId, "운동", "요약", TopicStatus.ACTIVE, null,
+                    MemoryAnalysisService.ANALYSIS_VERSION, t0, t0, t0, t0));
+            UUID occA = UUID.randomUUID();
+            UUID occB = UUID.randomUUID();
+            store.occurrences.add(new TopicOccurrence(occA, parentId, sessionA, branchId, null, "아침 달리기", 1.0, t0, t0,
+                    MemoryAnalysisService.ANALYSIS_VERSION));
+            store.occurrences.add(new TopicOccurrence(occB, parentId, sessionB, branchId, null, "헬스장 웨이트", 1.0,
+                    t0.plusDays(1), t0.plusDays(1), MemoryAnalysisService.ANALYSIS_VERSION));
+            store.linkOccurrenceBatch(occA, batchA, 1.0);
+            store.linkOccurrenceBatch(occB, batchB, 1.0);
+            store.linkMessageTopic(messageA, parentId, 1.0);
+            store.linkMessageTopic(messageB, parentId, 1.0);
+            lenient().when(batches.findMessageIds(batchA)).thenReturn(List.of(messageA));
+            lenient().when(batches.findMessageIds(batchB)).thenReturn(List.of(messageB));
+        }
+
+        @Test
+        void distinctFlowsBecomeSubtopicsLinkedToTheParentWithTheirMessages() {
+            given(topicRefiner.refine(any(), any())).willReturn(new TopicRefinementPort.Decision(true, List.of(
+                    new TopicRefinementPort.Subtopic("달리기", "아침 러닝", List.of(0)),
+                    new TopicRefinementPort.Subtopic("웨이트", "헬스장 근력", List.of(1)))));
+
+            service.refineTopics(Set.of(parentId));
+
+            UUID running = store.topics.values().stream().filter(t -> t.title().equals("달리기")).findFirst().orElseThrow().topicId();
+            assertThat(store.relations).anySatisfy(r -> {
+                assertThat(r.relationType()).isEqualTo(RelationType.SUBTOPIC);
+                assertThat(r.fromTopicId()).isEqualTo(running);
+                assertThat(r.toTopicId()).isEqualTo(parentId);
+            });
+            assertThat(store.messageTopicLinks.get(messageA)).contains(running);
+            assertThat(store.messageTopicLinks.get(messageB)).doesNotContain(running);
+            assertThat(store.topics.get(parentId).status()).isEqualTo(TopicStatus.ACTIVE);
+        }
+
+        @Test
+        void similarFlowsStayOneTopicEvenWithManyOccurrences() {
+            given(topicRefiner.refine(any(), any())).willReturn(TopicRefinementPort.Decision.NO_SPLIT);
+            int before = store.topics.size();
+
+            service.refineTopics(Set.of(parentId));
+
+            assertThat(store.topics).hasSize(before);
+            assertThat(store.relations).isEmpty();
+        }
+
+        @Test
+        void singleOccurrenceIsNeverJudged() {
+            store.occurrences.removeIf(o -> o.localSummary().equals("헬스장 웨이트"));
+
+            service.refineTopics(Set.of(parentId));
+
+            verify(topicRefiner, never()).refine(any(), any());
+        }
+
+        @Test
+        void subtopicWithAnExistingTitleReusesThatTopic() {
+            UUID existing = UUID.randomUUID();
+            store.topics.put(existing, new UserTopic(existing, userId, "웨이트", null, TopicStatus.ACTIVE, null,
+                    MemoryAnalysisService.ANALYSIS_VERSION, t0, t0, t0, t0));
+            given(topicRefiner.refine(any(), any())).willReturn(new TopicRefinementPort.Decision(true, List.of(
+                    new TopicRefinementPort.Subtopic("달리기", null, List.of(0)),
+                    new TopicRefinementPort.Subtopic("웨이트", null, List.of(1)))));
+
+            service.refineTopics(Set.of(parentId));
+
+            assertThat(store.topics.values().stream().filter(t -> t.title().equals("웨이트")).count()).isEqualTo(1);
+            assertThat(store.relations).anySatisfy(r -> assertThat(r.fromTopicId()).isEqualTo(existing));
+        }
+    }
+
+    @Nested
+    class TopicSummaries {
+
+        final UUID topicId = UUID.randomUUID();
+
+        @BeforeEach
+        void topic() {
+            store.topics.put(topicId, new UserTopic(topicId, userId, "운동", "옛 요약", TopicStatus.ACTIVE, null,
+                    MemoryAnalysisService.ANALYSIS_VERSION, t0, t0, t0, t0));
+        }
+
+        private void occurrence(String summary) {
+            store.occurrences.add(new TopicOccurrence(UUID.randomUUID(), topicId, sessionA, branchId, null, summary,
+                    1.0, t0, t0, MemoryAnalysisService.ANALYSIS_VERSION));
+        }
+
+        @Test
+        void summaryIsRebuiltFromEveryOccurrenceSummary() {
+            occurrence("아침마다 달리기");
+            occurrence("주말에 요가");
+            given(topicSummaries.summarize(any(), any())).willReturn("꾸준히 몸을 움직이는 편이다");
+
+            service.refreshSummaries(Set.of(topicId));
+
+            verify(topicSummaries).summarize("운동", List.of("아침마다 달리기", "주말에 요가"));
+            assertThat(store.topics.get(topicId).summary()).isEqualTo("꾸준히 몸을 움직이는 편이다");
+        }
+
+        @Test
+        void modelFailureKeepsThePreviousSummary() {
+            occurrence("아침마다 달리기");
+            given(topicSummaries.summarize(any(), any())).willThrow(new RuntimeException("model down"));
+
+            service.refreshSummaries(Set.of(topicId));
+
+            assertThat(store.topics.get(topicId).summary()).isEqualTo("옛 요약");
+        }
+
+        @Test
+        void topicWithoutOccurrenceSummariesIsLeftAlone() {
+            occurrence("  ");
+
+            service.refreshSummaries(Set.of(topicId));
+
+            verify(topicSummaries, never()).summarize(any(), any());
+            assertThat(store.topics.get(topicId).summary()).isEqualTo("옛 요약");
+        }
+    }
+
+    @Nested
     class Rebuild {
 
         BatchRebuildService rebuild;
@@ -686,6 +822,13 @@ class MemoryAnalysisServiceTest {
         @Override public List<UUID> findMessageIdsByTopic(UUID topicId) {
             return messageTopicLinks.entrySet().stream().filter(e -> e.getValue().contains(topicId))
                     .map(Map.Entry::getKey).toList();
+        }
+        @Override public Set<UUID> findSideThreadIdsOfInsight(UUID insightId) { return Set.of(); }
+        @Override public List<UUID> findBatchIdsByOccurrence(UUID occurrenceId) {
+            return occurrenceBatchLinks.getOrDefault(occurrenceId, Set.of()).stream().toList();
+        }
+        @Override public List<TopicOccurrence> findOccurrencesByTopic(UUID topicId) {
+            return occurrences.stream().filter(o -> o.topicId().equals(topicId)).toList();
         }
         @Override public void deleteRelation(UUID relationId) { relations.removeIf(r -> r.relationId().equals(relationId)); }
         @Override public Optional<TopicRelation> findRelation(UUID from, UUID to, RelationType type) {

@@ -10,6 +10,8 @@ import com.example.metame_backend.domain.counseling.application.port.out.MemoryA
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.RelationCandidate;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryAnalyzerPort.TopicCandidate;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.application.port.out.TopicRefinementPort;
+import com.example.metame_backend.domain.counseling.application.port.out.TopicSummaryPort;
 import com.example.metame_backend.domain.counseling.domain.ChatBatch;
 import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
@@ -36,10 +38,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -72,6 +76,8 @@ public class MemoryAnalysisService {
     private final MemoryAnalyzerPort analyzer;
     private final TransactionTemplate transactionTemplate;
     private final TopicMatcher topicMatcher;
+    private final TopicSummaryPort topicSummaries;
+    private final TopicRefinementPort topicRefiner;
 
     /** 배치 하나를 분석하고 결과를 저장한다. 분석 호출이 실패하면 배치는 미분석 상태로 남는다. */
     public void analyzeBatch(UUID batchId) {
@@ -85,7 +91,11 @@ public class MemoryAnalysisService {
         AnalysisResult result = analyzer.analyze(input);
         // 의미 판단은 모델을 부르므로 트랜잭션 밖에서 한다
         Map<String, TopicMatcher.Decision> decisions = topicMatcher.decide(userIdOf(batch), result.topics());
-        transactionTemplate.executeWithoutResult(status -> apply(batch, input, result, decisions));
+        AtomicReference<Set<UUID>> touched = new AtomicReference<>(Set.of());
+        transactionTemplate.executeWithoutResult(status -> touched.set(apply(batch, input, result, decisions)));
+        // 요약 재구성은 모델을 부르므로 트랜잭션 밖에서 한다 (§39)
+        refreshSummaries(touched.get());
+        refineTopics(touched.get());
         log.info("Batch analyzed: batchId={}, topics={}, insights={}, relations={}",
                 batchId, result.topics().size(), result.insights().size(), result.relations().size());
     }
@@ -120,8 +130,9 @@ public class MemoryAnalysisService {
         apply(batch, input, result, Map.of());
     }
 
-    void apply(ChatBatch batch, List<AnalyzedMessage> input, AnalysisResult result,
-               Map<String, TopicMatcher.Decision> decisions) {
+    /** 이번 배치가 건드린 주제 id들을 돌려준다. */
+    Set<UUID> apply(ChatBatch batch, List<AnalyzedMessage> input, AnalysisResult result,
+                    Map<String, TopicMatcher.Decision> decisions) {
         UUID userId = userIdOf(batch);
         Map<Integer, AnalyzedMessage> byIndex = input.stream()
                 .collect(Collectors.toMap(AnalyzedMessage::index, m -> m));
@@ -131,6 +142,109 @@ public class MemoryAnalysisService {
         applyRelations(batch, userId, topicsByTitle, result.relations());
 
         batches.saveAnalysisVersion(batch.getBatchId(), ANALYSIS_VERSION);
+        return topicsByTitle.values().stream().map(UserTopic::topicId).collect(Collectors.toSet());
+    }
+
+    /**
+     * 주제 요약을 모든 출현 요약에서 다시 만든다 (§39 Full Rebuild). 모델이 실패하면 기존 요약을 그대로 둔다.
+     * 출현 요약이 없는 주제는 건드리지 않는다.
+     */
+    void refreshSummaries(Set<UUID> topicIds) {
+        for (UUID topicId : topicIds) {
+            Optional<UserTopic> topic = store.findTopic(topicId);
+            if (topic.isEmpty()) {
+                continue;
+            }
+            List<String> summaries = store.findOccurrencesByTopic(topicId).stream()
+                    .map(TopicOccurrence::localSummary)
+                    .filter(text -> text != null && !text.isBlank())
+                    .toList();
+            if (summaries.isEmpty()) {
+                continue;
+            }
+            try {
+                String rebuilt = topicSummaries.summarize(topic.get().title(), summaries);
+                if (rebuilt != null && !rebuilt.isBlank()) {
+                    UserTopic t = topic.get();
+                    store.saveTopic(new UserTopic(t.topicId(), t.userId(), t.title(), rebuilt, t.status(),
+                            t.mergedIntoTopicId(), t.analysisVersion(), t.firstObservedAt(), t.lastObservedAt(),
+                            t.createdAt(), LocalDateTime.now()));
+                }
+            } catch (RuntimeException e) {
+                log.warn("Topic summary rebuild failed, keeping previous summary: topicId={}, reason={}", topicId, e.getMessage());
+            }
+        }
+    }
+
+    /** 출현 2개 이상인 주제만 흐름 판단을 받는다. 판단 기준은 개수가 아니라 흐름이다 (§37). */
+    static final int MIN_OCCURRENCES_TO_JUDGE = 2;
+
+    /**
+     * 흐름이 뚜렷이 다르면 하위 주제를 만든다. 부모 주제는 유지한다 (§37).
+     * 하위 주제는 SUBTOPIC으로 부모에 연결하고, 맡은 출현의 메시지 주제 연결을 하위로 옮긴다.
+     */
+    void refineTopics(Set<UUID> topicIds) {
+        LocalDateTime now = LocalDateTime.now();
+        for (UUID parentId : topicIds) {
+            UserTopic parent = store.findTopic(parentId).filter(t -> t.status() == TopicStatus.ACTIVE).orElse(null);
+            if (parent == null) {
+                continue;
+            }
+            List<TopicOccurrence> occurrences = store.findOccurrencesByTopic(parentId).stream()
+                    .filter(o -> o.localSummary() != null && !o.localSummary().isBlank())
+                    .sorted(Comparator.comparing(TopicOccurrence::firstObservedAt,
+                            Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            if (occurrences.size() < MIN_OCCURRENCES_TO_JUDGE) {
+                continue;
+            }
+            TopicRefinementPort.Decision decision;
+            try {
+                decision = topicRefiner.refine(parent.title(),
+                        occurrences.stream().map(TopicOccurrence::localSummary).toList());
+            } catch (RuntimeException e) {
+                log.warn("Topic refinement failed, keeping topic whole: topicId={}, reason={}", parentId, e.getMessage());
+                continue;
+            }
+            if (!decision.split()) {
+                continue;
+            }
+            for (TopicRefinementPort.Subtopic subtopic : decision.subtopics()) {
+                UUID childId = subtopicFor(parent, subtopic, now);
+                if (childId == null || childId.equals(parentId)) {
+                    continue;
+                }
+                saveRelationIfValid(parent.userId(), childId, parentId, RelationType.SUBTOPIC,
+                        JUDGMENT_CONFIDENCE, "흐름 분리: 하위 주제", now);
+                for (int index : subtopic.occurrenceIndexes()) {
+                    relinkMessages(occurrences.get(index), parentId, childId);
+                }
+            }
+            log.info("Topic split into subtopics: parentId={}, subtopics={}", parentId, decision.subtopics().size());
+        }
+    }
+
+    // 같은 제목의 활성 주제가 있으면 재사용하고, 없으면 새로 만든다
+    private UUID subtopicFor(UserTopic parent, TopicRefinementPort.Subtopic subtopic, LocalDateTime now) {
+        String key = normalize(subtopic.title());
+        if (key.isEmpty()) {
+            return null;
+        }
+        return store.findActiveTopicByTitle(parent.userId(), key).map(UserTopic::topicId)
+                .orElseGet(() -> store.saveTopic(new UserTopic(UUID.randomUUID(), parent.userId(),
+                        subtopic.title(), subtopic.summary(), TopicStatus.ACTIVE, null, ANALYSIS_VERSION,
+                        now, now, now, now)).topicId());
+    }
+
+    // 출현이 속한 배치의 메시지 중 부모에 연결된 것을 하위에도 연결한다
+    private void relinkMessages(TopicOccurrence occurrence, UUID parentId, UUID childId) {
+        for (UUID batchId : store.findBatchIdsByOccurrence(occurrence.occurrenceId())) {
+            for (UUID messageId : batches.findMessageIds(batchId)) {
+                if (store.findTopicIdsByMessage(messageId).contains(parentId)) {
+                    store.linkMessageTopic(messageId, childId, 1.0);
+                }
+            }
+        }
     }
 
     private Map<String, UserTopic> applyTopics(ChatBatch batch, UUID userId, Map<Integer, AnalyzedMessage> byIndex,

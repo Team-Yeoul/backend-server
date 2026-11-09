@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -169,6 +170,20 @@ class MemoryRetrievalServiceTest {
 
         assertThat(result.get(0).content()).isEqualTo("가나다");
         assertThat(result.get(0).score()).isGreaterThan(result.get(1).score());
+    }
+
+    @Test
+    void memoryFromTheCurrentSideThreadIsPreferredAmongOtherwiseEqualMemories() {
+        UUID thread = UUID.randomUUID();
+        UserInsight elsewhere = insight("가나다", InsightType.UNCERTAINTY, InsightStatus.ACTIVE);
+        UserInsight here = insight("라마바", InsightType.UNCERTAINTY, InsightStatus.ACTIVE);
+        when(store.findInsightsByUser(USER)).thenReturn(List.of(elsewhere, here));
+        when(store.findSideThreadIdsOfInsight(here.insightId())).thenReturn(Set.of(thread));
+        when(store.findSideThreadIdsOfInsight(elsewhere.insightId())).thenReturn(Set.of());
+
+        List<RetrievedMemory> result = service.search(USER, "회사 일", thread, 1).memories();
+
+        assertThat(result).singleElement().satisfies(m -> assertThat(m.content()).isEqualTo("라마바"));
     }
 
     private UserTopic topic(String title) {
