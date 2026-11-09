@@ -33,4 +33,33 @@ class BranchRelationRepositoryAdapterTest {
             assertThat(found.summary()).isEqualTo("다른 관점");
         });
     }
+
+    @Test
+    void accountDeletionRemovesOnlyThatUsersBranchRelations() {
+        // 세션 소유자 확인을 위해 세션 행을 직접 넣는다
+        UUID mine = UUID.randomUUID();
+        UUID theirs = UUID.randomUUID();
+        UUID mySession = UUID.randomUUID();
+        UUID otherSession = UUID.randomUUID();
+        session(mySession, mine);
+        session(otherSession, theirs);
+        relations.save(BranchRelation.canonical(UUID.randomUUID(), mySession, UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), BranchRelationType.CHANGE, 0.5, "", "v", LocalDateTime.now()));
+        relations.save(BranchRelation.canonical(UUID.randomUUID(), otherSession, UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), BranchRelationType.CHANGE, 0.5, "", "v", LocalDateTime.now()));
+
+        branchJpa.deleteForUser(mine);
+
+        assertThat(relations.findBySession(mySession)).isEmpty();
+        assertThat(relations.findBySession(otherSession)).hasSize(1);
+    }
+
+    @Autowired BranchRelationJpa branchJpa;
+    @Autowired jakarta.persistence.EntityManager em;
+
+    private void session(UUID sessionId, UUID owner) {
+        em.createNativeQuery("INSERT INTO ai_chat_sessions (session_id, user_id, title, created_at, updated_at) "
+                        + "VALUES (?1, ?2, 't', now(), now())")
+                .setParameter(1, sessionId).setParameter(2, owner).executeUpdate();
+    }
 }

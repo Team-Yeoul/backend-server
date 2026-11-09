@@ -37,6 +37,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     private final TopicRelationJpa relations;
     private final UserInsightJpa insights;
     private final InsightEvidenceJpa evidences;
+    private final BranchRelationJpa branchRelations;
 
     @Override
     public UserTopic saveTopic(UserTopic topic) {
@@ -247,6 +248,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public void deleteAllForUser(UUID userId) {
+        branchRelations.deleteForUser(userId);
         List<UUID> insightIds = insights.findByUserId(userId).stream().map(UserInsightEntity::getInsightId).toList();
         for (UUID insightId : insightIds) {
             evidences.deleteByInsightId(insightId);
