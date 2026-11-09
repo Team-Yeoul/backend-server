@@ -391,6 +391,30 @@ class ChatMessageServiceTest {
 
     // ---------- helpers ----------
 
+    @Test
+    void singleMessageIsReturnedWithItsActiveContent() {
+        ownedBranch(mainBranchId, null, null);
+        ChatMessage stored = stored(mainBranchId, null, ChatRole.ASSISTANT, "답변 내용");
+        given(messages.findById(stored.getMessageId())).willReturn(Optional.of(stored));
+
+        var result = service.getMessage(userId, sessionId, stored.getMessageId());
+
+        assertThat(result.message().getMessageId()).isEqualTo(stored.getMessageId());
+        assertThat(result.content()).isEqualTo("답변 내용");
+    }
+
+    @Test
+    void messageOfAnotherSessionOrUnknownIdLooksNotFound() {
+        ChatMessage otherSession = ChatMessage.builder().messageId(UUID.randomUUID()).sessionId(UUID.randomUUID())
+                .branchId(mainBranchId).role(ChatRole.USER).createdAt(LocalDateTime.now()).build();
+        given(messages.findById(otherSession.getMessageId())).willReturn(Optional.of(otherSession));
+        UUID unknown = UUID.randomUUID();
+        given(messages.findById(unknown)).willReturn(Optional.empty());
+
+        assertError(() -> service.getMessage(userId, sessionId, otherSession.getMessageId()), ErrorCode.RESOURCE_NOT_FOUND);
+        assertError(() -> service.getMessage(userId, sessionId, unknown), ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
     private void ownedBranch(UUID branchId, UUID parentId, UUID forkId) {
         lenient().when(branches.findById(branchId)).thenReturn(Optional.of(ChatBranch.builder()
                 .branchId(branchId).sessionId(sessionId).parentBranchId(parentId).forkMessageId(forkId)

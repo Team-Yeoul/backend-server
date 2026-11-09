@@ -119,6 +119,16 @@ public class ChatMessageService implements SendChatMessageUseCase {
     }
 
     @Override
+    public ChatMessageResult getMessage(UUID userId, UUID sessionId, UUID messageId) {
+        getChatSessionUseCase.getSession(userId, sessionId);
+        ChatMessage message = chatMessageRepository.findById(messageId)
+                .filter(m -> m.getSessionId().equals(sessionId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "메시지를 찾을 수 없습니다."));
+        requireOwnedBranch(userId, sessionId, message.getBranchId());
+        return toActiveContent(List.of(message)).get(0);
+    }
+
+    @Override
     public List<ChatMessageResult> listBranchMessages(UUID userId, UUID sessionId, UUID branchId) {
         requireOwnedBranch(userId, sessionId, branchId);
         List<ChatMessage> messages = collectBranchPath(branchId);
