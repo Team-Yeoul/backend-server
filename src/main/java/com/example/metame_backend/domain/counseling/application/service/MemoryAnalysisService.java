@@ -24,6 +24,7 @@ import com.example.metame_backend.domain.counseling.domain.analysis.RelationType
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelationRules;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicJudgment;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
@@ -61,6 +62,8 @@ public class MemoryAnalysisService {
     static final double USER_SOURCE_RELIABILITY = 1.0;
     /** 인사이트의 초기 신뢰도 (근거가 없을 때 MemoryMath.confidence(0,0)). */
     static final double INITIAL_CONFIDENCE = 0.5;
+    /** 의미 판단으로 만든 관계의 신뢰도. 설계 기본값이다. */
+    static final double JUDGMENT_CONFIDENCE = 0.8;
 
     private final MemoryStorePort store;
     private final ChatBatchRepositoryPort batches;
@@ -68,6 +71,7 @@ public class MemoryAnalysisService {
     private final ChatMessageRepositoryPort messages;
     private final MemoryAnalyzerPort analyzer;
     private final TransactionTemplate transactionTemplate;
+    private final TopicMatcher topicMatcher;
 
     /** 배치 하나를 분석하고 결과를 저장한다. 분석 호출이 실패하면 배치는 미분석 상태로 남는다. */
     public void analyzeBatch(UUID batchId) {
@@ -79,7 +83,9 @@ public class MemoryAnalysisService {
 
         List<AnalyzedMessage> input = loadInput(batch);
         AnalysisResult result = analyzer.analyze(input);
-        transactionTemplate.executeWithoutResult(status -> apply(batch, input, result));
+        // 의미 판단은 모델을 부르므로 트랜잭션 밖에서 한다
+        Map<String, TopicMatcher.Decision> decisions = topicMatcher.decide(userIdOf(batch), result.topics());
+        transactionTemplate.executeWithoutResult(status -> apply(batch, input, result, decisions));
         log.info("Batch analyzed: batchId={}, topics={}, insights={}, relations={}",
                 batchId, result.topics().size(), result.insights().size(), result.relations().size());
     }
@@ -111,11 +117,16 @@ public class MemoryAnalysisService {
     }
 
     void apply(ChatBatch batch, List<AnalyzedMessage> input, AnalysisResult result) {
+        apply(batch, input, result, Map.of());
+    }
+
+    void apply(ChatBatch batch, List<AnalyzedMessage> input, AnalysisResult result,
+               Map<String, TopicMatcher.Decision> decisions) {
         UUID userId = userIdOf(batch);
         Map<Integer, AnalyzedMessage> byIndex = input.stream()
                 .collect(Collectors.toMap(AnalyzedMessage::index, m -> m));
 
-        Map<String, UserTopic> topicsByTitle = applyTopics(batch, userId, byIndex, result.topics());
+        Map<String, UserTopic> topicsByTitle = applyTopics(batch, userId, byIndex, result.topics(), decisions);
         applyInsights(batch, byIndex, result.insights());
         applyRelations(batch, userId, topicsByTitle, result.relations());
 
@@ -123,7 +134,8 @@ public class MemoryAnalysisService {
     }
 
     private Map<String, UserTopic> applyTopics(ChatBatch batch, UUID userId, Map<Integer, AnalyzedMessage> byIndex,
-                                               List<TopicCandidate> candidates) {
+                                               List<TopicCandidate> candidates,
+                                               Map<String, TopicMatcher.Decision> decisions) {
         Map<String, UserTopic> byTitle = new HashMap<>();
         Set<UUID> occurredTopics = new HashSet<>();
         LocalDateTime now = LocalDateTime.now();
@@ -134,10 +146,7 @@ public class MemoryAnalysisService {
             }
             UserTopic topic = byTitle.get(key);
             if (topic == null) {
-                topic = store.findActiveTopicByTitle(userId, key)
-                        .orElseGet(() -> store.saveTopic(new UserTopic(UUID.randomUUID(), userId,
-                                candidate.title().strip(), candidate.summary(), TopicStatus.ACTIVE, null,
-                                ANALYSIS_VERSION, batch.getCreatedAt(), batch.getUpdatedAt(), now, now)));
+                topic = resolveTopic(batch, userId, candidate, key, decisions.get(key), now);
                 byTitle.put(key, topic);
             }
             for (Integer index : candidate.messageIndexes()) {
@@ -155,6 +164,50 @@ public class MemoryAnalysisService {
             }
         }
         return byTitle;
+    }
+
+    // 제목이 같은 활성 주제 → 의미 판단이 SAME인 주제 → 새 주제 순서로 정한다. 새 주제는 판단에 따라 연결한다.
+    private UserTopic resolveTopic(ChatBatch batch, UUID userId, TopicCandidate candidate, String key,
+                                   TopicMatcher.Decision decision, LocalDateTime now) {
+        Optional<UserTopic> exact = store.findActiveTopicByTitle(userId, key);
+        if (exact.isPresent()) {
+            return exact.get();
+        }
+        if (decision != null && decision.judgment() == TopicJudgment.SAME && decision.topicId() != null) {
+            Optional<UserTopic> same = store.findTopic(decision.topicId())
+                    .filter(t -> t.userId().equals(userId) && t.status() == TopicStatus.ACTIVE);
+            if (same.isPresent()) {
+                return same.get();
+            }
+        }
+        UserTopic created = store.saveTopic(new UserTopic(UUID.randomUUID(), userId,
+                candidate.title().strip(), candidate.summary(), TopicStatus.ACTIVE, null,
+                ANALYSIS_VERSION, batch.getCreatedAt(), batch.getUpdatedAt(), now, now));
+        if (decision != null) {
+            if (decision.embedding() != null) {
+                topicMatcher.recordEmbedding(created.topicId(), decision.embedding());
+            }
+            if (decision.topicId() != null) {
+                linkSemantically(userId, created.topicId(), decision.topicId(), decision.judgment(), now);
+            }
+        }
+        return created;
+    }
+
+    // §36: CHILD_OF는 새 주제가 하위(from), PARENT_OF는 기존 주제가 하위(from)다. RELATED는 대칭 관계다.
+    private void linkSemantically(UUID userId, UUID newTopicId, UUID otherTopicId, TopicJudgment judgment,
+                                  LocalDateTime now) {
+        switch (judgment) {
+            case CHILD_OF -> saveRelationIfValid(userId, newTopicId, otherTopicId, RelationType.SUBTOPIC,
+                    JUDGMENT_CONFIDENCE, "의미 판단: 하위 주제", now);
+            case PARENT_OF -> saveRelationIfValid(userId, otherTopicId, newTopicId, RelationType.SUBTOPIC,
+                    JUDGMENT_CONFIDENCE, "의미 판단: 상위 주제", now);
+            case RELATED -> saveRelationIfValid(userId, newTopicId, otherTopicId, RelationType.RELATED,
+                    JUDGMENT_CONFIDENCE, "의미 판단: 연관", now);
+            default -> {
+                // SAME과 DISTINCT는 관계를 만들지 않는다
+            }
+        }
     }
 
     private void applyInsights(ChatBatch batch, Map<Integer, AnalyzedMessage> byIndex, List<InsightCandidate> candidates) {
@@ -234,22 +287,31 @@ public class MemoryAnalysisService {
             if (from.isEmpty() || to.isEmpty() || from.get().topicId().equals(to.get().topicId())) {
                 continue;
             }
-            TopicRelationRules.Edge edge = TopicRelationRules.canonical(
-                    from.get().topicId(), to.get().topicId(), candidate.type());
-            if (store.findRelation(edge.from(), edge.to(), candidate.type()).isPresent()) {
-                continue;
-            }
-            if (candidate.type() == RelationType.SUBTOPIC && TopicRelationRules.wouldCreateSubtopicCycle(
-                    store.findSubtopicRelations(userId).stream()
-                            .map(r -> new TopicRelationRules.Edge(r.fromTopicId(), r.toTopicId(), RelationType.SUBTOPIC))
-                            .toList(),
-                    edge.from(), edge.to())) {
-                log.debug("SUBTOPIC relation skipped: would create a cycle");
-                continue;
-            }
-            store.saveRelation(new TopicRelation(UUID.randomUUID(), edge.from(), edge.to(), candidate.type(),
-                    clamp01(candidate.confidence()), candidate.summary(), ANALYSIS_VERSION, now));
+            saveRelationIfValid(userId, from.get().topicId(), to.get().topicId(), candidate.type(),
+                    clamp01(candidate.confidence()), candidate.summary(), now);
         }
+    }
+
+    // 같은 관계가 있거나 SUBTOPIC 순환이 생기면 저장하지 않는다.
+    private void saveRelationIfValid(UUID userId, UUID from, UUID to, RelationType type, double confidence,
+                                     String summary, LocalDateTime now) {
+        if (from.equals(to)) {
+            return;
+        }
+        TopicRelationRules.Edge edge = TopicRelationRules.canonical(from, to, type);
+        if (store.findRelation(edge.from(), edge.to(), type).isPresent()) {
+            return;
+        }
+        if (type == RelationType.SUBTOPIC && TopicRelationRules.wouldCreateSubtopicCycle(
+                store.findSubtopicRelations(userId).stream()
+                        .map(r -> new TopicRelationRules.Edge(r.fromTopicId(), r.toTopicId(), RelationType.SUBTOPIC))
+                        .toList(),
+                edge.from(), edge.to())) {
+            log.debug("SUBTOPIC relation skipped: would create a cycle");
+            return;
+        }
+        store.saveRelation(new TopicRelation(UUID.randomUUID(), edge.from(), edge.to(), type, confidence, summary,
+                ANALYSIS_VERSION, now));
     }
 
     private Optional<UserTopic> resolveTopic(UUID userId, Map<String, UserTopic> topicsByTitle, String title) {

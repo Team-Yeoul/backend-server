@@ -26,6 +26,10 @@ import com.example.metame_backend.domain.counseling.domain.analysis.MemoryMath;
 import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicJudgment;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicStatus;
+import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelationRules;
+import com.example.metame_backend.domain.counseling.domain.analysis.RelationType;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserInsight;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserStatementKind;
 import com.example.metame_backend.domain.counseling.domain.analysis.UserTopic;
@@ -75,6 +79,7 @@ class MemoryAnalysisServiceTest {
     final UUID branchId = UUID.randomUUID();
     final LocalDateTime t0 = LocalDateTime.of(2026, 10, 26, 10, 0);
     final Map<UUID, ChatMessage> messageById = new HashMap<>();
+    final TopicMatcher topicMatcher = mock(TopicMatcher.class);
 
     @BeforeEach
     void setup() {
@@ -87,7 +92,7 @@ class MemoryAnalysisServiceTest {
         lenient().when(sessions.findById(any())).thenAnswer(inv -> Optional.of(ChatSession.builder()
                 .sessionId(inv.getArgument(0)).userId(userId).title("t").createdAt(t0).updatedAt(t0).build()));
         lenient().when(messages.findById(any())).thenAnswer(inv -> Optional.ofNullable(messageById.get(inv.getArgument(0))));
-        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx);
+        service = new MemoryAnalysisService(store, batches, sessions, messages, analyzer, tx, topicMatcher);
     }
 
     /** 배치를 만들고, 메시지를 순서대로 등록한다. */
@@ -439,6 +444,80 @@ class MemoryAnalysisServiceTest {
             assertThat(input).hasSize(1);
             assertThat(input.get(0).fromUser()).isTrue();
             assertThat(input.get(0).content()).isEqualTo("내용");
+        }
+    }
+
+    @Nested
+    class SemanticTopics {
+
+        final UUID existingId = UUID.randomUUID();
+
+        @BeforeEach
+        void existingExerciseTopic() {
+            store.topics.put(existingId, new UserTopic(existingId, userId, "운동", "운동 요약", TopicStatus.ACTIVE, null,
+                    MemoryAnalysisService.ANALYSIS_VERSION, t0, t0, t0, t0));
+        }
+
+        private UUID analyzeWith(String candidateTitle, TopicMatcher.Decision decision) {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m));
+            AnalysisResult result = new AnalysisResult(
+                    List.of(new TopicCandidate(candidateTitle, "요약", List.of(0))), List.of(), List.of());
+            service.apply(b, List.of(input(0, m)), result, Map.of(MemoryAnalysisService.normalize(candidateTitle), decision));
+            return store.occurrences.get(store.occurrences.size() - 1).topicId();
+        }
+
+        @Test
+        void sameJudgmentReusesTheExistingTopicWithoutCreatingAnother() {
+            UUID used = analyzeWith("운동 습관", new TopicMatcher.Decision(TopicJudgment.SAME, existingId, null));
+
+            assertThat(store.topics).hasSize(1);
+            assertThat(used).isEqualTo(existingId);
+        }
+
+        @Test
+        void childOfCreatesNewTopicAsSubtopicOfTheExistingOne() {
+            float[] vector = {0.1f, 0.2f};
+            UUID used = analyzeWith("요가", new TopicMatcher.Decision(TopicJudgment.CHILD_OF, existingId, vector));
+
+            assertThat(store.topics).hasSize(2);
+            assertThat(store.relations).singleElement().satisfies(r -> {
+                assertThat(r.relationType()).isEqualTo(RelationType.SUBTOPIC);
+                assertThat(r.fromTopicId()).isEqualTo(used);
+                assertThat(r.toTopicId()).isEqualTo(existingId);
+            });
+            verify(topicMatcher).recordEmbedding(used, vector);
+        }
+
+        @Test
+        void parentOfMakesTheNewTopicTheSuperordinateOne() {
+            UUID used = analyzeWith("건강관리", new TopicMatcher.Decision(TopicJudgment.PARENT_OF, existingId, null));
+
+            assertThat(store.relations).singleElement().satisfies(r -> {
+                assertThat(r.relationType()).isEqualTo(RelationType.SUBTOPIC);
+                assertThat(r.fromTopicId()).isEqualTo(existingId);
+                assertThat(r.toTopicId()).isEqualTo(used);
+            });
+        }
+
+        @Test
+        void relatedJudgmentCreatesASymmetricRelatedRelation() {
+            UUID used = analyzeWith("스트레스", new TopicMatcher.Decision(TopicJudgment.RELATED, existingId, null));
+
+            TopicRelationRules.Edge canonical = TopicRelationRules.canonical(used, existingId, RelationType.RELATED);
+            assertThat(store.relations).singleElement().satisfies(r -> {
+                assertThat(r.relationType()).isEqualTo(RelationType.RELATED);
+                assertThat(r.fromTopicId()).isEqualTo(canonical.from());
+                assertThat(r.toTopicId()).isEqualTo(canonical.to());
+            });
+        }
+
+        @Test
+        void distinctJudgmentCreatesTopicWithoutRelations() {
+            analyzeWith("날씨", new TopicMatcher.Decision(TopicJudgment.DISTINCT, null, null));
+
+            assertThat(store.topics).hasSize(2);
+            assertThat(store.relations).isEmpty();
         }
     }
 
