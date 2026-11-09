@@ -193,7 +193,7 @@ class TempChatServiceTest {
         void replyReceivesRecalledMemoriesForTheLatestTempMessage() {
             TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
             given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
-            given(memories.search(userId, "임시 질문", MemoryRecall.MAX_RECALLED_MEMORIES))
+            given(memories.search(userId, "임시 질문", null, MemoryRecall.MAX_RECALLED_MEMORIES))
                     .willReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of(new RetrievedMemory("혼자 생각을 정리하는 편이다", null, 0.8, 0.5))));
             given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
 

@@ -50,7 +50,7 @@ class CounselingReplyServiceTest {
 
     @BeforeEach
     void setup() {
-        org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), anyInt()))
+        org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), any(), anyInt()))
                 .thenReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()));
         service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories, traces, "bedrock", "model");
     }
@@ -60,7 +60,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "회사 일이 너무 힘들어");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "회사 일이 너무 힘들어")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(memories.search(userId, "회사 일이 너무 힘들어", MemoryRecall.MAX_RECALLED_MEMORIES))
+        given(memories.search(userId, "회사 일이 너무 힘들어", null, MemoryRecall.MAX_RECALLED_MEMORIES))
                 .willReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of(new RetrievedMemory("상사 평가를 걱정하는 편이다", null, 0.8, 0.5))));
         given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답")).willReturn(result(ChatRole.ASSISTANT, "답"));
@@ -75,7 +75,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "hi");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "hi")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(memories.search(any(), any(), anyInt())).willThrow(new RuntimeException("db down"));
+        given(memories.search(any(), any(), any(), anyInt())).willThrow(new RuntimeException("db down"));
         given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.ASSISTANT, "답")).willReturn(result(ChatRole.ASSISTANT, "답"));
 
@@ -288,7 +288,7 @@ class CounselingReplyServiceTest {
         var user = result(ChatRole.USER, "요즘 잠이 안 와요");
         given(chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "요즘 잠이 안 와요")).willReturn(user);
         given(chatMessages.listBranchMessages(userId, sessionId, branchId)).willReturn(List.of(user));
-        given(memories.search(userId, "요즘 잠이 안 와요", MemoryRecall.MAX_RECALLED_MEMORIES))
+        given(memories.search(userId, "요즘 잠이 안 와요", null, MemoryRecall.MAX_RECALLED_MEMORIES))
                 .willReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.CURRENT_STATE,
                         List.of(new RetrievedMemory("수면이 불규칙하다", null, 0.7, 0.5))));
         given(counselingAI.generateReply(any(), any(), any())).willReturn("답");
