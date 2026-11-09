@@ -19,11 +19,17 @@ public class ChatBatch {
     private final UUID sideThreadId;
     private final ChatBatchStatus status;
     private final BatchEmbeddingState embeddingState;
+    /** 분석이 끝난 버전. null이면 아직 분석하지 않은 배치다. */
+    private final String analysisVersion;
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
 
     public ChatBatch close() {
         return toBuilder().status(ChatBatchStatus.CLOSED).build();
+    }
+
+    public ChatBatch markAnalyzed(String version) {
+        return toBuilder().analysisVersion(version).build();
     }
 
     public ChatBatch touch(LocalDateTime at) {

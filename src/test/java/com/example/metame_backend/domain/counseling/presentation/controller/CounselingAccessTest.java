@@ -8,6 +8,7 @@ import com.example.metame_backend.domain.counseling.application.port.out.ChatSes
 import com.example.metame_backend.domain.counseling.application.service.ChatMessageService;
 import com.example.metame_backend.domain.counseling.application.service.ChatSessionService;
 import com.example.metame_backend.domain.counseling.application.service.CounselingReplyService;
+import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -52,6 +53,10 @@ class CounselingAccessTest {
     @MockitoBean StringRedisTemplate redisTemplate;
     @MockitoBean CounselingAIPort counselingAI;
     @MockitoBean UserStylePort userStyles;
+    @MockitoBean MemoryRetrievalUseCase memories;
+    @MockitoBean com.example.metame_backend.domain.counseling.application.port.out.OutboxPort outbox;
+    @MockitoBean com.example.metame_backend.domain.counseling.application.port.out.CrisisLogPort crisisLogs;
+    @MockitoBean com.example.metame_backend.domain.counseling.application.port.out.ResponseTraceStorePort responseTraces;
     @MockitoBean ChatBranchUseCase chatBranches;
     @MockitoBean MemoryBatchUseCase memoryBatches;
 
@@ -87,7 +92,7 @@ class CounselingAccessTest {
                 .activeRevisionId(historyRevisionId).createdAt(LocalDateTime.now()).build()));
         given(messages.findRevisionsByIds(List.of(historyRevisionId))).willReturn(List.of(MessageRevision.builder()
                 .revisionId(historyRevisionId).messageId(historyMessageId).content("hello").build()));
-        given(counselingAI.generateReply(any(), any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+        given(counselingAI.generateReply(any(), any(), any())).willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
 
         mvc.perform(post(path).with(user(new CustomUserDetails(userId, "USER")))
                         .contentType(MediaType.APPLICATION_JSON).content(body("USER")))
@@ -95,7 +100,7 @@ class CounselingAccessTest {
                 .andExpect(jsonPath("$.content").value("hello"))
                 .andExpect(jsonPath("$.reply_status").value("FAILED"))
                 .andExpect(jsonPath("$.assistant_message").isEmpty());
-        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "hello"))), any());
+        verify(counselingAI).generateReply(eq(List.of(new CounselingAIPort.Turn(ChatRole.USER, "hello"))), any(), any());
     }
 
     @Test

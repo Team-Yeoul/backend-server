@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.counseling.application.port.out.ChatBat
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
 import com.example.metame_backend.domain.counseling.domain.BatchEmbeddingState;
 import com.example.metame_backend.domain.counseling.domain.ChatBatch;
+import com.example.metame_backend.domain.counseling.domain.analysis.BatchBoundary;
 import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
@@ -27,7 +28,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MemoryBatchService implements MemoryBatchUseCase {
 
-    /** 마지막 메시지 이후 이 시간을 넘게 조용하면 새 배치로 본다. 초기 값. */
+    /** 처리 가능한 크기 상한의 근사 (메시지 수). 토큰 기준은 아직 없다. 설계 기본값이다. */
+    static final int MAX_MESSAGES_PER_BATCH = 40;
+
+    /**
+     * 마지막 메시지 이후 이 시간을 넘게 조용하면 새 배치로 본다.
+     * 근거: 웹 세션 비활동 기준으로 널리 쓰이는 30분 (Wikimedia Research:Session analysis, 1994년 브라우징 연구 유래).
+     * LLM 플랫폼 세션 연구도 30분을 기준으로 60·90분에서 결론이 유지되는지 확인했다 (arXiv 2609.23274).
+     * 사고 흐름 경계의 직접 근거는 아니므로 §89 평가로 확인한다.
+     */
     static final Duration BATCH_TIME_GAP = Duration.ofMinutes(30);
 
     private final ChatBatchRepositoryPort batches;
@@ -42,7 +51,7 @@ public class MemoryBatchService implements MemoryBatchUseCase {
 
         Optional<ChatBatch> open = batches.findOpenBatch(branchId, sideThreadId);
         ChatBatch batch;
-        if (open.isPresent() && !gapExceeded(open.get().getUpdatedAt(), createdAt)) {
+        if (open.isPresent() && joinsOpenBatch(open.get(), createdAt)) {
             batch = open.get();
         } else {
             open.ifPresent(previous -> batches.save(previous.close()));
@@ -62,6 +71,21 @@ public class MemoryBatchService implements MemoryBatchUseCase {
         batches.addMessage(batch.getBatchId(), messageId, sequenceNo);
         batches.save(batch.touch(createdAt));
         log.debug("Message assigned to batch: batchId={}, sequenceNo={}", batch.getBatchId(), sequenceNo);
+    }
+
+    // 열린 배치에 붙일지: 시간 간격, 크기 상한, 경계 점수(§19)를 차례로 본다.
+    // 경계 점수의 의미 드리프트는 온라인 경로에서 아직 계산하지 않는다(임베딩은 배치 종료 뒤에만 있다).
+    // 그래서 점수는 시간 간격만 반영하고, JUDGE(경량 판단)는 아직 없으므로 붙이는 쪽으로 둔다.
+    boolean joinsOpenBatch(ChatBatch open, LocalDateTime createdAt) {
+        if (gapExceeded(open.getUpdatedAt(), createdAt)) {
+            return false;
+        }
+        if (batches.countMessages(open.getBatchId()) >= MAX_MESSAGES_PER_BATCH) {
+            return false;
+        }
+        long gapMinutes = Duration.between(open.getUpdatedAt(), createdAt).toMinutes();
+        double score = BatchBoundary.score(1.0, 0.0, 0.0, BatchBoundary.timeGap(gapMinutes), 0.0);
+        return BatchBoundary.decide(score) != BatchBoundary.Decision.NEW_BATCH;
     }
 
     // 정확히 30분은 같은 배치로 본다 (초과일 때만 닫는다)

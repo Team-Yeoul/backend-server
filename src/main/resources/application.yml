@@ -81,6 +81,14 @@ ai:
   provider: ${AI_PROVIDER:openai}
   # 기억 계층 임베딩: Bedrock Titan Text Embeddings V2, ai.bedrock.region과 같은 리전 (global 엔드포인트 미사용).
   # 출력 차원은 V27 마이그레이션의 vector(1024)와 맞춘다.
+  # 기억 분석(토픽·인사이트 추출). 분석기 구현(LLM)이 붙기 전에는 켜지 않는다.
+  memory:
+    analysis:
+      enabled: ${AI_MEMORY_ANALYSIS_ENABLED:false}
+      delay-ms: ${AI_MEMORY_ANALYSIS_DELAY_MS:120000}
+  # 로컬 인코더(질문 유형 판단). 가장 싼 Bedrock Haiku(온디맨드, 서울 리전). 응답 지연이 상담 응답에 더해진다.
+  encoder:
+    model-id: ${AI_ENCODER_MODEL_ID:anthropic.claude-3-haiku-20240307-v1:0}
   embedding:
     worker-enabled: ${AI_EMBEDDING_WORKER_ENABLED:true}
     worker-delay-ms: ${AI_EMBEDDING_WORKER_DELAY_MS:60000}

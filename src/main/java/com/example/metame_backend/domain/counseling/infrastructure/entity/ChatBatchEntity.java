@@ -42,11 +42,28 @@ public class ChatBatchEntity {
     @Column(nullable = false, length = 20)
     private BatchEmbeddingState embeddingState;
 
+    @Column(name = "analysis_version", length = 50)
+    private String analysisVersion;
+
+    // 배치 종료 뒤 분석 호출이 채운다 (§84). 도메인 객체에는 싣지 않고 전용 갱신으로만 쓴다.
+    @Column(columnDefinition = "text")
+    private String summary;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+    public ChatBatchEntity withAnalysisVersion(String version) {
+        this.analysisVersion = version;
+        return this;
+    }
+
+    public ChatBatchEntity withSummary(String text) {
+        this.summary = text;
+        return this;
+    }
 
     public static ChatBatchEntity fromDomain(ChatBatch domain) {
         return ChatBatchEntity.builder()
@@ -56,6 +73,7 @@ public class ChatBatchEntity {
                 .sideThreadId(domain.getSideThreadId())
                 .status(domain.getStatus())
                 .embeddingState(domain.getEmbeddingState())
+                .analysisVersion(domain.getAnalysisVersion())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
@@ -69,6 +87,7 @@ public class ChatBatchEntity {
                 .sideThreadId(sideThreadId)
                 .status(status)
                 .embeddingState(embeddingState)
+                .analysisVersion(analysisVersion)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .build();

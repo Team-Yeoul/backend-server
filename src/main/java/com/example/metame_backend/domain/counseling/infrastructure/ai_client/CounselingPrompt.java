@@ -29,13 +29,27 @@ final class CounselingPrompt {
 
     /** 기본 상담 원칙 + 사용자가 고른 말투와 피드백 방식. 안전 규칙은 스타일과 무관하게 항상 포함한다. */
     static String system(ConversationStyle style) {
-        return SYSTEM + """
+        return system(style, List.of());
+    }
+
+    /** 위 내용에 이번 답변에 참고할 사용자 기억을 더한다. 기억이 없으면 기억 섹션을 넣지 않는다. */
+    static String system(ConversationStyle style, List<String> memories) {
+        String base = SYSTEM + """
                 [말투]
                 %s
 
                 [피드백 방식]
                 %s
                 """.formatted(style.speechLevel().directive(), style.feedbackStyle().directive());
+        if (memories == null || memories.isEmpty()) {
+            return base;
+        }
+        return base + """
+
+                [참고할 사용자 기억]
+                아래 내용은 이전 대화에서 추정된 것이며 확정된 사실이 아닙니다. 단정하지 말고, 대화에 도움이 될 때만 자연스럽게 참고하세요.
+                %s
+                """.formatted(memories.stream().map(m -> "- " + m).collect(Collectors.joining("\n")));
     }
 
     static String transcript(List<Turn> history) {

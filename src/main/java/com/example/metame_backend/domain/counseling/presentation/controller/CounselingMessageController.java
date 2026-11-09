@@ -82,6 +82,15 @@ public class CounselingMessageController {
         return ResponseEntity.ok(MessageResponse.of(revised));
     }
 
+    @GetMapping("/{messageId}")
+    public ResponseEntity<MessageResponse> getMessage(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID messageId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(MessageResponse.of(
+                sendMessageUseCase.getMessage(userDetails.getUserId(), sessionId, messageId)));
+    }
+
     @GetMapping
     public ResponseEntity<MessageListResponse> listMessages(
             @PathVariable UUID sessionId,

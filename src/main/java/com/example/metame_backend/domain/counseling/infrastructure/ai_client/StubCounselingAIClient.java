@@ -15,7 +15,7 @@ import java.util.List;
 public class StubCounselingAIClient implements CounselingAIPort {
 
     @Override
-    public String generateReply(List<Turn> history, ConversationStyle style) {
+    public String generateReply(List<Turn> history, ConversationStyle style, List<String> memories) {
         log.warn("[STUB] 상담 AI 미연동 — 고정 답변 반환");
         return "말씀해 주셔서 고마워요. 그 상황에서 가장 크게 느낀 감정은 무엇이었나요?";
     }

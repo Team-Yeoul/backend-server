@@ -25,6 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
@@ -71,6 +72,19 @@ class MemoryBatchServiceTest {
             assertThat(opened.getStatus()).isEqualTo(ChatBatchStatus.OPEN);
             assertThat(opened.getEmbeddingState()).isEqualTo(BatchEmbeddingState.PENDING);
             verify(batches).addMessage(eq(opened.getBatchId()), any(), eq(1));
+        }
+
+        @Test
+        void fullBatchClosesEvenWhenTheGapIsShort() {
+            ChatBatch open = openBatch(null, t0);
+            given(batches.findOpenBatch(branchId, null)).willReturn(Optional.of(open));
+            given(batches.countMessages(open.getBatchId())).willReturn((long) MemoryBatchService.MAX_MESSAGES_PER_BATCH);
+
+            service.assignMessage(sessionId, branchId, null, UUID.randomUUID(), t0.plusMinutes(1));
+
+            verify(batches).save(argThat(b -> b.getBatchId().equals(open.getBatchId())
+                    && b.getStatus() == ChatBatchStatus.CLOSED));
+            verify(batches).addMessage(argThat(id -> !id.equals(open.getBatchId())), any(), eq(1));
         }
 
         @Test

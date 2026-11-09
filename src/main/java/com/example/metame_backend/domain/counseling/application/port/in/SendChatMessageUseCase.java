@@ -22,6 +22,9 @@ public interface SendChatMessageUseCase {
     /** 사이드 스레드의 메시지만 시간순으로 조회한다. 브랜치 경로는 포함하지 않는다. */
     List<ChatMessageResult> listThreadMessages(UUID userId, UUID sessionId, UUID sideThreadId);
 
+    /** 세션의 메시지 한 개를 조회한다. 소유하지 않은 세션이거나 다른 세션의 메시지면 찾을 수 없음으로 답한다. */
+    ChatMessageResult getMessage(UUID userId, UUID sessionId, UUID messageId);
+
     /** 브랜치 경로 중 anchor 메시지까지를 문맥으로 조회한다. */
     List<ChatMessageResult> listContextUntil(UUID userId, UUID sessionId, UUID branchId, UUID anchorMessageId);
 }

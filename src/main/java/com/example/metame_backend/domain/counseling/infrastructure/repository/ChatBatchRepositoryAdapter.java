@@ -56,6 +56,31 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     }
 
     @Override
+    public List<ChatBatch> findPendingAnalysis() {
+        return batchJpa.findTop20ByStatusAndAnalysisVersionIsNullOrderByUpdatedAtAsc(ChatBatchStatus.CLOSED).stream()
+                .map(ChatBatchEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<ChatBatch> findStaleAnalysis(String currentVersion) {
+        return batchJpa.findTop20ByStatusAndAnalysisVersionIsNotNullAndAnalysisVersionNotOrderByUpdatedAtAsc(
+                        ChatBatchStatus.CLOSED, currentVersion).stream()
+                .map(ChatBatchEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public void saveBatchSummary(UUID batchId, String summary) {
+        batchJpa.findById(batchId).ifPresent(entity -> batchJpa.save(entity.withSummary(summary)));
+    }
+
+    @Override
+    public void saveAnalysisVersion(UUID batchId, String version) {
+        batchJpa.findById(batchId).ifPresent(entity -> batchJpa.save(entity.withAnalysisVersion(version)));
+    }
+
+    @Override
     public List<ChatBatch> findPendingClosed() {
         return batchJpa.findTop20ByStatusAndEmbeddingStateOrderByUpdatedAtAsc(
                         ChatBatchStatus.CLOSED, BatchEmbeddingState.PENDING).stream()
