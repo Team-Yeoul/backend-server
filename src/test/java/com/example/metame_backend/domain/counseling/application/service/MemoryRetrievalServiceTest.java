@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase.RetrievedMemory;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.infrastructure.ai_client.RuleQueryTypeClassifier;
 import com.example.metame_backend.domain.counseling.domain.analysis.EvidencePolarity;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
@@ -41,7 +42,7 @@ class MemoryRetrievalServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MemoryRetrievalService(store);
+        service = new MemoryRetrievalService(store, new RuleQueryTypeClassifier());
     }
 
     @Test

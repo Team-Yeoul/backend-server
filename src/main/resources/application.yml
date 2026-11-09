@@ -86,6 +86,9 @@ ai:
     analysis:
       enabled: ${AI_MEMORY_ANALYSIS_ENABLED:false}
       delay-ms: ${AI_MEMORY_ANALYSIS_DELAY_MS:120000}
+  # 로컬 인코더(질문 유형 판단). 가장 싼 Bedrock Haiku(온디맨드, 서울 리전). 응답 지연이 상담 응답에 더해진다.
+  encoder:
+    model-id: ${AI_ENCODER_MODEL_ID:anthropic.claude-3-haiku-20240307-v1:0}
   embedding:
     worker-enabled: ${AI_EMBEDDING_WORKER_ENABLED:true}
     worker-delay-ms: ${AI_EMBEDDING_WORKER_DELAY_MS:60000}

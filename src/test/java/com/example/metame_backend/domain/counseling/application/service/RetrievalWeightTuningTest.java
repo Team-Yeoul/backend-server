@@ -243,7 +243,7 @@ class RetrievalWeightTuningTest {
         when(store.findRelationsByUser(user)).thenReturn(relations);
 
         MemoryRetrievalService.Weights weights = new MemoryRetrievalService.Weights(w[0], w[1], w[2], w[3], w[4], w[5]);
-        List<RetrievedMemory> result = new MemoryRetrievalService(store, weights).retrieve(user, q.query(), 3);
+        List<RetrievedMemory> result = new MemoryRetrievalService(store, weights, new com.example.metame_backend.domain.counseling.infrastructure.ai_client.RuleQueryTypeClassifier()).retrieve(user, q.query(), 3);
         List<Integer> ranked = new ArrayList<>();
         for (RetrievedMemory r : result) {
             ranked.add(indexByContent.get(r.content()));

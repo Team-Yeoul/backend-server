@@ -2,10 +2,10 @@ package com.example.metame_backend.domain.counseling.application.service;
 
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.MemoryStorePort;
+import com.example.metame_backend.domain.counseling.application.port.out.QueryTypePort;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightStatus;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightType;
 import com.example.metame_backend.domain.counseling.domain.analysis.MemoryMath;
-import com.example.metame_backend.domain.counseling.domain.analysis.QueryClassifier;
 import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
 import com.example.metame_backend.domain.counseling.domain.analysis.InsightEvidence;
 import com.example.metame_backend.domain.counseling.domain.analysis.TopicRelation;
@@ -51,16 +51,18 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
 
     private final MemoryStorePort store;
     private final Weights weights;
+    private final QueryTypePort queryTypes;
 
     @Autowired
-    public MemoryRetrievalService(MemoryStorePort store) {
-        this(store, DEFAULT_WEIGHTS);
+    public MemoryRetrievalService(MemoryStorePort store, QueryTypePort queryTypes) {
+        this(store, DEFAULT_WEIGHTS, queryTypes);
     }
 
     /** 가중치를 바꿔 평가할 때 쓴다. 운영 경로는 기본 가중치 생성자를 쓴다. */
-    MemoryRetrievalService(MemoryStorePort store, Weights weights) {
+    MemoryRetrievalService(MemoryStorePort store, Weights weights, QueryTypePort queryTypes) {
         this.store = store;
         this.weights = weights;
+        this.queryTypes = queryTypes;
     }
 
     @Override
@@ -68,7 +70,7 @@ public class MemoryRetrievalService implements MemoryRetrievalUseCase {
         if (limit <= 0 || query == null || query.isBlank()) {
             return List.of();
         }
-        QueryType queryType = QueryClassifier.classify(query);
+        QueryType queryType = queryTypes.classify(query);
         LocalDateTime now = LocalDateTime.now();
         Map<UUID, Double> activation = activate(store.findActiveTopics(userId), store.findRelationsByUser(userId), query);
         List<Candidate> candidates = new ArrayList<>();
