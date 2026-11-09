@@ -263,4 +263,30 @@ class MemoryStoreAdapterTest {
 
         assertThat(store.findRelationsByUser(userId)).isEmpty();
     }
+
+    @Test
+    void batchScopedDerivedDataCanBeFoundAndRemoved() {
+        UserInsight i = insight("배치에서 온 기억");
+        UUID batchId = UUID.randomUUID();
+        InsightEvidence fromBatch = store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), null,
+                batchId, EvidencePolarity.SUPPORT, 1.0, 0.8, batchId, 0.8, now, null));
+        assertThat(store.findEvidenceByBatch(batchId)).extracting(InsightEvidence::evidenceId)
+                .containsExactly(fromBatch.evidenceId());
+
+        store.deleteEvidence(fromBatch.evidenceId());
+        assertThat(store.findEvidenceByBatch(batchId)).isEmpty();
+
+        UserTopic t = topic("출현 주제", TopicStatus.ACTIVE);
+        UUID occurrenceId = store.saveOccurrence(new com.example.metame_backend.domain.counseling.domain.analysis.TopicOccurrence(
+                UUID.randomUUID(), t.topicId(), UUID.randomUUID(), UUID.randomUUID(), null, "요약", 1.0, now, now,
+                "analysis-v1")).occurrenceId();
+        store.linkOccurrenceBatch(occurrenceId, batchId, 1.0);
+        assertThat(store.findOccurrenceIdsByBatch(batchId)).containsExactly(occurrenceId);
+        assertThat(store.countOccurrenceBatches(occurrenceId)).isEqualTo(1);
+
+        store.unlinkOccurrenceBatch(occurrenceId, batchId);
+        assertThat(store.countOccurrenceBatches(occurrenceId)).isZero();
+        store.deleteOccurrence(occurrenceId);
+        assertThat(store.findOccurrenceIdsByBatch(batchId)).isEmpty();
+    }
 }

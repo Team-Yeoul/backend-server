@@ -20,6 +20,7 @@ public class BatchAnalysisWorker {
 
     private final ChatBatchRepositoryPort batches;
     private final MemoryAnalysisService analysis;
+    private final BatchRebuildService rebuild;
 
     @Scheduled(fixedDelayString = "${ai.memory.analysis.delay-ms:120000}")
     public void analyzePendingBatches() {
@@ -29,6 +30,14 @@ public class BatchAnalysisWorker {
             } catch (RuntimeException e) {
                 // 한 배치의 실패가 나머지를 막지 않게 한다
                 log.warn("Batch analysis failed, will retry: batchId={}, reason={}", batch.getBatchId(), e.getMessage());
+            }
+        }
+        // 분석 버전이 바뀐 배치는 다시 분석한다 (§40)
+        for (ChatBatch batch : batches.findStaleAnalysis(MemoryAnalysisService.ANALYSIS_VERSION)) {
+            try {
+                rebuild.rebuild(batch.getBatchId());
+            } catch (RuntimeException e) {
+                log.warn("Batch rebuild failed, will retry: batchId={}, reason={}", batch.getBatchId(), e.getMessage());
             }
         }
     }

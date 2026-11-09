@@ -28,4 +28,6 @@ public interface MessageTopicJpa extends JpaRepository<MessageTopicEntity, Messa
     List<MessageTopicEntity> findByMessageId(UUID messageId);
 
     List<MessageTopicEntity> findByTopicId(UUID topicId);
+
+    void deleteByMessageId(UUID messageId);
 }

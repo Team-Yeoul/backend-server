@@ -13,6 +13,7 @@ import com.example.metame_backend.domain.counseling.application.port.out.MemoryS
 import com.example.metame_backend.domain.counseling.domain.BatchEmbeddingState;
 import com.example.metame_backend.domain.counseling.domain.ChatBatch;
 import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
+import com.example.metame_backend.domain.counseling.domain.MessageRevision;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSession;
@@ -39,6 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -439,6 +442,116 @@ class MemoryAnalysisServiceTest {
         }
     }
 
+    @Nested
+    class Rebuild {
+
+        BatchRebuildService rebuild;
+
+        @BeforeEach
+        void setupRebuild() {
+            TransactionTemplate tx = mock(TransactionTemplate.class);
+            lenient().doAnswer(inv -> {
+                ((java.util.function.Consumer<Object>) inv.getArgument(0)).accept(null);
+                return null;
+            }).when(tx).executeWithoutResult(any());
+            rebuild = new BatchRebuildService(store, batches, service, tx);
+        }
+
+        // 분석 입력은 활성 revision의 내용으로 만들어지므로 각 메시지에 내용을 붙인다
+        private void withContent(List<ChatMessage> contents) {
+            for (ChatMessage m : contents) {
+                MessageRevision revision = MessageRevision.builder().revisionId(m.getActiveRevisionId())
+                        .messageId(m.getMessageId()).revisionNo(1).content("내용").createdAt(t0).build();
+                lenient().when(messages.findRevisionById(m.getActiveRevisionId())).thenReturn(Optional.of(revision));
+            }
+        }
+
+        private ChatBatch stored(List<ChatMessage> contents) {
+            withContent(contents);
+            ChatBatch b = batch(sessionA, contents);
+            lenient().when(batches.findById(b.getBatchId())).thenReturn(Optional.of(b));
+            lenient().when(batches.findMessageIds(b.getBatchId()))
+                    .thenReturn(contents.stream().map(ChatMessage::getMessageId).toList());
+            return b;
+        }
+
+        @Test
+        void rebuildReplacesEvidenceAndDoesNotDoubleCount() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = stored(List.of(m));
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "아침형 사람", EvidencePolarity.SUPPORT, 0.8, 0)),
+                    List.of()));
+            service.analyzeBatch(b.getBatchId());
+            UserInsight before = store.insights.values().iterator().next();
+
+            rebuild.rebuild(b.getBatchId());
+
+            assertThat(store.evidence).hasSize(1);
+            assertThat(store.insights).hasSize(1);
+            UserInsight after = store.insights.values().iterator().next();
+            assertThat(after.confidence()).isCloseTo(before.confidence(), within(1e-9));
+        }
+
+        @Test
+        void rebuildRemovesWhatTheBatchNoLongerSupports() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = stored(List.of(m));
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(
+                    List.of(new TopicCandidate("미루기", "마감 전 미룸", List.of(0))),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 0.9, 0)),
+                    List.of()));
+            service.analyzeBatch(b.getBatchId());
+            assertThat(store.insights).hasSize(1);
+            assertThat(store.occurrences).hasSize(1);
+            assertThat(store.messageTopicLinks).isNotEmpty();
+
+            // 재분석 결과가 비어 있으면 이 배치가 만든 기억과 출현은 남지 않는다
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(List.of(), List.of(), List.of()));
+            rebuild.rebuild(b.getBatchId());
+
+            assertThat(store.insights).isEmpty();
+            assertThat(store.evidence).isEmpty();
+            assertThat(store.occurrences).isEmpty();
+            assertThat(store.messageTopicLinks).isEmpty();
+        }
+
+        @Test
+        void rebuildKeepsInsightsThatStillHaveEvidenceFromOtherBatches() {
+            ChatMessage m1 = message(sessionA, ChatRole.USER);
+            ChatBatch first = stored(List.of(m1));
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 0)), List.of()));
+            service.analyzeBatch(first.getBatchId());
+            ChatMessage m2 = message(sessionB, ChatRole.USER);
+            withContent(List.of(m2));
+            ChatBatch second = batch(sessionB, List.of(m2));
+            given(batches.findById(second.getBatchId())).willReturn(Optional.of(second));
+            given(batches.findMessageIds(second.getBatchId())).willReturn(List.of(m2.getMessageId()));
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PATTERN, "미룸", EvidencePolarity.SUPPORT, 1.0, 0)), List.of()));
+            service.analyzeBatch(second.getBatchId());
+
+            // 첫 배치를 다시 만들어도 둘째 배치의 근거가 남아 있으므로 기억은 살아 있다
+            given(analyzer.analyze(any())).willReturn(new AnalysisResult(List.of(), List.of(), List.of()));
+            rebuild.rebuild(first.getBatchId());
+
+            assertThat(store.insights).hasSize(1);
+            assertThat(store.evidence).hasSize(1);
+            assertThat(store.evidence.get(0).batchId()).isEqualTo(second.getBatchId());
+        }
+
+        @Test
+        void openBatchIsNeverRebuilt() {
+            ChatBatch open = ChatBatch.builder().batchId(UUID.randomUUID()).sessionId(sessionA).branchId(branchId)
+                    .status(ChatBatchStatus.OPEN).embeddingState(BatchEmbeddingState.PENDING).createdAt(t0).updatedAt(t0).build();
+            given(batches.findById(open.getBatchId())).willReturn(Optional.of(open));
+
+            assertThatThrownBy(() -> rebuild.rebuild(open.getBatchId())).isInstanceOf(IllegalStateException.class);
+            verify(analyzer, never()).analyze(any());
+        }
+    }
+
     /** 저장소 계약을 흉내 내는 메모리 구현. 규칙 검증에 필요한 최소 동작만 둔다. */
     static class FakeMemoryStore implements MemoryStorePort {
         final Map<UUID, UserTopic> topics = new HashMap<>();
@@ -463,7 +576,29 @@ class MemoryAnalysisServiceTest {
             messageTopicLinks.computeIfAbsent(messageId, k -> new ArrayList<>()).add(topicId);
         }
         @Override public TopicOccurrence saveOccurrence(TopicOccurrence occurrence) { occurrences.add(occurrence); return occurrence; }
-        @Override public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) { }
+        final Map<UUID, Set<UUID>> occurrenceBatchLinks = new HashMap<>();
+        @Override public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) {
+            occurrenceBatchLinks.computeIfAbsent(occurrenceId, k -> new HashSet<>()).add(batchId);
+        }
+        @Override public List<InsightEvidence> findEvidenceByBatch(UUID batchId) {
+            return evidence.stream().filter(e -> batchId.equals(e.batchId())).toList();
+        }
+        @Override public void deleteEvidence(UUID evidenceId) { evidence.removeIf(e -> e.evidenceId().equals(evidenceId)); }
+        @Override public List<UUID> findOccurrenceIdsByBatch(UUID batchId) {
+            return occurrenceBatchLinks.entrySet().stream().filter(e -> e.getValue().contains(batchId))
+                    .map(Map.Entry::getKey).toList();
+        }
+        @Override public void unlinkOccurrenceBatch(UUID occurrenceId, UUID batchId) {
+            occurrenceBatchLinks.getOrDefault(occurrenceId, new HashSet<>()).remove(batchId);
+        }
+        @Override public long countOccurrenceBatches(UUID occurrenceId) {
+            return occurrenceBatchLinks.getOrDefault(occurrenceId, Set.of()).size();
+        }
+        @Override public void deleteOccurrence(UUID occurrenceId) {
+            occurrences.removeIf(o -> o.occurrenceId().equals(occurrenceId));
+            occurrenceBatchLinks.remove(occurrenceId);
+        }
+        @Override public void deleteMessageTopicLinks(UUID messageId) { messageTopicLinks.remove(messageId); }
         @Override public List<UUID> findTopicIdsByMessage(UUID messageId) { return messageTopicLinks.getOrDefault(messageId, List.of()); }
         @Override public List<TopicRelation> findRelationsByUser(UUID userId) { return relations; }
         @Override public List<UserTopic> findAllTopics(UUID userId) {

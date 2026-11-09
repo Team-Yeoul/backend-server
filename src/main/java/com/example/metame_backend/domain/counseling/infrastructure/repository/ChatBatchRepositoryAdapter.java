@@ -63,6 +63,14 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     }
 
     @Override
+    public List<ChatBatch> findStaleAnalysis(String currentVersion) {
+        return batchJpa.findTop20ByStatusAndAnalysisVersionIsNotNullAndAnalysisVersionNotOrderByUpdatedAtAsc(
+                        ChatBatchStatus.CLOSED, currentVersion).stream()
+                .map(ChatBatchEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public void saveAnalysisVersion(UUID batchId, String version) {
         batchJpa.findById(batchId).ifPresent(entity -> batchJpa.save(entity.withAnalysisVersion(version)));
     }

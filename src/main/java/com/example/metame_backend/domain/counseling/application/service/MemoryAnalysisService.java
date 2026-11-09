@@ -84,6 +84,14 @@ public class MemoryAnalysisService {
                 batchId, result.topics().size(), result.insights().size(), result.relations().size());
     }
 
+    /** 근거가 바뀐 뒤 인사이트의 신뢰도와 상태를 다시 계산한다 (§40 재계산). 대체·철회된 인사이트는 건드리지 않는다. */
+    void recomputeInsight(UUID insightId) {
+        store.findInsightById(insightId)
+                .filter(insight -> insight.status() != InsightStatus.SUPERSEDED
+                        && insight.status() != InsightStatus.RETRACTED)
+                .ifPresent(insight -> refreshInsight(insight, LocalDateTime.now(), false));
+    }
+
     // 배치 메시지를 순서대로, 활성 내용과 함께 읽는다. 빈 내용은 제외하되 인덱스는 유지하지 않는다.
     List<AnalyzedMessage> loadInput(ChatBatch batch) {
         List<AnalyzedMessage> input = new ArrayList<>();

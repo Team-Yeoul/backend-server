@@ -24,6 +24,15 @@ public interface MemoryStorePort {
     /** 주제에 연결된 메시지 id들. */
     List<UUID> findMessageIdsByTopic(UUID topicId);
     void deleteRelation(UUID relationId);
+    /** 배치에서 만들어진 근거 (재계산용, §40). */
+    List<InsightEvidence> findEvidenceByBatch(UUID batchId);
+    void deleteEvidence(UUID evidenceId);
+    /** 배치가 연결된 출현 id들 (재계산용, §40). */
+    List<UUID> findOccurrenceIdsByBatch(UUID batchId);
+    void unlinkOccurrenceBatch(UUID occurrenceId, UUID batchId);
+    long countOccurrenceBatches(UUID occurrenceId);
+    void deleteOccurrence(UUID occurrenceId);
+    void deleteMessageTopicLinks(UUID messageId);
     void linkMessageTopic(UUID messageId, UUID topicId, double relevance);
 
     TopicOccurrence saveOccurrence(TopicOccurrence occurrence);

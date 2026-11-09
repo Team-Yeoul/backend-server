@@ -24,6 +24,7 @@ class BatchAnalysisWorkerTest {
 
     @Mock ChatBatchRepositoryPort batches;
     @Mock MemoryAnalysisService analysis;
+    @Mock BatchRebuildService rebuild;
 
     private ChatBatch batch() {
         LocalDateTime now = LocalDateTime.now();
@@ -38,7 +39,7 @@ class BatchAnalysisWorkerTest {
         ChatBatch b = batch();
         given(batches.findPendingAnalysis()).willReturn(List.of(a, b));
 
-        new BatchAnalysisWorker(batches, analysis).analyzePendingBatches();
+        new BatchAnalysisWorker(batches, analysis, rebuild).analyzePendingBatches();
 
         verify(analysis).analyzeBatch(a.getBatchId());
         verify(analysis).analyzeBatch(b.getBatchId());
@@ -51,7 +52,7 @@ class BatchAnalysisWorkerTest {
         given(batches.findPendingAnalysis()).willReturn(List.of(failing, fine));
         willThrow(new RuntimeException("LLM down")).given(analysis).analyzeBatch(failing.getBatchId());
 
-        new BatchAnalysisWorker(batches, analysis).analyzePendingBatches();
+        new BatchAnalysisWorker(batches, analysis, rebuild).analyzePendingBatches();
 
         verify(analysis).analyzeBatch(fine.getBatchId());
     }
@@ -60,8 +61,19 @@ class BatchAnalysisWorkerTest {
     void noPendingBatchesMeansNoWork() {
         given(batches.findPendingAnalysis()).willReturn(List.of());
 
-        new BatchAnalysisWorker(batches, analysis).analyzePendingBatches();
+        new BatchAnalysisWorker(batches, analysis, rebuild).analyzePendingBatches();
 
         verify(analysis, never()).analyzeBatch(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void batchAnalyzedWithAnOlderVersionIsRebuiltWithTheCurrentOne() {
+        ChatBatch stale = batch();
+        org.mockito.BDDMockito.given(batches.findStaleAnalysis(MemoryAnalysisService.ANALYSIS_VERSION))
+                .willReturn(java.util.List.of(stale));
+
+        new BatchAnalysisWorker(batches, analysis, rebuild).analyzePendingBatches();
+
+        org.mockito.Mockito.verify(rebuild).rebuild(stale.getBatchId());
     }
 }

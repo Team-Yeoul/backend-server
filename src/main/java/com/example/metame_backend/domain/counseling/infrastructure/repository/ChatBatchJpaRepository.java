@@ -21,6 +21,9 @@ public interface ChatBatchJpaRepository extends JpaRepository<ChatBatchEntity, U
 
     List<ChatBatchEntity> findTop20ByStatusAndAnalysisVersionIsNullOrderByUpdatedAtAsc(ChatBatchStatus status);
 
+    List<ChatBatchEntity> findTop20ByStatusAndAnalysisVersionIsNotNullAndAnalysisVersionNotOrderByUpdatedAtAsc(
+            ChatBatchStatus status, String analysisVersion);
+
     List<ChatBatchEntity> findTop20ByStatusAndEmbeddingStateOrderByUpdatedAtAsc(
             ChatBatchStatus status, BatchEmbeddingState embeddingState);
 }

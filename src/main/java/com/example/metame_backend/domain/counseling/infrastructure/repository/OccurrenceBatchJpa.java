@@ -12,6 +12,9 @@ import com.example.metame_backend.domain.counseling.infrastructure.entity.TopicR
 import com.example.metame_backend.domain.counseling.infrastructure.entity.UserInsightEntity;
 import com.example.metame_backend.domain.counseling.infrastructure.entity.UserTopicEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,4 +24,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface OccurrenceBatchJpa extends JpaRepository<OccurrenceBatchEntity, OccurrenceBatchEntity.Id> {}
+public interface OccurrenceBatchJpa extends JpaRepository<OccurrenceBatchEntity, OccurrenceBatchEntity.Id> {
+
+    List<OccurrenceBatchEntity> findByBatchId(UUID batchId);
+
+    long countByOccurrenceId(UUID occurrenceId);
+
+    void deleteByOccurrenceIdAndBatchId(UUID occurrenceId, UUID batchId);
+}

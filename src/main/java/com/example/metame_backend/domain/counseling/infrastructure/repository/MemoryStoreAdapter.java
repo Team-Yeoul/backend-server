@@ -74,6 +74,43 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     }
 
     @Override
+    public List<InsightEvidence> findEvidenceByBatch(UUID batchId) {
+        return evidences.findByBatchId(batchId).stream().map(MemoryStoreAdapter::toDomain).toList();
+    }
+
+    @Override
+    public void deleteEvidence(UUID evidenceId) {
+        evidences.deleteById(evidenceId);
+    }
+
+    @Override
+    public List<UUID> findOccurrenceIdsByBatch(UUID batchId) {
+        return occurrenceBatches.findByBatchId(batchId).stream().map(OccurrenceBatchEntity::getOccurrenceId).toList();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void unlinkOccurrenceBatch(UUID occurrenceId, UUID batchId) {
+        occurrenceBatches.deleteByOccurrenceIdAndBatchId(occurrenceId, batchId);
+    }
+
+    @Override
+    public long countOccurrenceBatches(UUID occurrenceId) {
+        return occurrenceBatches.countByOccurrenceId(occurrenceId);
+    }
+
+    @Override
+    public void deleteOccurrence(UUID occurrenceId) {
+        occurrences.deleteById(occurrenceId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteMessageTopicLinks(UUID messageId) {
+        messageTopics.deleteByMessageId(messageId);
+    }
+
+    @Override
     public List<UserTopic> findActiveTopics(UUID userId) {
         return topics.findByUserIdAndStatus(userId, TopicStatus.ACTIVE).stream()
                 .map(MemoryStoreAdapter::toDomain).toList();
