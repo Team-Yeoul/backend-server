@@ -90,7 +90,8 @@ class OnboardingServiceTest {
     private OnboardingService newService(AIGenerationPort ai) {
         return new OnboardingService(
                 userRepository, userProfileRepository, accuracyLogRepository, ai,
-                mirrorMonsterRepository, userMonsterRepository);
+                mirrorMonsterRepository, userMonsterRepository,
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 
     private MirrorMonster monster(MonsterCode code) {

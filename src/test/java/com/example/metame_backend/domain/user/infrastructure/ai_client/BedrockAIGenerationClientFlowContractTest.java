@@ -65,7 +65,7 @@ class BedrockAIGenerationClientFlowContractTest {
     }
 
     private static String output(String sentence, String status, double confidence) {
-        return "{\"first_sentence\":%s,\"status\":\"%s\",\"confidence\":%s}"
+        return "{\"first_sentence\":%s,\"status\":\"%s\",\"confidence\":%s,\"evidence\":{\"self_strength\":\"근거\",\"others_feedback\":\"근거\",\"self_interest\":\"근거\"}}"
                 .formatted(sentence == null ? "null" : "\"" + sentence + "\"", status, confidence);
     }
 
@@ -147,8 +147,8 @@ class BedrockAIGenerationClientFlowContractTest {
     void failWithMismatchedCorrection_throws() throws Exception {
         JsonNode response = MAPPER.readTree("""
                 {"validation":"FAIL","errors":["x"],
-                 "final_output":{"first_sentence":"나는 최종 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3},
-                 "corrected_output":{"first_sentence":"나는 다른 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3}}
+                 "final_output":{"first_sentence":"나는 최종 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}},
+                 "corrected_output":{"first_sentence":"나는 다른 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}
                 """);
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(response);
 
@@ -162,8 +162,8 @@ class BedrockAIGenerationClientFlowContractTest {
     void failWithMatchingCorrection_usesSentence() throws Exception {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(MAPPER.readTree("""
                 {"validation":"FAIL","errors":["confidence 범위 수정"],
-                 "final_output":{"first_sentence":"나는 끈기 있게 배우는 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3},
-                 "corrected_output":{"confidence":0.3,"status":"INITIAL_HYPOTHESIS","first_sentence":"나는 끈기 있게 배우는 사람이다."}}
+                 "final_output":{"first_sentence":"나는 끈기 있게 배우는 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}},
+                 "corrected_output":{"confidence":0.3,"status":"INITIAL_HYPOTHESIS","first_sentence":"나는 끈기 있게 배우는 사람이다.","evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}
                 """));
 
         assertThat(client.generateFirstSentence(sentencePath())).isEqualTo("나는 끈기 있게 배우는 사람이다.");

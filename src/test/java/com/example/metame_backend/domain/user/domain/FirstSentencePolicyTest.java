@@ -1,0 +1,150 @@
+package com.example.metame_backend.domain.user.domain;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 첫 문장 계약: API 명세 예시와 모든 생성 프롬프트의 규칙("나는 "으로 시작, "사람이다."로 끝, 50자 이내, 한 문장)
+ * + 입력에 없는 성격·능력·경험을 단정하지 않을 것.
+ */
+@DisplayName("첫 문장 계약 (FirstSentencePolicy)")
+class FirstSentencePolicyTest {
+
+    // API 명세 요청 예시
+    private static final String SPEC_INPUT = String.join("\n",
+            "나는 몰입할 때 가장 나다운 사람입니다", "새로운 것을 빨리 이해합니다", "설명을 잘한다는 말을 들어요",
+            "프로그래밍과 문제 해결");
+    // 실제 Flow 호출(가상 데이터)에 쓴 입력
+    private static final String FLOW_INPUT = String.join("\n",
+            "처음 해보는 일도 순서를 먼저 정리해 보고 시작하는 편이라고 생각한다.",
+            "동아리 친구들이 회의 내용을 깔끔하게 정리해 준다고 말해 준다.",
+            "요즘 보드게임 규칙을 익혀서 친구들에게 설명하는 것에 관심이 있다.");
+    // 실제 Onboarding Flow(별칭 QFWY1QE7YP, 버전 3) PASS 응답의 first_sentence
+    private static final String REAL_FLOW_SENTENCE = "새로운 것을 배울 때 순서를 정리하고 시작하려는 모습을 보이고 있으며, "
+            + "현재 보드게임 규칙 설명에 관심을 두고 있는 것으로 보여요. "
+            + "주변에서는 회의 내용을 깔끔하게 정리하는 모습을 긍정적으로 평가한 것으로 나타났어요.";
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "나는 문제를 구조화하며 성장하는 사람입니다",       // API 명세 응답 예시
+            "나는 문제를 구조화하며 성장하는 사람이다.",        // 프롬프트 규칙 형식
+            "나는 새로운 것을 빨리 이해하고 설명하는 사람이다.",
+            "\"  “나는 몰입할 때 가장 나다운 사람이다.”  \""  // 따옴표·앞뒤 공백은 정리 후 판정
+    })
+    @DisplayName("기존 명세 형식이고 입력에 근거한 문장은 통과한다")
+    void specConformingSentencesPass(String sentence) {
+        assertThat(FirstSentencePolicy.violation(FirstSentencePolicy.normalize(sentence), SPEC_INPUT)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("실제 Flow 출력 first_sentence는 기존 계약 위반이다 (\"나는\"으로 시작하지 않는 세 문장, 약 120자)")
+    void realFlowSentenceViolatesContract() {
+        assertThat(REAL_FLOW_SENTENCE.length()).isGreaterThan(FirstSentencePolicy.MAX_LENGTH);
+        assertThat(FirstSentencePolicy.violation(REAL_FLOW_SENTENCE, FLOW_INPUT)).contains("NOT_STARTING_WITH_NANEUN");
+    }
+
+    @Test
+    @DisplayName("실제 Flow 입력으로 계약을 지키는 문장(프롬프트 수정안의 기대 출력)은 통과한다")
+    void conformingSentenceForRealFlowInputPasses() {
+        assertThat(FirstSentencePolicy.violation("나는 순서를 정리하고 규칙을 설명하기 좋아하는 사람이다.", FLOW_INPUT)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{1} ← {0}")
+    @CsvSource(delimiter = '|', value = {
+            "''|BLANK",
+            "새로운 것을 빨리 이해하는 사람이다.|NOT_STARTING_WITH_NANEUN",
+            "나는 새로운 것을 빨리 이해한다.|NOT_ENDING_WITH_SARAM",
+            "나는 새로운 것을 빨리 이해하는 사람인 것 같아요.|NOT_ENDING_WITH_SARAM",
+            "나는 새로운 것을 빨리 이해하고, 설명을 잘하며, 프로그래밍과 문제 해결을 즐기고, 몰입할 때 가장 나다운 사람이다.|TOO_LONG",
+            "나는 빨리 이해한다. 그리고 설명하는 사람이다.|MULTIPLE_SENTENCES",
+            "나는 ADHD 성향으로 몰입하는 사람이다.|LABEL_OR_DIAGNOSIS",
+            "나는 INTJ처럼 문제를 푸는 사람이다.|LABEL_OR_DIAGNOSIS",
+            "나는 항상 완벽하게 설명하는 사람이다.|ABSOLUTE_CLAIM_NOT_IN_INPUT",
+            "나는 타고난 프로그래밍 천재인 사람이다.|ABSOLUTE_CLAIM_NOT_IN_INPUT",
+            "나는 10년 넘게 프로그래밍한 사람이다.|NUMBER_NOT_IN_INPUT",
+            "나는 요리와 여행에 열정적인 사람이다.|NOT_GROUNDED_IN_INPUT"
+    })
+    @DisplayName("형식 위반과 입력에 없는 성격·능력·경험 단정은 막는다")
+    void violationsAreDetected(String sentence, String reason) {
+        assertThat(FirstSentencePolicy.violation(FirstSentencePolicy.normalize(sentence), SPEC_INPUT)).contains(reason);
+    }
+
+    @Test
+    @DisplayName("절대 표현은 사용자가 직접 쓴 말이면 허용하고, 진단명은 입력에 있어도 막는다")
+    void absolutesAllowedOnlyWhenUserWroteThem() {
+        String input = "항상 계획을 먼저 세운다\n우울증 진단을 받은 적이 있다";
+
+        assertThat(FirstSentencePolicy.violation("나는 항상 계획을 먼저 세우는 사람이다.", input)).isEmpty();
+        assertThat(FirstSentencePolicy.violation("나는 우울증을 견디며 계획하는 사람이다.", input))
+                .contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @Test
+    @DisplayName("감정 단어나 일반 단어(우울할 때, 장애물)는 진단명으로 보지 않는다")
+    void emotionWordsAreNotDiagnoses() {
+        String input = "우울할 때도 장애물을 하나씩 넘는다";
+
+        assertThat(FirstSentencePolicy.violation("나는 우울할 때도 장애물을 넘는 사람이다.", input)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("50자 경계: 50자는 통과, 51자는 TOO_LONG")
+    void lengthBoundary() {
+        String input = "가나다라마바사아자차카타파하";
+        String core = "가나다라마바사아자차카타파하".repeat(4);
+        String fifty = "나는 " + core.substring(0, 50 - "나는 ".length() - "사람이다.".length()) + "사람이다.";
+        String fiftyOne = "나는 " + core.substring(0, 51 - "나는 ".length() - "사람이다.".length()) + "사람이다.";
+
+        assertThat(fifty).hasSize(50);
+        assertThat(FirstSentencePolicy.violation(fifty, input)).isEmpty();
+        assertThat(FirstSentencePolicy.violation(fiftyOne, input)).contains("TOO_LONG");
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "끈기|나는 '끈기'를 강점으로 꼽은 사람이다.",                                  // 받침 없음 → 를
+            "문제 해결 능력|나는 '문제 해결 능력'을 강점으로 꼽은 사람이다.",              // 받침 있음 → 을
+            "\"  새로운 것을 빨리 이해합니다.  \"|나는 '새로운 것을 빨리 이해합니다'를 강점으로 꼽은 사람이다.", // 끝 마침표·공백 정리
+            "3년째 매일 달리기|나는 '3년째 매일 달리기'를 강점으로 꼽은 사람이다.",          // 입력에 있는 숫자는 허용
+            "#집중력!!|나는 '#집중력'을 강점으로 꼽은 사람이다.",                           // 특수문자는 그대로, 끝 느낌표만 정리
+            "Java|나는 'Java'을(를) 강점으로 꼽은 사람이다."                                  // 한글이 아니면 을(를)
+    })
+    @DisplayName("대체 문장은 사용자가 쓴 강점을 고치지 않고 인용하며, 같은 계약을 통과한다")
+    void fallbackQuotesStrengthAndPassesContract(String strength, String expected) {
+        String input = "나는 나를 알고 싶은 사람이다\n" + strength + "\n친구들이 차분하다고 한다\n그림";
+
+        String fallback = FirstSentencePolicy.fallback(strength, input);
+
+        assertThat(fallback).isEqualTo(expected);
+        assertThat(FirstSentencePolicy.violation(fallback, input)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @NullSource
+    @ValueSource(strings = {
+            "",
+            "     ",
+            "처음 해보는 일도 순서를 먼저 정리해 보고 시작하는 편이다",   // 인용하면 50자 초과 → 자르지 않음
+            "빨리 이해한다. 설명도 잘한다",                             // 여러 문장
+            "ADHD 덕분의 몰입"                                          // 진단명은 입력에 있어도 쓰지 않음
+    })
+    @DisplayName("강점이 없거나 인용하면 계약을 어기는 경우 강점을 자르거나 고치지 않고 고정 대체 문장을 쓴다")
+    void fallbackUsesDefaultWhenStrengthCannotBeQuoted(String strength) {
+        String input = "나는 나를 알고 싶은 사람이다\n" + strength + "\n친구들이 차분하다고 한다\n그림";
+
+        assertThat(FirstSentencePolicy.fallback(strength, input)).isEqualTo(FirstSentencePolicy.DEFAULT_SENTENCE);
+    }
+
+    @Test
+    @DisplayName("고정 대체 문장은 형식 계약을 지키고 진단명·절대 표현·숫자가 없다 (사용자에 대한 주장이 없어 근거 검사는 해당 없음)")
+    void defaultSentenceSatisfiesFormat() {
+        assertThat(FirstSentencePolicy.violation(FirstSentencePolicy.DEFAULT_SENTENCE, FirstSentencePolicy.DEFAULT_SENTENCE))
+                .isEmpty();
+    }
+}
