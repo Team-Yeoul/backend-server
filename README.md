@@ -136,6 +136,11 @@
 - 상담 메시지 POST의 JSON은 `branch_id`, `role`, `content`를 받는다. `branchId`도 호환되며 GET의 쿼리는 `branchId`이다. POST/GET 응답은 활성 본문 `content`를 포함한다.
 - 상담은 `/v1/counseling-sessions`가 정식 API다. `role=USER` 메시지를 보내면(`generate_reply` 기본 true) 브랜치 최근 20개 대화로 AI 답변을 생성해 ASSISTANT 메시지로 저장하고 `assistant_message`로 함께 반환한다. AI 실패 시 USER 메시지는 저장된 채 `reply_status=FAILED`가 오며 `POST .../messages/reply`로 재시도한다. 세션 소유권과 브랜치 소속을 검사한다. `/v1/ai-counseling/*`는 미구현이며 폐기 예정이다.
 - 온보딩 AI 첫 문장 생성이 실패해도 온보딩은 대체 문장으로 저장된다(실패는 ERROR 로그로 남음). 기동 시 `AI provider configured` 로그로 provider와 API 키 주입 여부를 확인할 수 있다.
+- 영역별 편차 누적 조회는 `from`/`to`(양끝 포함, 기본 최근 90일, 최대 365일), `page`(0이 가장 최근), `size`(기본 50, 최대 200)를 받는다. 누적 평균과 패턴은 기간 안에서 계산한다.
+- 리포트 `insight_source`는 `AI` 또는 `FALLBACK`이다. AI 실패 시 200으로 결정적 대체 문구를 주며, 편차는 항상 정확하다.
+- 인증 실패는 사유별 `code`로 응답한다: `UNAUTHORIZED`(토큰 없음), `AUTH_ACCESS_TOKEN_EXPIRED`, `AUTH_ACCESS_TOKEN_INVALID`, `AUTH_TOKEN_TYPE_MISMATCH`(리프레시 토큰 사용), `AUTH_TOKEN_REVOKED`(로그아웃 토큰), `AUTH_STORE_UNAVAILABLE`(Redis 장애, 500, fail-closed). 모두 `resolution`에 조치 방법을 담는다. 공개 API는 잘못된 토큰이 있어도 막히지 않는다.
+- 영역별 조회의 기간·날짜는 KST 기준이다. 생성 시각(`created_at`)도 KST 로컬 시각으로 응답한다.
+- 메타인지 트리거는 `POST /v1/metacog-triggers`(사전 예측, 상태 `PREDICTED`), `PATCH /v1/metacog-triggers/{trigger_id}/result`(실제 결과, 상태 `COMPLETED`, 이미 완료되면 409), `GET /v1/metacog-triggers/{trigger_id}/report`(편차와 인사이트), `GET /v1/metacog-triggers/deviations?domain=`(영역별 누적 편차와 패턴)이다. 편차는 실제 − 예측 기준이며, 시간은 예측 대비 상대 오차(%)다. 패턴은 최근 5회 중 같은 방향 편차가 3회 이상일 때 감지한다. 다른 사용자의 트리거는 404를 반환한다.
 - 회원가입/계정 수정에서 `username`(닉네임)을 받는다. 출석(`/v1/users/me/attendance`), 다이어리 임시저장(`/v1/daily-records/draft`), 친구 평가(`/v1/users/me/peer-feedback`, 비로그인 `/v1/peer-feedback/{token}`)는 명세 참고.
 
 ## 보안 & 인증
