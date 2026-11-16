@@ -291,12 +291,15 @@ class OnboardingApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("같은 사용자가 동시에 두 번 제출해도(AI 대기 중) 프로필은 1개이고 다른 요청은 409")
+    @DisplayName("같은 사용자가 동시에 두 번 제출해도(둘 다 중복 확인을 통과해 AI 대기) 저장 경쟁에서 유일 제약이 하나만 남기고 다른 요청은 409")
     void concurrentSubmitKeepsSingleProfile() throws Exception {
+        // 두 요청이 모두 AI(Flow) 단계에 들어와야 풀린다. 들어왔다는 것은 둘 다 중복 확인(1단계)을 통과했다는 뜻이므로,
+        // 이후의 409는 1단계가 아니라 저장 경쟁(user_profiles.user_id 유일 제약)에서만 나올 수 있다
         CountDownLatch bothWaitingOnAi = new CountDownLatch(2);
+        List<Boolean> metAtAi = new CopyOnWriteArrayList<>();
         willAnswer(invocation -> {
             bothWaitingOnAi.countDown();
-            bothWaitingOnAi.await(10, TimeUnit.SECONDS);
+            metAtAi.add(bothWaitingOnAi.await(10, TimeUnit.SECONDS));
             return flowResponse("PASS", SENTENCE);
         }).given(bedrockFlowClient).invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any());
 
@@ -310,6 +313,8 @@ class OnboardingApiIntegrationTest {
         } finally {
             executor.shutdownNow();
         }
+        // 한 요청이 AI에 오지 못했거나(1단계 409) 기다리다 시간이 다 됐으면 저장 경쟁을 검증하지 못한 것이므로 실패로 본다
+        assertThat(metAtAi).as("두 요청이 모두 중복 확인을 통과해 AI 단계에서 만났는지").containsExactly(true, true);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM user_profiles WHERE user_id = ?", Integer.class, userA))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accuracy_logs WHERE user_id = ?", Integer.class, userA))

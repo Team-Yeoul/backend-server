@@ -147,4 +147,60 @@ class FirstSentencePolicyTest {
         assertThat(FirstSentencePolicy.violation(FirstSentencePolicy.DEFAULT_SENTENCE, FirstSentencePolicy.DEFAULT_SENTENCE))
                 .isEmpty();
     }
+
+    // ---- CodeRabbit 리뷰(PR #107) 재현 ----
+
+    @Test
+    @DisplayName("[리뷰] 마침표 없는 \"사람이다\"는 계약 위반이고, normalize가 마침표를 채워 정상 문장은 살린다")
+    void sarmidaWithoutPeriod() {
+        assertThat(FirstSentencePolicy.violation("나는 끈기 있는 사람이다", "끈기")).contains("NOT_ENDING_WITH_SARAM");
+        assertThat(FirstSentencePolicy.normalize("나는 끈기 있는 사람이다")).isEqualTo("나는 끈기 있는 사람이다.");
+        assertThat(FirstSentencePolicy.normalize("나는 문제를 구조화하며 성장하는 사람입니다"))
+                .isEqualTo("나는 문제를 구조화하며 성장하는 사람입니다");  // 명세 예시(마침표 없는 사람입니다)는 그대로
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "나는 조현병을 겪으며 계획하는 사람이다.",
+            "나는 불면증 속에서도 계획하는 사람이다.",
+            "나는 섭식장애를 이겨내며 계획하는 사람이다.",
+            "나는 양극성 장애와 함께 계획하는 사람이다."
+    })
+    @DisplayName("[리뷰] 목록에 없는 진단명(…병·…증·…장애)이 입력에 없으면 막는다")
+    void unlistedDiagnosisNotInInput(String sentence) {
+        assertThat(FirstSentencePolicy.violation(sentence, "주말마다 계획을 세운다")).contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 배움에 대한 갈증을 가진 사람이다.|새로운 걸 배울 때 갈증을 느낀다",      // 입력에 있는 일반 단어
+            "나는 궁금증을 꼼꼼하게 검증하는 사람이다.|궁금증이 생기면 꼼꼼하게 확인한다",  // 검증하는(…증+하다)은 진단명이 아님
+            "나는 우울할 때도 장애물을 넘는 사람이다.|우울할 때도 장애물을 하나씩 넘는다"
+    })
+    @DisplayName("[리뷰] …증·…병으로 끝나도 입력에 있는 일반 단어나 '…증하다' 동사는 막지 않는다")
+    void everydayWordsAreNotDiagnoses(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 1년 동안 계획을 지킨 사람이다.|10년 동안 계획을 세웠다",                     // 10 → 1 (부분 문자열)
+            "나는 5시간씩 계획을 세우는 사람이다.|5시에 일어나 3시간씩 계획을 세운다",          // 3시간 → 5시간 (5는 다른 곳에 있음)
+            "나는 3번 넘게 계획을 고치는 사람이다.|계획을 2번 고치고 3명에게 보여 준다"        // 2번 → 3번 (3은 다른 곳에 있음)
+    })
+    @DisplayName("[리뷰] 입력의 숫자·단위를 다른 값으로 바꾸면 막는다")
+    void changedNumbersAreRejected(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).contains("NUMBER_NOT_IN_INPUT");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 3시간씩 계획을 세우는 사람이다.|매일 3시간 동안 계획을 세운다",       // 조사·어미만 다름
+            "나는 2번이나 계획을 고친 사람이다.|계획을 2번 고쳤다",
+            "나는 10년 동안 계획을 지킨 사람이다.|10년 동안 계획을 세웠다"
+    })
+    @DisplayName("[리뷰] 같은 숫자·단위를 조사만 바꿔 옮긴 정상 문장은 통과한다")
+    void sameNumbersWithDifferentParticlesPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
 }

@@ -31,15 +31,22 @@ public final class FirstSentencePolicy {
     /** 사용자에 대한 주장 없이 형식만 지키는 고정 대체 문장. 강점 입력이 없거나 강점 문장이 계약을 어길 때 쓴다. */
     public static final String DEFAULT_SENTENCE = "나는 나를 알아가고 있는 사람이다.";
 
-    private static final Pattern ENDING = Pattern.compile("사람(이다|입니다)\\.?$");
+    // "사람이다."는 마침표까지, "사람입니다"는 마침표가 있어도 없어도 된다(API 명세 예시에 마침표가 없음)
+    private static final Pattern ENDING = Pattern.compile("사람(?:이다\\.|입니다\\.?)$");
     private static final Pattern SENTENCE_BREAK = Pattern.compile("[.!?。！？]");
     private static final Pattern TRAILING_SENTENCE_BREAK = Pattern.compile("[.!?。！？]+$");
-    private static final Pattern NUMBER = Pattern.compile("\\d+");
+    // 숫자 전체와 바로 뒤 단위(긴 단위 먼저: 시간 > 시, 번째 > 번). 뒤에 붙는 조사(씩, 이나, 동안)는 비교하지 않는다
+    private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
+            "(\\d+)\\s?(번째|시간|개월|군데|가지|차례|퍼센트|번|명|개|시|분|초|살|권|잔|끼|주|달|회|장|곳|년|일|월|등|위|점|배|%)?");
     private static final Pattern MBTI = Pattern.compile("(?i)(?<![A-Z])[EI][NS][TF][JP](?![A-Z])");
     // 감정 단어("우울할 때")나 일반 단어("장애물")는 막지 않도록 진단·유형 명칭으로만 한정한다
     private static final List<String> DIAGNOSES = List.of(
             "우울증", "불안장애", "공황장애", "adhd", "자폐", "강박증", "성격장애", "발달장애", "질환", "증후군",
             "조울", "사이코패스", "소시오패스", "나르시시스트", "경계성");
+    // 목록에 없는 진단명도 흔한 꼴(…증후군·…질환·…장애, …증·…병)로 잡는다. 이 꼴의 단어는 입력에 있을 때만 허용한다.
+    // 장애물, '…증하다' 동사(검증하는), '…병하다'(간병하는)는 진단명이 아니므로 뺀다
+    private static final Pattern DIAGNOSIS_LIKE = Pattern.compile(
+            "[가-힣]*(?:증후군|질환|장애(?!물))|[가-힣]+[증병](?![하해했되된])");
     private static final List<String> ABSOLUTES = List.of(
             "항상", "언제나", "절대", "반드시", "무조건", "타고난", "천재", "완벽", "최고", "누구보다", "전문가");
     // 내용 비교에서 빼는 두 글자 조각: 문장 틀("나는", "사람")과 흔한 어미·조사 조합
@@ -50,7 +57,7 @@ public final class FirstSentencePolicy {
     private FirstSentencePolicy() {
     }
 
-    /** 앞뒤 공백·감싼 따옴표를 벗기고 연속 공백을 하나로 줄인다. */
+    /** 앞뒤 공백·감싼 따옴표를 벗기고 연속 공백을 하나로 줄인다. "사람이다"로 끝나면 빠진 마침표를 채운다. */
     public static String normalize(String sentence) {
         if (sentence == null) {
             return "";
@@ -59,7 +66,8 @@ public final class FirstSentencePolicy {
         while (text.length() >= 2 && isQuote(text.charAt(0)) && isQuote(text.charAt(text.length() - 1))) {
             text = text.substring(1, text.length() - 1).strip();
         }
-        return text.replaceAll("\\s+", " ");
+        text = text.replaceAll("\\s+", " ");
+        return text.endsWith("사람이다") ? text + "." : text;
     }
 
     /**
@@ -87,15 +95,23 @@ public final class FirstSentencePolicy {
         }
         String input = userInput == null ? "" : userInput;
         String lowerSentence = sentence.toLowerCase(Locale.ROOT);
-        if (MBTI.matcher(sentence).find() || DIAGNOSES.stream().anyMatch(lowerSentence::contains)) {
+        if (MBTI.matcher(sentence).find() || DIAGNOSES.stream().anyMatch(lowerSentence::contains)
+                || DIAGNOSIS_LIKE.matcher(body).results().anyMatch(term -> !input.contains(term.group()))) {
             return Optional.of("LABEL_OR_DIAGNOSIS");
         }
         if (ABSOLUTES.stream().anyMatch(word -> sentence.contains(word) && !input.contains(word))) {
             return Optional.of("ABSOLUTE_CLAIM_NOT_IN_INPUT");
         }
-        Matcher number = NUMBER.matcher(sentence);
+        // 숫자는 전체 값과 단위가 입력과 같아야 한다(10 → 1, 3시간 → 5시간, 2번 → 2번째는 위반). 단위 없이 쓴 숫자는 값만 본다
+        Set<String> inputNumbers = new HashSet<>();
+        Matcher inputNumber = NUMBER_WITH_UNIT.matcher(input);
+        while (inputNumber.find()) {
+            inputNumbers.add(inputNumber.group(1));
+            inputNumbers.add(numberKey(inputNumber));
+        }
+        Matcher number = NUMBER_WITH_UNIT.matcher(sentence);
         while (number.find()) {
-            if (!input.contains(number.group())) {
+            if (!inputNumbers.contains(numberKey(number))) {
                 return Optional.of("NUMBER_NOT_IN_INPUT");
             }
         }
@@ -127,6 +143,10 @@ public final class FirstSentencePolicy {
             return "을(를)";
         }
         return (last - '가') % 28 == 0 ? "를" : "을";
+    }
+
+    private static String numberKey(Matcher number) {
+        return number.group(2) == null ? number.group(1) : number.group(1) + ":" + number.group(2);
     }
 
     // 공백·문장부호를 뺀 글자(한글·영문·숫자)의 연속 두 글자 조각
