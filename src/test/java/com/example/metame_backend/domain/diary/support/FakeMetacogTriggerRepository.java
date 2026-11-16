@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,7 +35,7 @@ public class FakeMetacogTriggerRepository implements MetacogTriggerRepositoryPor
                 .maeScore(trigger.getMaeScore())
                 .maeTime(trigger.getMaeTime())
                 .maeSatisfaction(trigger.getMaeSatisfaction())
-                .createdAt(trigger.getCreatedAt() != null ? trigger.getCreatedAt() : LocalDateTime.now())
+                .createdAt(trigger.getCreatedAt() != null ? trigger.getCreatedAt() : LocalDateTime.now(ZoneOffset.UTC))
                 .build();
         store.put(id, saved);
         return saved;
