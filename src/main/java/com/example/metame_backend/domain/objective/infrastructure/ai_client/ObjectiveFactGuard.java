@@ -12,9 +12,9 @@ import java.util.regex.Pattern;
 /**
  * AI가 만든 객관화 문장에서 백엔드가 기계적으로 확인할 수 있는 위험만 검사한다.
  * <p>
- * 원문에 없는 숫자·수량 표현·영문 고유명사·인용문, 그리고 객관화 명세(v1.0)의 금지 규칙(1인칭 잔존, 진단명,
- * 판단 표현, 600자 초과)을 잡는다. 한글 고유명사, 새로 덧붙인 사건·원인·장소 같은 자연어 사실 왜곡은
- * 잡지 못하므로, 이 검사를 통과했다고 사실이 보존됐다고 볼 수는 없다.
+ * 원문에 없는 숫자·수량 표현·시간 표현(어제, 오후, 주말 등 고정 목록)·영문 고유명사·인용문, 그리고 객관화 명세(v1.0)의
+ * 금지 규칙(1인칭 잔존, 진단명, 판단 표현, 600자 초과)을 잡는다. 한글 고유명사, 새로 덧붙인 사건·원인·장소·인물,
+ * 부정·강도 바꾸기 같은 자연어 사실 왜곡은 잡지 못하므로, 이 검사를 통과했다고 사실이 보존됐다고 볼 수는 없다.
  */
 final class ObjectiveFactGuard {
 
@@ -25,6 +25,12 @@ final class ObjectiveFactGuard {
     private static final List<String> DIAGNOSIS = List.of("우울증", "불안장애", "ADHD", "번아웃입니다");
     private static final List<String> JUDGMENTAL = List.of(
             "과한 반응", "성숙하지 못", "게으른 사람", "잘못 생각", "당연히", "무능한 사람", "문제 있는 사람");
+
+    // 원문에 없는 시점을 덧붙이면 사건이 바뀐다. 공백을 뺀 형태로 비교한다(지난 주 = 지난주)
+    private static final List<String> TIME_EXPRESSIONS = List.of(
+            "그저께", "그제", "어제", "오늘", "내일", "모레", "새벽", "아침", "오전", "점심", "오후", "저녁", "밤",
+            "주말", "평일", "지난주", "이번주", "다음주", "작년", "올해", "내년",
+            "월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일");
 
     private static final Pattern DIGITS = Pattern.compile("\\d+(?:[.,]\\d+)*");
     private static final Pattern LATIN_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9]+");
@@ -61,6 +67,9 @@ final class ObjectiveFactGuard {
             return Optional.of("judgmental");
         }
         String compactSource = compact(source);
+        if (containsNewTerm(compact(fact), compactSource, TIME_EXPRESSIONS)) {
+            return Optional.of("unknown_time");
+        }
         Matcher quoted = QUOTED.matcher(fact);
         while (quoted.find()) {
             if (!compactSource.contains(compact(quoted.group(1)))) {

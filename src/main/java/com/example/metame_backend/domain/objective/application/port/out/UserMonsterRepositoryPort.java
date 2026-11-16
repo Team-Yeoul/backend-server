@@ -9,6 +9,9 @@ import java.util.UUID;
 
 public interface UserMonsterRepositoryPort {
 
+    /**
+     * 캡처(개수 증가) 직전에 읽는다. 동시 요청이 같은 개수를 덮어쓰지 않도록 그 행을 잠그므로 트랜잭션 안에서 호출해야 한다.
+     */
     Optional<UserMonster> findByUserIdAndMonsterId(UUID userId, UUID monsterId);
 
     UserMonster save(UserMonster userMonster);

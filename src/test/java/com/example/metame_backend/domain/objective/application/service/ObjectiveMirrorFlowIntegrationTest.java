@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -79,7 +80,7 @@ class ObjectiveMirrorFlowIntegrationTest {
         BedrockObjectiveAIClient ai = new BedrockObjectiveAIClient(
                 bedrockClaudeClient, MAPPER, bedrockFlowClient, true, "A34MVR82SN", "WVMYD4YU9M");
         service = new ObjectiveMirrorService(mirrors, monsters, detections,
-                new FakeUserMonsterRepository(monsters), ai, records);
+                new FakeUserMonsterRepository(monsters), ai, records, TransactionOperations.withoutTransaction());
     }
 
     private DailyRecord recordOf(UUID userId) {
