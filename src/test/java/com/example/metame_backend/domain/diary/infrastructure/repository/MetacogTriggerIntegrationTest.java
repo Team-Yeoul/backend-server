@@ -101,7 +101,7 @@ class MetacogTriggerIntegrationTest {
     /** 대량 시드: 한 트랜잭션에 넣어 빠르게 채운다. */
     private void seedCompleted(UUID userId, MetacogDomain domain, int count) {
         TransactionTemplate tx = new TransactionTemplate(txManager);
-        LocalDateTime base = LocalDateTime.now().minusDays(1);
+        LocalDateTime base = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         tx.executeWithoutResult(status -> {
             for (int i = 0; i < count; i++) {
                 MetacogTrigger t = MetacogTrigger.builder()
@@ -168,39 +168,53 @@ class MetacogTriggerIntegrationTest {
         }
 
         @Test
-        @DisplayName("결과 입력 중인 트랜잭션이 끝나기 전에는 다른 요청이 같은 트리거를 읽지 못하고 기다린다")
+        @DisplayName("결과 입력 트랜잭션이 커밋하기 전에는 다른 요청이 같은 트리거를 읽지 못하고 기다린다")
         void rowLockBlocksConcurrentReaderUntilCommit() throws Exception {
             UUID triggerId = createdId(createFor(owner, MetacogDomain.STUDY, 80.0, 60.0, 70.0));
             TransactionTemplate tx = new TransactionTemplate(txManager);
             CountDownLatch locked = new CountDownLatch(1);
+            CountDownLatch waiterStarted = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
             ExecutorService pool = Executors.newFixedThreadPool(2);
+            Future<?> holder = null;
+            Future<?> waiter = null;
             try {
-                Future<?> holder = pool.submit(() -> tx.executeWithoutResult(status -> {
+                // 홀더는 release 래치가 열릴 때까지 행 잠금을 쥐고 있다. 고정 대기 시간에 의존하지 않는다.
+                holder = pool.submit(() -> tx.executeWithoutResult(status -> {
                     triggers.findByIdForUpdate(triggerId);
                     locked.countDown();
-                    sleep(700);
+                    awaitQuietly(release);
                 }));
                 assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
 
-                long started = System.nanoTime();
-                Future<?> waiter = pool.submit(() -> tx.executeWithoutResult(status -> triggers.findByIdForUpdate(triggerId)));
-                waiter.get(10, TimeUnit.SECONDS);
-                long waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+                waiter = pool.submit(() -> tx.executeWithoutResult(status -> {
+                    waiterStarted.countDown();
+                    triggers.findByIdForUpdate(triggerId);
+                }));
+                assertThat(waiterStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
+                // 홀더가 아직 커밋하지 않았으므로 대기자는 끝나지 않아야 한다(TimeoutException)
+                Future<?> pending = waiter;
+                assertThatThrownBy(() -> pending.get(500, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+
+                release.countDown();
+                waiter.get(10, TimeUnit.SECONDS);
                 holder.get(10, TimeUnit.SECONDS);
-                assertThat(waitedMs).isGreaterThanOrEqualTo(400L);
             } finally {
+                release.countDown(); // 실패해도 홀더가 풀려 정리되도록 항상 해제한다
                 pool.shutdownNow();
             }
         }
 
-        private void sleep(long ms) {
+        private void awaitQuietly(CountDownLatch latch) {
             try {
-                Thread.sleep(ms);
+                latch.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
+
     }
 
     @Nested
