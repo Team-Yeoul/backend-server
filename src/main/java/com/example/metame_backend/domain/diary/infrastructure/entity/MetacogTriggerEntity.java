@@ -6,10 +6,9 @@ import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.UuidGenerator;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Entity
@@ -18,13 +17,15 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-@EntityListeners(AuditingEntityListener.class)
 public class MetacogTriggerEntity {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "trigger_id", updatable = false, nullable = false)
     private UUID triggerId;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
     @Column(name = "record_id", nullable = false)
     private UUID recordId;
@@ -65,13 +66,24 @@ public class MetacogTriggerEntity {
     @Column(name = "mae_satisfaction")
     private Double maeSatisfaction;
 
-    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /**
+     * created_at은 항상 UTC로 저장한다. JVM 시간대 로컬 시각은 DST 종료 시 겹치는 시각을 구분할 수 없기 때문이다.
+     * 감사 리스너 대신 직접 채워서 저장 시간대를 명시한다.
+     */
+    @PrePersist
+    void assignCreatedAtInUtc() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now(ZoneOffset.UTC);
+        }
+    }
 
     public MetacogTrigger toDomain() {
         return MetacogTrigger.builder()
                 .triggerId(triggerId)
+                .userId(userId)
                 .recordId(recordId)
                 .domain(domain)
                 .status(status)
@@ -91,6 +103,7 @@ public class MetacogTriggerEntity {
     public static MetacogTriggerEntity fromDomain(MetacogTrigger trigger) {
         return MetacogTriggerEntity.builder()
                 .triggerId(trigger.getTriggerId())
+                .userId(trigger.getUserId())
                 .recordId(trigger.getRecordId())
                 .domain(trigger.getDomain())
                 .status(trigger.getStatus())

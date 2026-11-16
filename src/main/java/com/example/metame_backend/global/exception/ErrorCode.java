@@ -23,6 +23,12 @@ public enum ErrorCode {
     AUTH_PASSWORD_RESET_TOKEN_INVALID(400, "비밀번호 재설정 토큰이 잘못되었습니다."),
     AUTH_PASSWORD_RESET_TOKEN_EXPIRED(400, "비밀번호 재설정 토큰이 만료되었습니다."),
     AUTH_INVALID_GOOGLE_TOKEN(401, "유효하지 않은 Google 토큰입니다."),
+    // 보호된 API 인증 실패 사유 (AuthorizationFilter가 기록하고 AuthErrorResponses가 응답)
+    AUTH_ACCESS_TOKEN_EXPIRED(401, "Access Token이 만료되었습니다."),
+    AUTH_ACCESS_TOKEN_INVALID(401, "유효하지 않은 Access Token입니다."),
+    AUTH_TOKEN_TYPE_MISMATCH(401, "Refresh Token은 API 인증에 사용할 수 없습니다."),
+    AUTH_TOKEN_REVOKED(401, "로그아웃되어 더 이상 사용할 수 없는 Access Token입니다."),
+    AUTH_STORE_UNAVAILABLE(500, "로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."),
 
     // User
     USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다."),
@@ -40,6 +46,11 @@ public enum ErrorCode {
     TAIL_QUESTION_NOT_FOUND(404, "꼬리 질문을 찾을 수 없습니다."),
     METACOG_TRIGGER_NOT_FOUND(404, "메타인지 트리거를 찾을 수 없습니다."),
     METACOG_BETTING_NOT_FOUND(404, "메타인지 베팅을 찾을 수 없습니다."),
+    METACOG_TRIGGER_INVALID_STATUS(409, "예측 단계가 아닌 메타인지 트리거에는 결과를 입력할 수 없습니다."),
+    METACOG_PERIOD_INVALID(400, "조회 시작일은 종료일보다 늦을 수 없습니다."),
+    METACOG_PERIOD_TOO_LONG(400, "조회 기간은 최대 365일까지 가능합니다."),
+    METACOG_PAGE_INVALID(400, "페이지 번호는 0 이상이어야 합니다."),
+    METACOG_PAGE_SIZE_INVALID(400, "페이지 크기는 1 이상 200 이하여야 합니다."),
 
     // Objective
     OBJECTIVE_MIRROR_NOT_FOUND(404, "객관화 미러를 찾을 수 없습니다."),

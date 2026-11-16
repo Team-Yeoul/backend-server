@@ -12,9 +12,10 @@ import java.util.UUID;
 public class MetacogTrigger {
 
     private final UUID triggerId;
+    private final UUID userId;
     private final UUID recordId;
     private final MetacogDomain domain;
-    @With private final TriggerStatus status;
+    @With @Builder.Default private final TriggerStatus status = TriggerStatus.PREDICTED;
     private final double predictedScore;
     private final double predictedTimeMin;
     private final double predictedSatisfaction;
@@ -32,11 +33,6 @@ public class MetacogTrigger {
 
     public boolean isCompleted() {
         return status == TriggerStatus.COMPLETED;
-    }
-
-    public double getAverageMae() {
-        if (!hasActualResult()) return 0.0;
-        return (maeScore + maeTime / 14.4 + maeSatisfaction) / 3.0;
     }
 
     public MetacogTrigger submitResult(double actualScore, double actualTimeMin, double actualSatisfaction) {
