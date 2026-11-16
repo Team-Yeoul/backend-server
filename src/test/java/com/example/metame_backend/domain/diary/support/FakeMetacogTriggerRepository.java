@@ -2,8 +2,10 @@ package com.example.metame_backend.domain.diary.support;
 
 import com.example.metame_backend.domain.diary.application.port.out.MetacogTriggerRepositoryPort;
 import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
+import com.example.metame_backend.domain.diary.domain.TriggerStatus;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ public class FakeMetacogTriggerRepository implements MetacogTriggerRepositoryPor
         UUID id = trigger.getTriggerId() != null ? trigger.getTriggerId() : UUID.randomUUID();
         MetacogTrigger saved = MetacogTrigger.builder()
                 .triggerId(id)
+                .userId(trigger.getUserId())
                 .recordId(trigger.getRecordId())
                 .domain(trigger.getDomain())
                 .status(trigger.getStatus())
@@ -43,9 +46,24 @@ public class FakeMetacogTriggerRepository implements MetacogTriggerRepositoryPor
     }
 
     @Override
+    public Optional<MetacogTrigger> findByIdForUpdate(UUID triggerId) {
+        return findById(triggerId);
+    }
+
+    @Override
     public List<MetacogTrigger> findByRecordId(UUID recordId) {
         return store.values().stream()
                 .filter(t -> t.getRecordId().equals(recordId))
+                .toList();
+    }
+
+    @Override
+    public List<MetacogTrigger> findCompletedByUserBetween(UUID userId, LocalDateTime fromInclusive,
+                                                           LocalDateTime toExclusive) {
+        return store.values().stream()
+                .filter(t -> t.getUserId().equals(userId) && t.getStatus() == TriggerStatus.COMPLETED)
+                .filter(t -> !t.getCreatedAt().isBefore(fromInclusive) && t.getCreatedAt().isBefore(toExclusive))
+                .sorted(Comparator.comparing(MetacogTrigger::getCreatedAt).thenComparing(MetacogTrigger::getTriggerId))
                 .toList();
     }
 }

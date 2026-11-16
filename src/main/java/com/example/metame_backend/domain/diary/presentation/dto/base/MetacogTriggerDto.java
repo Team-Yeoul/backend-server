@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.diary.presentation.dto.base;
 import com.example.metame_backend.domain.diary.domain.MetacogDomain;
 import com.example.metame_backend.domain.diary.domain.MetacogTrigger;
 import com.example.metame_backend.domain.diary.domain.TriggerStatus;
+import com.example.metame_backend.global.common.KstTime;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public record MetacogTriggerDto(
                 trigger.getMaeScore(),
                 trigger.getMaeTime(),
                 trigger.getMaeSatisfaction(),
-                trigger.getCreatedAt()
+                KstTime.toKst(trigger.getCreatedAt())
         );
     }
 }
