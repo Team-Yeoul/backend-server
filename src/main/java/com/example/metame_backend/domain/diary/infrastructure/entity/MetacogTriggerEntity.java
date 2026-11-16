@@ -26,6 +26,9 @@ public class MetacogTriggerEntity {
     @Column(name = "trigger_id", updatable = false, nullable = false)
     private UUID triggerId;
 
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
     @Column(name = "record_id", nullable = false)
     private UUID recordId;
 
@@ -72,6 +75,7 @@ public class MetacogTriggerEntity {
     public MetacogTrigger toDomain() {
         return MetacogTrigger.builder()
                 .triggerId(triggerId)
+                .userId(userId)
                 .recordId(recordId)
                 .domain(domain)
                 .status(status)
@@ -91,6 +95,7 @@ public class MetacogTriggerEntity {
     public static MetacogTriggerEntity fromDomain(MetacogTrigger trigger) {
         return MetacogTriggerEntity.builder()
                 .triggerId(trigger.getTriggerId())
+                .userId(trigger.getUserId())
                 .recordId(trigger.getRecordId())
                 .domain(trigger.getDomain())
                 .status(trigger.getStatus())

@@ -37,11 +37,11 @@ public class StubDiaryAIClient implements DiaryAIPort {
         if (!trigger.hasActualResult()) {
             return "아직 실제 결과가 입력되지 않았습니다.";
         }
-        double avgMae = trigger.getAverageMae();
-        if (avgMae <= 10.0) {
-            return "예측과 실제가 잘 일치했습니다. 당신의 메타인지가 발전하고 있어요!";
-        }
-        return String.format("평균 %.1f%%의 예측 편차가 발생했습니다. 이 영역에서의 자기 인식을 점검해보세요.", avgMae);
+        double scorePts = trigger.getActualScore() - trigger.getPredictedScore();
+        double timePct = (trigger.getActualTimeMin() - trigger.getPredictedTimeMin())
+                / Math.max(trigger.getPredictedTimeMin(), 1.0) * 100.0;
+        return String.format("점수 편차 %+.1f점, 소요 시간 편차 %+.1f%%입니다. 이 영역에서의 자기 인식을 점검해보세요.",
+                scorePts, timePct);
     }
 
 }
