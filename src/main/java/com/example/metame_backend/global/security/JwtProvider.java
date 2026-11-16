@@ -64,6 +64,18 @@ public class JwtProvider {
         }
     }
 
+    /** 서명은 유효하지만 만료된 토큰인지 구분한다(에러 사유 세분화용). */
+    public boolean isExpiredToken(String token) {
+        try {
+            parseClaims(token);
+            return false;
+        } catch (ExpiredJwtException e) {
+            return true;
+        } catch (JwtException e) {
+            return false;
+        }
+    }
+
     public boolean isRefreshToken(String token) {
         try {
             Claims claims = parseClaims(token);
