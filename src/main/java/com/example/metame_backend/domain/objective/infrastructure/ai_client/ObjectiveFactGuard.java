@@ -31,6 +31,9 @@ final class ObjectiveFactGuard {
             "그저께", "그제", "어제", "오늘", "내일", "모레", "새벽", "아침", "오전", "점심", "오후", "저녁", "밤",
             "주말", "평일", "지난주", "이번주", "다음주", "작년", "올해", "내년",
             "월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일");
+    // 시간 표현과 글자가 겹치지만 시점이 아닌 말. 비교 전에 원문·생성 문장 모두에서 지운다
+    // ('그제야/그제서야' = 그때서야). 조사가 붙은 날짜(그제도, 그제는)는 지우지 않는다
+    private static final Pattern NOT_TIME = Pattern.compile("그제서?야");
 
     private static final Pattern DIGITS = Pattern.compile("\\d+(?:[.,]\\d+)*");
     private static final Pattern LATIN_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9]+");
@@ -67,7 +70,8 @@ final class ObjectiveFactGuard {
             return Optional.of("judgmental");
         }
         String compactSource = compact(source);
-        if (containsNewTerm(compact(fact), compactSource, TIME_EXPRESSIONS)) {
+        if (containsNewTerm(NOT_TIME.matcher(compact(fact)).replaceAll(" "),
+                NOT_TIME.matcher(compactSource).replaceAll(" "), TIME_EXPRESSIONS)) {
             return Optional.of("unknown_time");
         }
         Matcher quoted = QUOTED.matcher(fact);

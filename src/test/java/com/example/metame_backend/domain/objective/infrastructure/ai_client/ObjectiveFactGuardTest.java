@@ -74,6 +74,34 @@ class ObjectiveFactGuardTest {
                 .isEmpty();
     }
 
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            // '그제야/그제서야'는 '그때서야'라는 뜻이라 날짜가 아니다 (CodeRabbit #109)
+            "그때서야 보고서 내용을 이해했다.|사용자는 그제야 보고서 내용을 이해했습니다.",
+            "그제야 이해했다.|사용자는 그제야 이해했다고 기록했습니다.",
+            "그제야 이해했다.|사용자는 그제서야 이해했다고 기록했습니다.",
+            // 원문의 실제 날짜 표현은 조사가 붙어도 그대로 옮길 수 있다
+            "그제 보고서를 작성했다.|사용자는 그제 보고서를 작성했다고 기록했습니다.",
+            "그제도 작업했다.|사용자는 그제도 작업했다고 기록했습니다."
+    })
+    @DisplayName("날짜가 아닌 '그제야'는 시간 표현으로 보지 않고, 원문에 있는 시간 표현은 그대로 옮길 수 있다")
+    void geujeyaIsNotADate(String original, String fact) {
+        assertThat(ObjectiveFactGuard.violation(original, fact)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "보고서를 작성했다.|사용자는 그제 보고서를 작성했다고 기록했습니다.",
+            "작업했다.|사용자는 그제도 작업했다고 기록했습니다.",
+            // 원문의 '그제야'는 날짜가 아니므로 '그제'라는 날짜를 덧붙이는 근거가 되지 않는다
+            "그제야 이해했다.|사용자는 그제 보고서를 이해했다고 기록했습니다.",
+            "그제야 이해했다.|사용자는 어제 이해했다고 기록했습니다."
+    })
+    @DisplayName("원문에 없는 실제 날짜 표현(조사가 붙은 꼴 포함)을 덧붙이면 계속 잡는다")
+    void addedRealDateIsRejected(String original, String fact) {
+        assertThat(ObjectiveFactGuard.violation(original, fact)).contains("unknown_time");
+    }
+
     @Test
     @DisplayName("실제 Objective Mirror Flow PASS 출력(가상 입력)은 검사를 통과한다 (원문의 3시간을 그대로 옮김)")
     void realFlowObservationPasses() {
