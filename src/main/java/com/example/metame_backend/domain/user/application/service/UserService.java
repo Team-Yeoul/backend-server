@@ -132,7 +132,8 @@ public class UserService implements UserUseCase {
     @Override
     @Transactional
     public NotificationSettingDto updateMyNotificationSettings(UUID userId, UpdateNotificationSettingsRequest request) {
-        NotificationSettings settings = notificationSettingsRepository.findByUserId(userId)
+        // 잠금을 잡고 읽어야 previousMarketing 비교와 동의 기록이 같은 값을 기준으로 한다.
+        NotificationSettings settings = notificationSettingsRepository.findByUserIdForUpdate(userId)
                 .orElseGet(() -> NotificationSettings.defaultFor(userId));
         boolean previousMarketing = settings.isMarketingConsent();
         NotificationSettings updated = settings.update(

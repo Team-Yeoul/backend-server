@@ -4,8 +4,10 @@ import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
 import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase;
 import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort;
+import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort.GoogleIdentity;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
+import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
@@ -51,6 +53,7 @@ public class AuthService implements AuthUseCase {
     private final EmailPort emailPort;
     private final GoogleIdTokenVerifierPort googleIdTokenVerifier;
     private final ConsentUseCase consentUseCase;
+    private final NotificationSettingsRepositoryPort notificationSettingsRepository;
 
     @Override
     @Transactional
@@ -67,6 +70,8 @@ public class AuthService implements AuthUseCase {
         String passwordHash = passwordEncoder.encode(request.password());
         User user = request.toDomain(passwordHash);
         User savedUser = userRepository.save(user);
+        // 알림 설정 행을 가입 때 만들어 두면 이후 변경이 같은 행을 잠그고 직렬화된다.
+        notificationSettingsRepository.save(NotificationSettings.defaultFor(savedUser.getUserId()));
         if (request.consents() != null) {
             consentUseCase.recordSignupConsents(savedUser.getUserId(), request.consents());
         }
@@ -149,6 +154,7 @@ public class AuthService implements AuthUseCase {
                 .role(UserRole.USER)
                 .build();
         User saved = userRepository.save(user);
+        notificationSettingsRepository.save(NotificationSettings.defaultFor(saved.getUserId()));
         if (consents != null) {
             consentUseCase.recordSignupConsents(saved.getUserId(), consents);
         }

@@ -13,6 +13,11 @@ public class FakeNotificationSettingsRepository implements NotificationSettingsR
     private final Map<UUID, NotificationSettings> store = new LinkedHashMap<>();
 
     @Override
+    public Optional<NotificationSettings> findByUserIdForUpdate(UUID userId) {
+        return findByUserId(userId);
+    }
+
+    @Override
     public Optional<NotificationSettings> findByUserId(UUID userId) {
         return Optional.ofNullable(store.get(userId));
     }
