@@ -1,17 +1,20 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase;
 import com.example.metame_backend.domain.user.application.port.in.UserUseCase;
 import com.example.metame_backend.domain.user.application.port.out.AccuracyLogRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserProfileRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
+import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.base.AccuracyLogDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.NotificationSettingDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserDto;
 import com.example.metame_backend.domain.user.presentation.dto.base.UserProfileDto;
+import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateAccountRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.*;
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -41,6 +45,7 @@ public class UserService implements UserUseCase {
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
     private final StringRedisTemplate redisTemplate;
     private final JwtProvider jwtProvider;
+    private final ConsentUseCase consentUseCase;
 
     @Override
     public UserProfileResponse getMyProfile(UUID userId) {
@@ -132,6 +137,9 @@ public class UserService implements UserUseCase {
         NotificationSettings updated = settings.update(
                 request.pushEnabled(), request.dailyQuestionTime(), request.timezone(), request.marketingConsent());
         NotificationSettings saved = notificationSettingsRepository.save(updated);
+        // 마케팅 동의는 동의 이력과 같은 값이어야 한다. 값이 같으면 ConsentService가 기록을 건너뛴다.
+        consentUseCase.updateMyConsents(userId,
+                List.of(new ConsentAgreement(ConsentType.MARKETING, request.marketingConsent())));
         return NotificationSettingDto.from(saved);
     }
 

@@ -67,7 +67,8 @@ class UserServiceTest {
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
         userService = new UserService(
                 userRepository, userProfileRepository, accuracyLogRepository,
-                notificationSettingsRepository, redisTemplate, jwtProvider);
+                notificationSettingsRepository, redisTemplate, jwtProvider,
+                org.mockito.Mockito.mock(com.example.metame_backend.domain.user.application.port.in.ConsentUseCase.class));
 
         userId = UUID.randomUUID();
         user = User.builder()

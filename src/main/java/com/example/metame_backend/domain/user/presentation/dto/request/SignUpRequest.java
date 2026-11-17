@@ -28,7 +28,7 @@ public record SignUpRequest(
 
         // 선택 필드. 보내면 SERVICE, PRIVACY가 반드시 true여야 한다. 생략하면 동의 기록을 만들지 않는다.
         @Valid
-        List<ConsentAgreement> consents
+        List<@NotNull ConsentAgreement> consents
 ) {
     public SignUpRequest(String email, String password, LocalDate birthDate) {
         this(email, password, birthDate, null, null);

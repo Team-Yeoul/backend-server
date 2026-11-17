@@ -11,6 +11,6 @@ import java.util.List;
  */
 public record UpdateConsentsRequest(
         @NotNull @NotEmpty @Valid
-        List<ConsentAgreement> consents
+        List<@NotNull ConsentAgreement> consents
 ) {
 }

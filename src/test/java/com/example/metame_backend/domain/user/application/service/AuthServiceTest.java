@@ -1,9 +1,12 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort.GoogleIdentity;
+import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.UserRole;
 import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -28,6 +31,7 @@ import org.springframework.security.crypto.password.NoOpPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +41,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -489,6 +495,85 @@ class AuthServiceTest {
             assertThat(response.userId()).isNotEqualTo(withdrawn.getUserId());
             assertThat(userRepository.findByGoogleSub("google-sub-5").orElseThrow().getUserId())
                     .isEqualTo(response.userId());
+        }
+    }
+
+    @Nested
+    @DisplayName("가입 시 동의 기록")
+    class SignupConsents {
+
+        private final List<ConsentAgreement> consents = List.of(
+                new ConsentAgreement(ConsentType.SERVICE, true),
+                new ConsentAgreement(ConsentType.PRIVACY, true),
+                new ConsentAgreement(ConsentType.SENSITIVE, false));
+
+        private void stubTokens() {
+            given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("accessToken");
+            given(jwtProvider.generateRefreshToken(any())).willReturn("refreshToken");
+            given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+        }
+
+        @Test
+        @DisplayName("이메일 가입에 동의 항목이 있으면 가입한 사용자의 ID로 기록한다")
+        void passwordSignup_recordsConsentsForSavedUser() {
+            stubTokens();
+
+            authService.signUp(new SignUpRequest("consent@example.com", "password123", LocalDate.of(2000, 1, 1), null, consents));
+
+            UUID savedId = userRepository.findByEmail("consent@example.com").orElseThrow().getUserId();
+            verify(consentUseCase).recordSignupConsents(savedId, consents);
+        }
+
+        @Test
+        @DisplayName("동의 항목을 생략한 이메일 가입은 동의를 기록하지 않는다")
+        void passwordSignup_withoutConsents_recordsNothing() {
+            stubTokens();
+
+            authService.signUp(new SignUpRequest("plain@example.com", "password123", LocalDate.of(2000, 1, 1)));
+
+            verify(consentUseCase, never()).recordSignupConsents(any(), any());
+        }
+
+        @Test
+        @DisplayName("동의 기록이 거부되면 예외가 전파되고 토큰을 발급하지 않는다")
+        void passwordSignup_consentRejected_issuesNoTokens() {
+            doThrow(new BusinessException(ErrorCode.CONSENT_REQUIRED))
+                    .when(consentUseCase).recordSignupConsents(any(), any());
+
+            assertThatThrownBy(() -> authService.signUp(
+                    new SignUpRequest("reject@example.com", "password123", LocalDate.of(2000, 1, 1), null, consents)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONSENT_REQUIRED));
+            verify(jwtProvider, never()).generateAccessToken(any(), anyString());
+        }
+
+        @Test
+        @DisplayName("신규 Google 가입에 동의 항목이 있으면 가입한 사용자의 ID로 기록한다")
+        void newGoogleUser_recordsConsents() {
+            stubTokens();
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-c1", "gconsent@gmail.com", "동의자"));
+
+            authService.googleLogin("idToken", consents);
+
+            UUID savedId = userRepository.findByEmail("gconsent@gmail.com").orElseThrow().getUserId();
+            verify(consentUseCase).recordSignupConsents(savedId, consents);
+        }
+
+        @Test
+        @DisplayName("기존 계정 Google 로그인에서는 보낸 동의 항목을 기록하지 않는다")
+        void existingGoogleUser_ignoresConsents() {
+            stubTokens();
+            userRepository.save(User.builder()
+                    .userId(UUID.randomUUID()).email("old@gmail.com").googleSub("google-sub-c2")
+                    .role(UserRole.USER).build());
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-c2", "old@gmail.com", null));
+
+            authService.googleLogin("idToken", consents);
+
+            verify(consentUseCase, never()).recordSignupConsents(any(), any());
         }
     }
 
