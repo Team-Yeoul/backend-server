@@ -134,12 +134,16 @@ public class UserService implements UserUseCase {
     public NotificationSettingDto updateMyNotificationSettings(UUID userId, UpdateNotificationSettingsRequest request) {
         NotificationSettings settings = notificationSettingsRepository.findByUserId(userId)
                 .orElseGet(() -> NotificationSettings.defaultFor(userId));
+        boolean previousMarketing = settings.isMarketingConsent();
         NotificationSettings updated = settings.update(
                 request.pushEnabled(), request.dailyQuestionTime(), request.timezone(), request.marketingConsent());
         NotificationSettings saved = notificationSettingsRepository.save(updated);
-        // 마케팅 동의는 동의 이력과 같은 값이어야 한다. 값이 같으면 ConsentService가 기록을 건너뛴다.
-        consentUseCase.updateMyConsents(userId,
-                List.of(new ConsentAgreement(ConsentType.MARKETING, request.marketingConsent())));
+        // 마케팅 동의 값이 실제로 바뀔 때만 동의 경로로 기록한다. 알림 설정만 바꾸는 요청이
+        // 오래된 약관 버전의 마케팅 동의를 현재 버전으로 갱신하지 않도록 하기 위해서다.
+        if (previousMarketing != request.marketingConsent()) {
+            consentUseCase.updateMyConsents(userId,
+                    List.of(new ConsentAgreement(ConsentType.MARKETING, request.marketingConsent())));
+        }
         return NotificationSettingDto.from(saved);
     }
 
