@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.diary.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.diary.application.service.DiaryDraftService;
 import com.example.metame_backend.domain.diary.domain.DiaryDraft;
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateDailyRecordRequest;
@@ -13,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/daily-records/draft")
 @RequiredArgsConstructor
 public class DiaryDraftController {

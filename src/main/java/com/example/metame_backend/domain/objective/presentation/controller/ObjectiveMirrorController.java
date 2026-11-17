@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.objective.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.objective.application.port.in.ObjectiveMirrorUseCase;
 import com.example.metame_backend.domain.objective.presentation.dto.request.CreateObjectiveMirrorRequest;
 import com.example.metame_backend.domain.objective.presentation.dto.response.ObjectiveMirrorListResponse;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/objective-mirrors")
 @RequiredArgsConstructor
 public class ObjectiveMirrorController {

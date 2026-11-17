@@ -38,6 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("MetacogBettingController 단위 테스트")
 class MetacogBettingControllerTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     @Autowired MockMvc mockMvc;
 
     @MockitoBean MetacogBettingUseCase metacogBettingUseCase;

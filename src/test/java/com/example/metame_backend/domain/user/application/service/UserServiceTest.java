@@ -67,7 +67,8 @@ class UserServiceTest {
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
         userService = new UserService(
                 userRepository, userProfileRepository, accuracyLogRepository,
-                notificationSettingsRepository, redisTemplate, jwtProvider);
+                notificationSettingsRepository, redisTemplate, jwtProvider,
+                org.mockito.Mockito.mock(com.example.metame_backend.domain.user.application.port.in.ConsentUseCase.class));
 
         userId = UUID.randomUUID();
         user = User.builder()
@@ -320,6 +321,52 @@ class UserServiceTest {
 
             assertThat(response.pushEnabled()).isFalse();
             assertThat(response.marketingConsent()).isFalse();
+        }
+
+        @Test
+        @DisplayName("알림 설정만 바꾸면 오래된 약관 버전의 마케팅 동의를 현재 버전으로 갱신하지 않는다")
+        void notificationOnlyUpdate_doesNotRenewStaleMarketingConsent() {
+            var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
+            var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
+                    consentRepository, notificationSettingsRepository);
+            userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
+                    notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
+            notificationSettingsRepository.save(com.example.metame_backend.domain.user.domain.NotificationSettings.defaultFor(userId)
+                    .update(true, java.time.LocalTime.of(21, 0), "Asia/Seoul", true));
+            java.time.LocalDateTime oldChangedAt = java.time.LocalDateTime.of(2025, 1, 1, 0, 0);
+            consentRepository.save(com.example.metame_backend.domain.user.domain.UserConsent.of(
+                    userId, com.example.metame_backend.domain.user.domain.ConsentType.MARKETING, true, "2025.01.01", oldChangedAt));
+            int historyBefore = consentRepository.history().size();
+
+            userService.updateMyNotificationSettings(userId,
+                    new com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest(
+                            true, java.time.LocalTime.of(21, 0), "Asia/Seoul", true));
+
+            assertThat(consentRepository.history()).hasSize(historyBefore);
+            var stored = consentRepository.findByUserIdAndType(userId,
+                    com.example.metame_backend.domain.user.domain.ConsentType.MARKETING).orElseThrow();
+            assertThat(stored.getTermsVersion()).isEqualTo("2025.01.01");
+            assertThat(stored.getChangedAt()).isEqualTo(oldChangedAt);
+        }
+
+        @Test
+        @DisplayName("마케팅 동의를 새로 켜면 현재 약관 버전으로 동의가 기록된다")
+        void turningMarketingOn_recordsCurrentVersion() {
+            var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
+            var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
+                    consentRepository, notificationSettingsRepository);
+            userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
+                    notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
+
+            userService.updateMyNotificationSettings(userId,
+                    new com.example.metame_backend.domain.user.presentation.dto.request.UpdateNotificationSettingsRequest(
+                            true, java.time.LocalTime.of(21, 0), "Asia/Seoul", true));
+
+            var stored = consentRepository.findByUserIdAndType(userId,
+                    com.example.metame_backend.domain.user.domain.ConsentType.MARKETING).orElseThrow();
+            assertThat(stored.isAgreed()).isTrue();
+            assertThat(stored.getTermsVersion())
+                    .isEqualTo(com.example.metame_backend.domain.user.presentation.dto.response.TermsResponse.CURRENT_VERSION);
         }
     }
 }

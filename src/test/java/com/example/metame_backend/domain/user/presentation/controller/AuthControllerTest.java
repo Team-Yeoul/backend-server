@@ -38,6 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("AuthController 단위 테스트")
 class AuthControllerTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     @Autowired MockMvc mockMvc;
 
     @MockitoBean AuthUseCase authUseCase;

@@ -8,11 +8,14 @@ public record TermsResponse(
         String termsUrl,
         String version
 ) {
+    /** 현재 약관 버전. 동의 기록의 terms_version에도 같은 값을 쓴다. */
+    public static final String CURRENT_VERSION = "2026.05.10";
+
     public static TermsResponse defaultTerms() {
         return new TermsResponse(
                 "https://metame.example.com/privacy",
                 "https://metame.example.com/terms",
-                "2026.05.10"
+                CURRENT_VERSION
         );
     }
 }

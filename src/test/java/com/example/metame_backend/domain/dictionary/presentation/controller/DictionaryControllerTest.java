@@ -44,6 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("DictionaryController 단위 테스트")
 class DictionaryControllerTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     @Autowired
     private MockMvc mockMvc;
 

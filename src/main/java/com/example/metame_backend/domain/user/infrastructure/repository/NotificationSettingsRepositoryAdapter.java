@@ -21,6 +21,11 @@ public class NotificationSettingsRepositoryAdapter implements NotificationSettin
     }
 
     @Override
+    public Optional<NotificationSettings> findByUserIdForUpdate(UUID userId) {
+        return jpaUserNotificationSettingsRepository.findForUpdateByUserId(userId).map(UserNotificationSettingsEntity::toDomain);
+    }
+
+    @Override
     public NotificationSettings save(NotificationSettings settings) {
         return jpaUserNotificationSettingsRepository.save(UserNotificationSettingsEntity.fromDomain(settings)).toDomain();
     }
