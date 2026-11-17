@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.diary.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.diary.application.port.in.MetacogTriggerUseCase;
 import com.example.metame_backend.domain.diary.domain.MetacogDomain;
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateMetacogTriggerRequest;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/metacog-triggers")
 @RequiredArgsConstructor
 public class MetacogTriggerController {

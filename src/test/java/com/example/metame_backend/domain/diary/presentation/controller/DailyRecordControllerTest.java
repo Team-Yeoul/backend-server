@@ -45,6 +45,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("DailyRecordController 단위 테스트")
 class DailyRecordControllerTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     private static final String BASE_URL = "/v1/daily-records";
 
     @Autowired MockMvc mockMvc;

@@ -36,6 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "spring.jackson.property-naming-strategy=SNAKE_CASE")
 class MemoryControllerTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     @Autowired MockMvc mvc;
     @MockitoBean MemoryCorrectionUseCase memory;
     @MockitoBean JwtProvider jwtProvider;

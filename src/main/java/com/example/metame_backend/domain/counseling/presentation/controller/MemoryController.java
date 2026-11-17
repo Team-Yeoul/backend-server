@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.counseling.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryCorrectionUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryCorrectionUseCase.InsightView;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.CorrectInsightRequest;
@@ -16,6 +17,7 @@ import java.util.UUID;
 
 /** AI가 나를 어떻게 기억하는지 보고 고치는 화면의 API (명세 §35). */
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/memory/insights")
 @RequiredArgsConstructor
 public class MemoryController {

@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.counseling.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.counseling.application.port.in.MessageFeedbackUseCase;
 import com.example.metame_backend.domain.counseling.domain.feedback.MessageFeedback;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.MessageFeedbackRequest;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/counseling-sessions/{sessionId}/messages/{messageId}/feedback")
 @RequiredArgsConstructor
 public class CounselingMessageFeedbackController {

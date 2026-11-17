@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.user.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.user.application.port.in.OnboardingUseCase;
 import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.OnboardingResultResponse;
@@ -11,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/onboarding")
 @RequiredArgsConstructor
 public class OnboardingController {

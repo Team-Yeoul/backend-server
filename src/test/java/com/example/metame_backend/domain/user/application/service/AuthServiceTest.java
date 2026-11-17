@@ -48,6 +48,7 @@ class AuthServiceTest {
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
     @Mock private GoogleIdTokenVerifierPort googleIdTokenVerifier;
+    @Mock private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
 
     @SuppressWarnings("deprecation")
     private final PasswordEncoder passwordEncoder = NoOpPasswordEncoder.getInstance();
@@ -60,7 +61,7 @@ class AuthServiceTest {
         userRepository = new FakeUserRepository();
         emailPort = new CapturingEmailPort();
         authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort,
-                googleIdTokenVerifier);
+                googleIdTokenVerifier, consentUseCase);
     }
 
     private User savedUser(String email, String password) {

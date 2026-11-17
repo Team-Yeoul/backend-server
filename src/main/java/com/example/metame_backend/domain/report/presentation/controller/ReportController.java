@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.report.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.report.application.port.in.ReportUseCase;
 import com.example.metame_backend.domain.report.domain.ReportType;
 import com.example.metame_backend.domain.report.presentation.dto.request.GenerateReportRequest;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/reports")
 @RequiredArgsConstructor
 public class ReportController {

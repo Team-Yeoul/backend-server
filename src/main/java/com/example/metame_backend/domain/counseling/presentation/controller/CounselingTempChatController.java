@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.counseling.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.counseling.application.port.in.TempChatUseCase;
 import com.example.metame_backend.domain.counseling.domain.TempChatThread;
 import com.example.metame_backend.domain.counseling.presentation.dto.request.AnchorMessageRequest;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/counseling-sessions/{sessionId}")
 @RequiredArgsConstructor
 public class CounselingTempChatController {

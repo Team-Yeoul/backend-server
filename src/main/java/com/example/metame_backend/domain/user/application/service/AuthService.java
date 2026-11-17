@@ -1,12 +1,14 @@
 package com.example.metame_backend.domain.user.application.service;
 
 import com.example.metame_backend.domain.user.application.port.in.AuthUseCase;
+import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase;
 import com.example.metame_backend.domain.user.application.port.out.EmailPort;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort;
 import com.example.metame_backend.domain.user.application.port.out.GoogleIdTokenVerifierPort.GoogleIdentity;
 import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.domain.UserRole;
+import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +50,7 @@ public class AuthService implements AuthUseCase {
     private final StringRedisTemplate redisTemplate;
     private final EmailPort emailPort;
     private final GoogleIdTokenVerifierPort googleIdTokenVerifier;
+    private final ConsentUseCase consentUseCase;
 
     @Override
     @Transactional
@@ -63,6 +67,9 @@ public class AuthService implements AuthUseCase {
         String passwordHash = passwordEncoder.encode(request.password());
         User user = request.toDomain(passwordHash);
         User savedUser = userRepository.save(user);
+        if (request.consents() != null) {
+            consentUseCase.recordSignupConsents(savedUser.getUserId(), request.consents());
+        }
 
         String accessToken = jwtProvider.generateAccessToken(savedUser.getUserId(), savedUser.getRole().name());
         String refreshToken = jwtProvider.generateRefreshToken(savedUser.getUserId());
@@ -116,13 +123,13 @@ public class AuthService implements AuthUseCase {
 
     @Override
     @Transactional
-    public AuthResponse googleLogin(String idToken) {
+    public AuthResponse googleLogin(String idToken, List<ConsentAgreement> consents) {
         GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
 
         User user = userRepository.findByGoogleSub(identity.sub())
                 .or(() -> userRepository.findByEmail(identity.email())
                         .map(existing -> linkGoogleAccount(existing, identity.sub())))
-                .orElseGet(() -> createGoogleUser(identity));
+                .orElseGet(() -> createGoogleUser(identity, consents));
 
         return issueTokens(user);
     }
@@ -133,7 +140,7 @@ public class AuthService implements AuthUseCase {
         return userRepository.save(existing.withGoogleSub(googleSub));
     }
 
-    private User createGoogleUser(GoogleIdentity identity) {
+    private User createGoogleUser(GoogleIdentity identity, List<ConsentAgreement> consents) {
         // 구글 로그인은 생년월일을 받지 않으므로 birthDate는 비워 둔다
         User user = User.builder()
                 .username(identity.name() != null ? identity.name().strip() : generateDefaultUsername())
@@ -142,6 +149,9 @@ public class AuthService implements AuthUseCase {
                 .role(UserRole.USER)
                 .build();
         User saved = userRepository.save(user);
+        if (consents != null) {
+            consentUseCase.recordSignupConsents(saved.getUserId(), consents);
+        }
         log.info("User signed up with Google: userId={}", saved.getUserId());
         return saved;
     }

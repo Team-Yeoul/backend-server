@@ -57,6 +57,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("MetacogTriggerController 보안·요청 경계값 테스트")
 class MetacogTriggerSecurityAndValidationTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.example.metame_backend.domain.user.application.port.in.ConsentUseCase consentUseCase;
+
+
     @Autowired MockMvc mockMvc;
 
     @MockitoBean MetacogTriggerUseCase useCase;

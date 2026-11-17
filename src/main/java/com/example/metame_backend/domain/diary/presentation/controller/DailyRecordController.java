@@ -1,5 +1,6 @@
 package com.example.metame_backend.domain.diary.presentation.controller;
 
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.domain.diary.application.port.in.DailyRecordUseCase;
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateDailyRecordRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.request.UpdateDailyRecordRequest;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
+@SensitiveConsentRequired
 @RequestMapping("/v1/daily-records")
 @RequiredArgsConstructor
 public class DailyRecordController {

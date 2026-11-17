@@ -1,10 +1,13 @@
 package com.example.metame_backend.domain.user.application.port.in;
 
+import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
+
+import java.util.List;
 
 /**
  * 인증 관련 유스케이스 (인바운드 포트)
@@ -15,7 +18,11 @@ public interface AuthUseCase {
 
     AuthResponse login(LoginRequest request);
 
-    AuthResponse googleLogin(String idToken);
+    default AuthResponse googleLogin(String idToken) {
+        return googleLogin(idToken, null);
+    }
+
+    AuthResponse googleLogin(String idToken, List<ConsentAgreement> consents);
 
     AuthResponse refreshToken(String refreshToken);
 

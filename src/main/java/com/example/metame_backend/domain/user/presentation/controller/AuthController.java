@@ -41,7 +41,7 @@ public class AuthController {
 
     @PostMapping("/google")
     public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
-        return ResponseEntity.ok(authUseCase.googleLogin(request.idToken()));
+        return ResponseEntity.ok(authUseCase.googleLogin(request.idToken(), request.consents()));
     }
 
     @PostMapping("/token/refresh")
