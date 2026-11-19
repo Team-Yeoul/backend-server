@@ -25,7 +25,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,9 +46,13 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
     private final UserMonsterRepositoryPort userMonsterRepository;
     private final ObjectiveAIPort objectiveAIPort;
     private final DailyRecordRepositoryPort dailyRecordRepository;
+    private final TransactionTemplate transactionTemplate;
 
+    /**
+     * 객관화 미러를 만든다. AI 분석은 트랜잭션 밖에서 먼저 수행하고, 미러 저장과 몬스터 판정만 한 트랜잭션에서 한다.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ObjectiveMirrorResponse createObjectiveMirror(UUID userId, CreateObjectiveMirrorRequest request) {
         dailyRecordRepository.findById(request.recordId())
                 .filter(record -> record.getUserId().equals(userId))
@@ -59,17 +65,19 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "객관화 문장을 만들지 못했습니다. 잠시 후 다시 시도해주세요.");
         }
 
-        ObjectiveMirror mirror = objectiveMirrorRepository.save(ObjectiveMirror.builder()
-                .userId(userId)
-                .recordId(request.recordId())
-                .originalEmotion(request.originalEmotion())
-                .objectiveFact(analysis.objectiveFact())
-                .build());
+        return transactionTemplate.execute(status -> {
+            ObjectiveMirror mirror = objectiveMirrorRepository.save(ObjectiveMirror.builder()
+                    .userId(userId)
+                    .recordId(request.recordId())
+                    .originalEmotion(request.originalEmotion())
+                    .objectiveFact(analysis.objectiveFact())
+                    .build());
 
-        List<MirrorMonsterDetectionDto> unlockedMonsters = detectMonsters(userId, mirror, analysis.tagOccurrences());
+            List<MirrorMonsterDetectionDto> unlockedMonsters = detectMonsters(userId, mirror, analysis.tagOccurrences());
 
-        log.info("ObjectiveMirror created: userId={}, mirrorId={}", userId, mirror.getMirrorId());
-        return ObjectiveMirrorResponse.of(mirror, unlockedMonsters);
+            log.info("ObjectiveMirror created: userId={}, mirrorId={}", userId, mirror.getMirrorId());
+            return ObjectiveMirrorResponse.of(mirror, unlockedMonsters);
+        });
     }
 
     @Override

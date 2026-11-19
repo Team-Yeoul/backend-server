@@ -9,6 +9,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
+import com.example.metame_backend.global.common.KstTime;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -134,7 +136,8 @@ public class MetacognitionTagEntity {
                 .psychologicalScore(tag.getPsychologicalScore())
                 .observedScore(tag.getObservedScore())
                 .needsHumanReview(tag.isNeedsHumanReview())
-                .createdAt(LocalDateTime.now())
+                // 저장 시각은 UTC 로컬 시각으로 기록한다(KstTime.STORAGE). 날짜 판정은 트랜잭션의 레코드 시각을 쓴다.
+                .createdAt(LocalDateTime.now(KstTime.STORAGE))
                 .build();
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient;
 import software.amazon.awssdk.services.bedrockruntime.model.BedrockRuntimeException;
@@ -17,6 +18,7 @@ import software.amazon.awssdk.services.bedrockruntime.model.ConverseResponse;
 import software.amazon.awssdk.services.bedrockruntime.model.InferenceConfiguration;
 import software.amazon.awssdk.services.bedrockruntime.model.Message;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -28,18 +30,39 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @ConditionalOnProperty(name = "ai.provider", havingValue = "bedrock")
 public class BedrockClaudeClient {
 
+    /** 설정이 없을 때의 기본 타임아웃(초). 설정 키는 ai.bedrock.timeout.* 이다. */
+    static final long DEFAULT_API_CALL_TIMEOUT_SECONDS = 60;
+    static final long DEFAULT_API_CALL_ATTEMPT_TIMEOUT_SECONDS = 30;
+
     private final BedrockRuntimeClient client;
     private final String defaultModelId;
     private final List<ModelCallListener> listeners = new CopyOnWriteArrayList<>();
 
+    /** 기본 타임아웃을 쓰는 생성자. 스프링 밖에서 직접 만드는 라이브 테스트용이다. */
+    public BedrockClaudeClient(String region, String modelId) {
+        this(region, modelId, DEFAULT_API_CALL_TIMEOUT_SECONDS, DEFAULT_API_CALL_ATTEMPT_TIMEOUT_SECONDS);
+    }
+
+    /**
+     * 외부 AI 호출이 무기한 대기하지 않도록 SDK 타임아웃을 건다.
+     * apiCallTimeout은 재시도를 포함한 전체 호출 한도, apiCallAttemptTimeout은 시도 한 번의 한도다.
+     */
+    @Autowired
     public BedrockClaudeClient(
             @Value("${ai.bedrock.region}") String region,
-            @Value("${ai.bedrock.model-id}") String modelId) {
+            @Value("${ai.bedrock.model-id}") String modelId,
+            @Value("${ai.bedrock.timeout.api-call-seconds:" + DEFAULT_API_CALL_TIMEOUT_SECONDS + "}") long apiCallTimeoutSeconds,
+            @Value("${ai.bedrock.timeout.api-call-attempt-seconds:" + DEFAULT_API_CALL_ATTEMPT_TIMEOUT_SECONDS + "}") long apiCallAttemptTimeoutSeconds) {
         this.defaultModelId = modelId;
         this.client = BedrockRuntimeClient.builder()
                 .region(Region.of(region))
+                .overrideConfiguration(ClientOverrideConfiguration.builder()
+                        .apiCallTimeout(Duration.ofSeconds(apiCallTimeoutSeconds))
+                        .apiCallAttemptTimeout(Duration.ofSeconds(apiCallAttemptTimeoutSeconds))
+                        .build())
                 .build();
-        log.info("BedrockClaudeClient initialized: region={}, defaultModelId={}", region, modelId);
+        log.info("BedrockClaudeClient initialized: region={}, defaultModelId={}, apiCallTimeoutSeconds={}, attemptTimeoutSeconds={}",
+                region, modelId, apiCallTimeoutSeconds, apiCallAttemptTimeoutSeconds);
     }
 
     public String invoke(String prompt, int maxTokens) {

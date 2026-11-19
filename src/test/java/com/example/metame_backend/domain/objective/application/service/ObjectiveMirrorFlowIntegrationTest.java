@@ -39,6 +39,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * ObjectiveMirrorService + 실제 BedrockObjectiveAIClient(Flow 활성화). AWS 호출은 Claude/Flow Mock으로 대체한다.
@@ -79,7 +81,8 @@ class ObjectiveMirrorFlowIntegrationTest {
         BedrockObjectiveAIClient ai = new BedrockObjectiveAIClient(
                 bedrockClaudeClient, MAPPER, bedrockFlowClient, true, "A34MVR82SN", "WVMYD4YU9M");
         service = new ObjectiveMirrorService(mirrors, monsters, detections,
-                new FakeUserMonsterRepository(monsters), ai, records);
+                new FakeUserMonsterRepository(monsters), ai, records,
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
     }
 
     private DailyRecord recordOf(UUID userId) {

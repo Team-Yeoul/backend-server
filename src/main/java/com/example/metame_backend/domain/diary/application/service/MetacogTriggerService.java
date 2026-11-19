@@ -21,6 +21,7 @@ import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -86,8 +87,10 @@ public class MetacogTriggerService implements MetacogTriggerUseCase {
     /**
      * AI 인사이트 생성이 실패하거나 빈 응답이면 결정적 대체 문구로 응답한다(200 유지).
      * 편차 수치는 AI와 무관하므로 항상 정확히 반환하고, insight_source로 출처를 구분한다.
+     * AI 호출 동안 DB 트랜잭션을 열어 두지 않도록 트랜잭션 밖에서 실행한다(조회는 각자 짧게 수행된다).
      */
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MetacogTriggerReportResponse getMetacogTriggerReport(UUID userId, UUID triggerId) {
         MetacogTrigger trigger = findOwnedTrigger(triggerId, userId);
         String insight;

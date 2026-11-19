@@ -36,6 +36,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DailyQuestionService 단위 테스트")
@@ -60,7 +62,8 @@ class DailyQuestionServiceTest {
                 dailyRecordRepository,
                 tailQuestionRepository,
                 diaryAIPort,
-                metacognitionAnalysisService
+                metacognitionAnalysisService,
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class))
         );
     }
 
@@ -181,9 +184,10 @@ class DailyQuestionServiceTest {
                     .badgeEligible(false)
                     .tags(List.of())
                     .build();
-            given(metacognitionAnalysisService.analyzeAndSave(
+            given(metacognitionAnalysisService.analyze("몰입해서 시간 가는 줄 몰랐어요")).willReturn(List.of());
+            given(metacognitionAnalysisService.replaceTags(
                     eq(userId), eq(record.getRecordId()), eq(MetacognitionSourceType.TAIL_QUESTION),
-                    eq(tailQuestion.getTailId()), eq("몰입해서 시간 가는 줄 몰랐어요")))
+                    eq(tailQuestion.getTailId()), any()))
                     .willReturn(summary);
 
             TailQuestionResponse response = dailyQuestionService.updateTailQuestionAnswer(
@@ -191,6 +195,23 @@ class DailyQuestionServiceTest {
 
             assertThat(response.tailQuestion().userAnswer()).isEqualTo("몰입해서 시간 가는 줄 몰랐어요");
             assertThat(response.tailQuestion().metacognition()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("AI 분석이 실패하면 꼬리 질문 답변을 저장하지 않는다")
+        void aiFailure_savesNothing() {
+            UUID userId = UUID.randomUUID();
+            DailyRecord record = ownedRecord(userId);
+            DailyQuestion question = ownedQuestion(record.getRecordId());
+            TailQuestion tailQuestion = ownedTailQuestion(question.getQuestionId());
+            given(metacognitionAnalysisService.analyze("답변"))
+                    .willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+
+            assertThatThrownBy(() -> dailyQuestionService.updateTailQuestionAnswer(
+                    userId, question.getQuestionId(), tailQuestion.getTailId(), new UpdateTailAnswerRequest("답변")))
+                    .isInstanceOf(BusinessException.class);
+            assertThat(tailQuestionRepository.findById(tailQuestion.getTailId()).orElseThrow().getUserAnswer())
+                    .isNotEqualTo("답변");
         }
 
         @Test

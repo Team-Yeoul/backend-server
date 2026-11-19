@@ -9,6 +9,7 @@ import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.transaction.annotation.Propagation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,12 +39,17 @@ public class DiaryDraftService {
         if (!repository.delete(userId, revision)) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
     }
 
-    @Transactional
+    /**
+     * 임시 저장본을 정식 기록으로 발행한다.
+     * 기록 생성은 AI 호출을 포함하므로 draft 행 잠금을 잡은 트랜잭션 안에서 실행하지 않는다.
+     * 기록이 생성된 뒤 draft를 revision 조건부로 지운다. 그 사이 draft가 바뀌었으면 DRAFT_CONFLICT를 준다(기록은 이미 생성된 상태).
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DailyRecordDetailResponse publish(UUID userId, long revision) {
-        DiaryDraft draft = find(userId, true);
+        DiaryDraft draft = find(userId, false);
         if (draft.revision() != revision) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
         var result = dailyRecords.createDailyRecord(userId, mapper.convertValue(draft.content(), CreateDailyRecordRequest.class));
-        delete(userId, revision);
+        if (!repository.delete(userId, revision)) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
         return result;
     }
 

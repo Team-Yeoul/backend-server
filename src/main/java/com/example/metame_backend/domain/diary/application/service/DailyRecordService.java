@@ -16,6 +16,8 @@ import com.example.metame_backend.domain.diary.presentation.dto.response.DailyRe
 import com.example.metame_backend.domain.metacognition.application.service.MetacognitionAnalysisService;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSourceType;
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
+import com.example.metame_backend.domain.metacognition.domain.MetacognitionTag;
+import com.example.metame_backend.global.common.KstTime;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +25,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -46,56 +51,71 @@ public class DailyRecordService implements DailyRecordUseCase {
     private final MetacogTriggerRepositoryPort metacogTriggerRepository;
     private final DiaryAIPort diaryAIPort;
     private final MetacognitionAnalysisService metacognitionAnalysisService;
+    private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     private static final QuestionType[] QUESTION_TYPES = QuestionType.values();
     private static final Random RANDOM = new SecureRandom();
 
+    /**
+     * 오늘의 기록을 만든다. 하루(KST 달력일) 1건 원칙이다.
+     * 트랜잭션 경계: 외부 AI 호출(질문 생성, 메타인지 분석)은 트랜잭션 밖에서 먼저 수행하고,
+     * 기록·질문·태그 저장만 짧은 트랜잭션에서 한꺼번에 커밋한다. AI가 실패하면 아무 행도 남지 않는다.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DailyRecordDetailResponse createDailyRecord(UUID userId, CreateDailyRecordRequest request) {
-        if (dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, LocalDate.now())) {
+        LocalDate today = KstTime.today(clock);
+        if (dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, today)) {
             throw new BusinessException(ErrorCode.DIARY_RECORD_ALREADY_EXISTS);
         }
 
-        DailyRecord record = DailyRecord.builder()
-                .userId(userId)
-                .build();
-        record = dailyRecordRepository.save(record);
-
         QuestionType questionType = QUESTION_TYPES[RANDOM.nextInt(QUESTION_TYPES.length)];
         String questionText = diaryAIPort.generateDailyQuestion(questionType, null);
+        List<MetacognitionTag> tags = metacognitionAnalysisService.analyze(request.userAnswer());
 
         int depthScore = DailyQuestion.calculateDepthScore(request.userAnswer());
 
-        DailyQuestion question = DailyQuestion.builder()
-                .recordId(record.getRecordId())
-                .questionType(questionType)
-                .questionText(questionText)
-                .answerType(request.resolvedAnswerType())
-                .userAnswer(request.userAnswer())
-                .userAnswerTags(request.userAnswerTags())
-                .emotionTag(request.emotionTag())
-                .sceneDescription(request.sceneDescription())
-                .isMyselfMoment(Boolean.TRUE.equals(request.isMyselfMoment()))
-                .myselfMomentDesc(request.myselfMomentDesc())
-                .depthScore(depthScore)
-                .build();
-        question = dailyQuestionRepository.save(question);
-        MetacognitionSummary metacognition = metacognitionAnalysisService.analyzeAndSave(
-                userId,
-                record.getRecordId(),
-                MetacognitionSourceType.DAILY_QUESTION,
-                question.getQuestionId(),
-                request.userAnswer()
-        );
+        return transactionTemplate.execute(status -> {
+            // 동시 요청이 같은 날 두 건을 만들지 않도록 한 번 더 확인한다. 최종 보장은 uk_daily_records_user_recorded_date 인덱스다.
+            if (dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, today)) {
+                throw new BusinessException(ErrorCode.DIARY_RECORD_ALREADY_EXISTS);
+            }
+            DailyRecord record = dailyRecordRepository.save(DailyRecord.builder()
+                    .userId(userId)
+                    .recordedDate(today)
+                    .build());
 
-        log.info("DailyRecord created: userId={}, recordId={}", userId, record.getRecordId());
-        return DailyRecordDetailResponse.of(
-                record,
-                List.of(question),
-                List.of(),
-                Map.of(question.getQuestionId(), metacognition)
-        );
+            DailyQuestion question = DailyQuestion.builder()
+                    .recordId(record.getRecordId())
+                    .questionType(questionType)
+                    .questionText(questionText)
+                    .answerType(request.resolvedAnswerType())
+                    .userAnswer(request.userAnswer())
+                    .userAnswerTags(request.userAnswerTags())
+                    .emotionTag(request.emotionTag())
+                    .sceneDescription(request.sceneDescription())
+                    .isMyselfMoment(Boolean.TRUE.equals(request.isMyselfMoment()))
+                    .myselfMomentDesc(request.myselfMomentDesc())
+                    .depthScore(depthScore)
+                    .build();
+            question = dailyQuestionRepository.save(question);
+            MetacognitionSummary metacognition = metacognitionAnalysisService.replaceTags(
+                    userId,
+                    record.getRecordId(),
+                    MetacognitionSourceType.DAILY_QUESTION,
+                    question.getQuestionId(),
+                    tags
+            );
+
+            log.info("DailyRecord created: userId={}, recordId={}", userId, record.getRecordId());
+            return DailyRecordDetailResponse.of(
+                    record,
+                    List.of(question),
+                    List.of(),
+                    Map.of(question.getQuestionId(), metacognition)
+            );
+        });
     }
 
     @Override
@@ -129,8 +149,12 @@ public class DailyRecordService implements DailyRecordUseCase {
         return DailyRecordDetailResponse.of(record, questions, triggers, getMetacognitionByQuestionId(questions));
     }
 
+    /**
+     * 답변을 수정한다. AI 분석을 먼저 수행하고, 답변 갱신과 태그 교체를 한 트랜잭션에서 한다.
+     * AI가 실패하면 기존 답변과 태그는 그대로 남는다.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DailyRecordDetailResponse updateDailyRecord(UUID userId, UUID recordId, UpdateDailyRecordRequest request) {
         DailyRecord record = findRecord(recordId, userId);
         List<DailyQuestion> questions = dailyQuestionRepository.findByRecordId(recordId);
@@ -150,14 +174,19 @@ public class DailyRecordService implements DailyRecordUseCase {
                     request.myselfMomentDesc() != null ? request.myselfMomentDesc() : question.getMyselfMomentDesc(),
                     depthScore
             );
-            questions = List.of(dailyQuestionRepository.save(updated));
-            metacognitionAnalysisService.analyzeAndSave(
-                    userId,
-                    recordId,
-                    MetacognitionSourceType.DAILY_QUESTION,
-                    updated.getQuestionId(),
-                    userAnswer
-            );
+            List<MetacognitionTag> tags = metacognitionAnalysisService.analyze(userAnswer);
+            // 부모 질문 행을 먼저 UPDATE하여 행 잠금을 얻은 뒤 태그를 교체한다(MetacognitionAnalysisService.replaceTags 참고)
+            questions = transactionTemplate.execute(status -> {
+                DailyQuestion saved = dailyQuestionRepository.save(updated);
+                metacognitionAnalysisService.replaceTags(
+                        userId,
+                        recordId,
+                        MetacognitionSourceType.DAILY_QUESTION,
+                        updated.getQuestionId(),
+                        tags
+                );
+                return List.of(saved);
+            });
         }
 
         List<MetacogTrigger> triggers = metacogTriggerRepository.findByRecordId(recordId);
