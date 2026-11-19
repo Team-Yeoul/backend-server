@@ -64,6 +64,7 @@ public enum ErrorCode {
 
     // Report
     REPORT_ALREADY_EXISTS(409, "리포트가 이미 존재합니다."),
+    DAILY_QUESTION_CONFLICT(409, "답변을 저장하는 사이에 질문이 바뀌었습니다. 다시 시도해 주세요."),
     REPORT_DAILY_LIMIT_EXCEEDED(429, "리포트는 하루에 한 번만 생성할 수 있습니다. 내일 다시 시도해 주세요."),
     REPORT_NOT_FOUND(404, "리포트를 찾을 수 없습니다."),
     QUEST_NOT_FOUND(404, "퀘스트를 찾을 수 없습니다."),

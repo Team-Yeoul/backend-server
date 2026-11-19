@@ -289,6 +289,7 @@ class DailyRecordServiceTest {
                     .depthScore(2)
                     .build();
             given(dailyQuestionRepository.findByRecordId(record.getRecordId())).willReturn(List.of(question));
+            given(dailyQuestionRepository.findByIdForUpdate(question.getQuestionId())).willReturn(java.util.Optional.of(question));
             given(dailyQuestionRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
             given(metacognitionAnalysisService.analyze("수정된 답변")).willReturn(List.of());
             given(metacognitionAnalysisService.replaceTags(any(), any(), any(), any(), any()))
