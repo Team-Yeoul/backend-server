@@ -35,7 +35,8 @@ public class BedrockTopicJudge implements TopicJudgePort {
                 return judgment;
             }
         }
-        log.warn("Topic judgment unparseable, treating as DISTINCT: {}", raw);
+        // 모델 응답은 사용자 대화에서 파생되므로 내용 대신 길이만 남긴다
+        log.warn("Topic judgment unparseable, treating as DISTINCT: length={}", raw == null ? 0 : raw.length());
         return TopicJudgment.DISTINCT;
     }
 

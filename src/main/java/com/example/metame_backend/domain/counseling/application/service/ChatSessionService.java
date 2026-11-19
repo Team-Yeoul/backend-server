@@ -74,7 +74,7 @@ public class ChatSessionService implements CreateChatSessionUseCase, GetChatSess
         ChatSession session = findSessionByIdAndUserId(sessionId, userId);
         ChatSession updated = session.updateTitle(title, LocalDateTime.now());
         chatSessionRepository.save(updated);
-        log.info("Chat session updated: userId={}, sessionId={}, title={}", userId, sessionId, title);
+        log.info("Chat session updated: userId={}, sessionId={}", userId, sessionId);
     }
 
     @Override
