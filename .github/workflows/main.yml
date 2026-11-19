@@ -14,7 +14,8 @@ jobs:
           SOURCE_BRANCH: ${{ github.head_ref }}
         run: |
           # security/*: 보안 조치는 dev를 거치지 않고 main에 바로 반영한다
-          if [[ "$SOURCE_BRANCH" != "dev" && "$SOURCE_BRANCH" != "onboarding" && "$SOURCE_BRANCH" != security/* ]]; then
-            echo "Only dev, onboarding or security/* branch can be merged into main"
+          # objective/*: Objective Mirror 기능 브랜치
+          if [[ "$SOURCE_BRANCH" != "dev" && "$SOURCE_BRANCH" != "onboarding" && "$SOURCE_BRANCH" != security/* && "$SOURCE_BRANCH" != objective/* ]]; then
+            echo "Only dev, onboarding, security/* or objective/* branch can be merged into main"
             exit 1
           fi
