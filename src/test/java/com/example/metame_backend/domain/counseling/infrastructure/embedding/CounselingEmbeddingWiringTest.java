@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.counseling.application.service.BatchEmb
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.yaml.snakeyaml.Yaml;
 
@@ -22,6 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 class CounselingEmbeddingWiringTest {
+
+    // 테스트 설정은 ai.provider=stub이라 리포트 AI 프로바이더 빈이 없다. 기동용으로만 Mock을 둔다.
+    @MockitoBean com.example.metame_backend.domain.report.application.port.out.ReportAIPort reportAIPort;
 
     @Autowired TextEmbeddingPort embedding;
     @Autowired BatchEmbeddingWorker worker;

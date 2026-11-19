@@ -28,24 +28,24 @@ public class ReportRepositoryAdapter implements ReportRepositoryPort {
     }
 
     @Override
-    public boolean existsByUserIdAndCreatedAtDate(UUID userId, LocalDate date) {
-        return reportJpaRepository.existsByUserIdAndCreatedAtDate(userId, date);
+    public boolean existsByUserIdAndCreatedAtBetween(UUID userId, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
+        return reportJpaRepository.existsCreatedBetween(userId, fromInclusive, toExclusive);
     }
 
     @Override
-    public boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-            UUID userId,
-            ReportType reportType,
-            LocalDate periodStart,
-            LocalDate periodEnd
-    ) {
-        return reportJpaRepository.existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-                userId, reportType, periodStart, periodEnd);
+    public boolean existsByUserIdAndReportTypeAndPeriodStart(UUID userId, ReportType reportType, LocalDate periodStart) {
+        return reportJpaRepository.existsByUserIdAndReportTypeAndPeriodStart(userId, reportType, periodStart);
     }
 
+    @Override
+    public void lockUserForReportGeneration(UUID userId) {
+        reportJpaRepository.findUserIdForUpdate(userId);
+    }
+
+    // 중복 키 위반을 호출부(ReportService)에서 잡을 수 있도록 flush까지 수행한다
     @Override
     public Report save(Report report) {
-        return reportJpaRepository.save(ReportEntity.fromDomain(report)).toDomain();
+        return reportJpaRepository.saveAndFlush(ReportEntity.fromDomain(report)).toDomain();
     }
 
     @Override

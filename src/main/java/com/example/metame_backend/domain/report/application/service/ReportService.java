@@ -12,47 +12,63 @@ import com.example.metame_backend.domain.metacognition.application.service.Metac
 import com.example.metame_backend.domain.metacognition.domain.MetacognitionSummary;
 import com.example.metame_backend.domain.metacognition.presentation.dto.MetacognitionSummaryDto;
 import com.example.metame_backend.domain.objective.application.service.ObjectiveCatalogPolicy;
+import com.example.metame_backend.global.common.KstTime;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.context.annotation.DependsOn;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * 리포트 생성·조회 서비스.
+ *
+ * 생성 규칙: 사용자당 하루(KST 달력일) 1건, 같은 유형과 시작일의 리포트는 하나만 존재한다(DB 유니크 키와 동일).
+ * 트랜잭션 경계: 사전 검증(읽기) → AI 호출(트랜잭션 밖) → 사용자 행 잠금 후 재검증과 저장(짧은 트랜잭션).
+ * AI 호출이 실패하면 아무 행도 쓰지 않으므로 같은 기간의 재생성이 막히지 않는다.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+// 리포트 AI 프로바이더가 없으면 기동 단계에서 실패하도록 가드를 먼저 생성한다
+@DependsOn("reportAIProviderGuard")
 public class ReportService implements ReportUseCase {
+
+    /** V14에서 만든 리포트 유니크 인덱스 이름. 중복 저장 위반을 식별할 때 쓴다. */
+    private static final String PERIOD_START_UNIQUE_INDEX = "uk_reports_user_type_period_start";
 
     private final ReportRepositoryPort reportRepository;
     private final ReportAIPort reportAIPort;
     private final MetacognitionAnalysisService metacognitionAnalysisService;
     private final ObjectiveCatalogPolicy objectiveCatalogPolicy;
+    private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ReportResponse createReport(UUID userId, GenerateReportRequest request) {
         if (request.periodEnd().isBefore(request.periodStart())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        if (reportRepository.existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-                userId,
-                request.reportType(),
-                request.periodStart(),
-                request.periodEnd()
-        )) {
-            throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
-        }
+        // AI 호출 전에 거절한다. 최종 확인은 아래 saveWithinLock에서 잠금 뒤에 다시 한다.
+        LocalDate today = KstTime.today(clock);
+        assertWithinDailyLimit(userId, today);
+        assertNotDuplicated(userId, request.reportType(), request.periodStart());
 
         MetacognitionSummary metacognitionSummary = metacognitionAnalysisService.getUserSummary(
                 userId,
@@ -63,6 +79,7 @@ public class ReportService implements ReportUseCase {
                 "badge_gate_passed", metacognitionSummary.isBadgeEligible(),
                 "monster_candidates", objectiveCatalogPolicy.recommendMonsters(metacognitionSummary)
         );
+        // AI 호출은 트랜잭션 밖에서 수행한다. 실패하면 예외가 그대로 전파되어 아래 저장 단계에 도달하지 않는다.
         Map<String, Object> content = reportAIPort.generateReportContent(
                 request.reportType(),
                 request.periodStart(),
@@ -70,6 +87,7 @@ public class ReportService implements ReportUseCase {
                 buildPeriodSummaryComputed(metacognitionSummary),
                 objectiveCatalog
         );
+        // 저장 시각은 UTC 로컬 시각으로 기록한다(KstTime.STORAGE). 일 단위 판정은 KST 경계를 UTC로 바꿔 수행한다.
         Report report = Report.builder()
                 .userId(userId)
                 .reportType(request.reportType())
@@ -79,12 +97,56 @@ public class ReportService implements ReportUseCase {
                 .accuracy(0.0)
                 .nicknameUnlocked(false)
                 .dayZeroUnlocked(false)
-                .createdAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now(clock.withZone(KstTime.STORAGE)))
                 .build();
 
-        report = reportRepository.save(report);
-        log.info("Report created: userId={}, reportId={}", userId, report.getReportId());
-        return ReportResponse.of(report);
+        Report saved = transactionTemplate.execute(status -> saveWithinLock(userId, report));
+        log.info("Report created: userId={}, reportId={}", userId, saved.getReportId());
+        return ReportResponse.of(saved);
+    }
+
+    /**
+     * 사용자 행을 잠근 뒤 한도와 중복을 다시 확인하고 저장한다.
+     * 잠금 덕분에 동시 요청이 같은 날 두 건을 저장할 수 없다. 유니크 인덱스 위반은 중복 오류로 번역한다.
+     */
+    private Report saveWithinLock(UUID userId, Report report) {
+        reportRepository.lockUserForReportGeneration(userId);
+        assertWithinDailyLimit(userId, KstTime.today(clock));
+        assertNotDuplicated(userId, report.getReportType(), report.getPeriodStart());
+        try {
+            return reportRepository.save(report);
+        } catch (DataIntegrityViolationException e) {
+            if (isPeriodStartUniqueViolation(e)) {
+                throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
+            }
+            throw e;
+        }
+    }
+
+    /** KST 하루 [00:00, 다음날 00:00) 동안 생성된 리포트가 있으면 한도 초과다. */
+    private void assertWithinDailyLimit(UUID userId, LocalDate kstToday) {
+        if (reportRepository.existsByUserIdAndCreatedAtBetween(
+                userId,
+                KstTime.storedStartOfDay(kstToday),
+                KstTime.storedStartOfDay(kstToday.plusDays(1)))) {
+            throw new BusinessException(ErrorCode.REPORT_DAILY_LIMIT_EXCEEDED);
+        }
+    }
+
+    private void assertNotDuplicated(UUID userId, ReportType reportType, LocalDate periodStart) {
+        if (reportRepository.existsByUserIdAndReportTypeAndPeriodStart(userId, reportType, periodStart)) {
+            throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
+        }
+    }
+
+    private boolean isPeriodStartUniqueViolation(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT).contains(PERIOD_START_UNIQUE_INDEX)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -96,9 +158,12 @@ public class ReportService implements ReportUseCase {
         if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        Page<Report> reportPage = reportRepository.findByFilters(userId, reportType,
-                startDate != null ? startDate.atStartOfDay() : null,
-                endDate != null ? endDate.atTime(LocalTime.MAX) : null, pageable);
+        // 날짜 필터는 KST 달력일 기준이다. 저장 시각(UTC)으로 바꾸고 종료일은 그날의 마지막 나노초까지 포함한다.
+        LocalDateTime startAt = startDate != null ? KstTime.storedStartOfDay(startDate) : null;
+        LocalDateTime endAt = endDate != null
+                ? KstTime.storedStartOfDay(endDate.plusDays(1)).minusNanos(1)
+                : null;
+        Page<Report> reportPage = reportRepository.findByFilters(userId, reportType, startAt, endAt, pageable);
         return ReportListResponse.of(reportPage);
     }
 

@@ -19,9 +19,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,27 +38,55 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReportService 단위 테스트")
 class ReportServiceTest {
 
-    // 다른 도메인의 협력 서비스와 AI 호출은 진짜 외부 경계로 보고 mock — 저장소만 Fake 사용
+    // 2026-11-19 16:00 UTC = 2026-11-20 01:00 KST. UTC 날짜와 KST 날짜가 다른 순간이다.
+    private static final Instant NOW = Instant.parse("2026-11-19T16:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    // 다른 도메인의 협력 서비스와 AI 호출은 진짜 외부 경계로 보고 mock
     @Mock private ReportAIPort reportAIPort;
     @Mock private MetacognitionAnalysisService metacognitionAnalysisService;
     @Mock private ObjectiveCatalogPolicy objectiveCatalogPolicy;
 
-    private FakeReportRepository reportRepository;
+    private RecordingReportRepository reportRepository;
     private ReportService reportService;
+
+    /** 잠금 호출을 기록하고, 저장 시 DB 유니크 위반을 흉내 낼 수 있는 저장소. */
+    static class RecordingReportRepository extends FakeReportRepository {
+        final List<UUID> lockedUsers = new ArrayList<>();
+        RuntimeException saveFailure;
+
+        @Override
+        public void lockUserForReportGeneration(UUID userId) {
+            lockedUsers.add(userId);
+        }
+
+        @Override
+        public Report save(Report report) {
+            if (saveFailure != null) {
+                throw saveFailure;
+            }
+            return super.save(report);
+        }
+    }
 
     @BeforeEach
     void setUp() {
-        reportRepository = new FakeReportRepository();
+        reportRepository = new RecordingReportRepository();
         reportService = new ReportService(
-                reportRepository, reportAIPort, metacognitionAnalysisService, objectiveCatalogPolicy);
+                reportRepository, reportAIPort, metacognitionAnalysisService, objectiveCatalogPolicy,
+                CLOCK, new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
     }
 
-    private Report savedReport(UUID userId, ReportType reportType, LocalDate periodStart, LocalDate periodEnd) {
+    private Report savedReport(UUID userId, ReportType reportType, LocalDate periodStart, LocalDate periodEnd,
+                               LocalDateTime createdAt) {
         Report report = Report.builder()
                 .userId(userId)
                 .reportType(reportType)
@@ -61,9 +96,16 @@ class ReportServiceTest {
                 .accuracy(0.0)
                 .nicknameUnlocked(false)
                 .dayZeroUnlocked(false)
-                .createdAt(LocalDateTime.now())
+                .createdAt(createdAt)
                 .build();
         return reportRepository.save(report);
+    }
+
+    private void stubAnalysisInputs(UUID userId, GenerateReportRequest request) {
+        MetacognitionSummary summary = MetacognitionSummary.empty();
+        given(metacognitionAnalysisService.getUserSummary(userId, request.periodStart(), request.periodEnd()))
+                .willReturn(summary);
+        given(objectiveCatalogPolicy.recommendMonsters(summary)).willReturn(List.of());
     }
 
     @Nested
@@ -71,16 +113,12 @@ class ReportServiceTest {
     class CreateReport {
 
         @Test
-        @DisplayName("정상 요청이면 AI 콘텐츠를 담은 리포트를 생성하여 저장한다")
+        @DisplayName("정상 요청이면 AI 콘텐츠를 담은 리포트를 생성하여 저장하고, 저장 시각은 UTC로 기록한다")
         void success() {
             UUID userId = UUID.randomUUID();
             GenerateReportRequest request = new GenerateReportRequest(
                     ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
-
-            MetacognitionSummary summary = MetacognitionSummary.empty();
-            given(metacognitionAnalysisService.getUserSummary(userId, request.periodStart(), request.periodEnd()))
-                    .willReturn(summary);
-            given(objectiveCatalogPolicy.recommendMonsters(summary)).willReturn(List.of());
+            stubAnalysisInputs(userId, request);
             given(reportAIPort.generateReportContent(
                     eq(ReportType.WEEKLY), eq(request.periodStart()), eq(request.periodEnd()), any(), any()))
                     .willReturn(Map.of("insight", "great week"));
@@ -90,8 +128,11 @@ class ReportServiceTest {
             assertThat(response.report().userId()).isEqualTo(userId);
             assertThat(response.report().reportType()).isEqualTo(ReportType.WEEKLY);
             assertThat(response.report().content()).containsEntry("insight", "great week");
-            assertThat(reportRepository.existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-                    userId, ReportType.WEEKLY, request.periodStart(), request.periodEnd())).isTrue();
+            assertThat(reportRepository.existsByUserIdAndReportTypeAndPeriodStart(
+                    userId, ReportType.WEEKLY, request.periodStart())).isTrue();
+            assertThat(reportRepository.lockedUsers).containsExactly(userId);
+            assertThat(reportRepository.existsByUserIdAndCreatedAtBetween(
+                    userId, LocalDateTime.of(2026, 11, 19, 16, 0), LocalDateTime.of(2026, 11, 19, 16, 1))).isTrue();
         }
 
         @Test
@@ -108,19 +149,125 @@ class ReportServiceTest {
         }
 
         @Test
-        @DisplayName("동일 기간의 리포트가 이미 존재하면 REPORT_ALREADY_EXISTS 예외가 발생한다")
-        void alreadyExists_throwsException() {
+        @DisplayName("같은 유형과 시작일의 리포트가 있으면 종료일이 달라도 REPORT_ALREADY_EXISTS이고 AI를 호출하지 않는다")
+        void sameTypeAndStart_butDifferentEnd_isRejectedBeforeAi() {
             UUID userId = UUID.randomUUID();
-            LocalDate periodStart = LocalDate.of(2026, 8, 1);
-            LocalDate periodEnd = LocalDate.of(2026, 8, 7);
-            savedReport(userId, ReportType.WEEKLY, periodStart, periodEnd);
+            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 8, 8, 9, 0));
 
-            GenerateReportRequest request = new GenerateReportRequest(ReportType.WEEKLY, periodStart, periodEnd);
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 14));
 
             assertThatThrownBy(() -> reportService.createReport(userId, request))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.REPORT_ALREADY_EXISTS));
+            verifyNoInteractions(reportAIPort);
+        }
+
+        @Test
+        @DisplayName("저장 단계에서 리포트 시작일 유니크 인덱스 위반이 나면 REPORT_ALREADY_EXISTS로 번역한다")
+        void uniqueIndexViolationOnSave_isMappedToAlreadyExists() {
+            UUID userId = UUID.randomUUID();
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            stubAnalysisInputs(userId, request);
+            given(reportAIPort.generateReportContent(any(), any(), any(), any(), any()))
+                    .willReturn(Map.of("insight", "race"));
+            reportRepository.saveFailure = new DataIntegrityViolationException("could not execute statement",
+                    new RuntimeException("duplicate key value violates unique constraint \"uk_reports_user_type_period_start\""));
+
+            assertThatThrownBy(() -> reportService.createReport(userId, request))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.REPORT_ALREADY_EXISTS));
+        }
+
+        @Test
+        @DisplayName("다른 제약 조건의 무결성 위반은 번역하지 않고 그대로 전파한다")
+        void otherConstraintViolation_isNotTranslated() {
+            UUID userId = UUID.randomUUID();
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            stubAnalysisInputs(userId, request);
+            given(reportAIPort.generateReportContent(any(), any(), any(), any(), any()))
+                    .willReturn(Map.of("insight", "x"));
+            reportRepository.saveFailure = new DataIntegrityViolationException("fk violation",
+                    new RuntimeException("insert violates foreign key constraint \"reports_user_id_fkey\""));
+
+            assertThatThrownBy(() -> reportService.createReport(userId, request))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        @Test
+        @DisplayName("AI 호출이 실패하면 예외를 그대로 전파하고 리포트를 저장하지 않는다 (재생성이 막히지 않음)")
+        void aiFailure_propagatesAndSavesNothing() {
+            UUID userId = UUID.randomUUID();
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            stubAnalysisInputs(userId, request);
+            given(reportAIPort.generateReportContent(any(), any(), any(), any(), any()))
+                    .willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+
+            assertThatThrownBy(() -> reportService.createReport(userId, request))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.EXTERNAL_LLM_FAILED));
+            assertThat(reportRepository.existsByUserIdAndReportTypeAndPeriodStart(
+                    userId, ReportType.WEEKLY, request.periodStart())).isFalse();
+            assertThat(reportRepository.lockedUsers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("KST 오늘 이미 리포트가 있으면 REPORT_DAILY_LIMIT_EXCEEDED이고 AI를 호출하지 않는다")
+        void dailyLimit_sameKstDay_isRejectedBeforeAi() {
+            UUID userId = UUID.randomUUID();
+            // KST 2026-11-20 02:00 = UTC 2026-11-19 17:00 (오늘 KST 안에 있음)
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 11, 19, 17, 0));
+
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+
+            assertThatThrownBy(() -> reportService.createReport(userId, request))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.REPORT_DAILY_LIMIT_EXCEEDED));
+            verifyNoInteractions(reportAIPort);
+        }
+
+        @Test
+        @DisplayName("UTC 날짜는 같아도 KST 날짜가 다른 리포트는 오늘 한도를 막지 않는다")
+        void dailyLimit_sameUtcDayButPreviousKstDay_isAllowed() {
+            UUID userId = UUID.randomUUID();
+            // KST 2026-11-19 19:00 = UTC 2026-11-19 10:00. UTC 날짜로 보면 오늘이지만 KST로는 어제다.
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 11, 19, 10, 0));
+
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            stubAnalysisInputs(userId, request);
+            given(reportAIPort.generateReportContent(any(), any(), any(), any(), any()))
+                    .willReturn(Map.of("insight", "ok"));
+
+            ReportResponse response = reportService.createReport(userId, request);
+
+            assertThat(response.report().reportType()).isEqualTo(ReportType.WEEKLY);
+            verify(reportAIPort).generateReportContent(any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("한도 확인은 AI 호출 전에 이루어진다")
+        void dailyLimitCheck_happensBeforeAiCall() {
+            UUID userId = UUID.randomUUID();
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 11, 19, 17, 30));
+            GenerateReportRequest request = new GenerateReportRequest(
+                    ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+
+            assertThatThrownBy(() -> reportService.createReport(userId, request))
+                    .isInstanceOf(BusinessException.class);
+            verify(reportAIPort, never()).generateReportContent(any(), any(), any(), any(), any());
         }
     }
 
@@ -132,7 +279,8 @@ class ReportServiceTest {
         @DisplayName("본인의 리포트를 정상 조회한다")
         void success() {
             UUID userId = UUID.randomUUID();
-            Report report = savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+            Report report = savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 8, 1, 9, 0));
 
             ReportResponse response = reportService.getReport(userId, report.getReportId());
 
@@ -156,7 +304,8 @@ class ReportServiceTest {
         void otherUsersReport_throwsForbidden() {
             UUID ownerId = UUID.randomUUID();
             UUID attackerId = UUID.randomUUID();
-            Report report = savedReport(ownerId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            Report report = savedReport(ownerId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 8, 8, 9, 0));
 
             assertThatThrownBy(() -> reportService.getReport(attackerId, report.getReportId()))
                     .isInstanceOf(BusinessException.class)
@@ -170,18 +319,37 @@ class ReportServiceTest {
     class ListReports {
 
         @Test
-        void combinesTypeAndDateFiltersBeforePagination() {
+        @DisplayName("날짜 필터는 KST 달력일 기준이며 타입 필터와 함께 페이지 전에 적용된다")
+        void combinesTypeAndKstDateFiltersBeforePagination() {
             UUID userId = UUID.randomUUID();
-            savedReport(userId, ReportType.WEEKLY, LocalDate.now(), LocalDate.now());
-            savedReport(userId, ReportType.MONTHLY, LocalDate.now(), LocalDate.now());
-            savedReport(UUID.randomUUID(), ReportType.WEEKLY, LocalDate.now(), LocalDate.now());
+            // KST 2026-11-20 02:00 = UTC 2026-11-19 17:00 -> KST 11-20 에 속함
+            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 11, 19, 17, 0));
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 11, 19, 17, 0));
+            savedReport(UUID.randomUUID(), ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 11, 19, 17, 0));
 
-            ReportListResponse response = reportService.listReports(
-                    userId, ReportType.WEEKLY, 1, 1, LocalDate.now(), LocalDate.now());
+            LocalDate kstToday = LocalDate.of(2026, 11, 20);
+            ReportListResponse response = reportService.listReports(userId, ReportType.WEEKLY, 1, 1, kstToday, kstToday);
 
             assertThat(response.reports()).hasSize(1);
             assertThat(response.reports().get(0).reportType()).isEqualTo(ReportType.WEEKLY);
             assertThat(response.pageInfo().totalElements()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("KST 종료일 경계: 다음날 KST 00:00에 생성된 리포트는 종료일 필터에 포함되지 않는다")
+        void endDateBoundaryIsKstMidnight() {
+            UUID userId = UUID.randomUUID();
+            // KST 2026-11-21 00:00 = UTC 2026-11-20 15:00
+            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 11, 20, 15, 0));
+
+            ReportListResponse response = reportService.listReports(userId, null, 1, 20,
+                    LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20));
+
+            assertThat(response.reports()).isEmpty();
         }
 
         @Test
@@ -196,8 +364,10 @@ class ReportServiceTest {
         @DisplayName("reportType 필터를 지정하면 해당 타입의 리포트만 반환한다")
         void filterByReportType() {
             UUID userId = UUID.randomUUID();
-            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
-            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 8, 8, 9, 0));
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 8, 1, 9, 0));
 
             ReportListResponse response = reportService.listReports(userId, ReportType.WEEKLY, 1, 20, null, null);
 
@@ -210,9 +380,12 @@ class ReportServiceTest {
         void noFilter_returnsAllOwnReports() {
             UUID userId = UUID.randomUUID();
             UUID otherUserId = UUID.randomUUID();
-            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
-            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
-            savedReport(otherUserId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7));
+            savedReport(userId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 8, 8, 9, 0));
+            savedReport(userId, ReportType.MONTHLY, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                    LocalDateTime.of(2026, 8, 1, 9, 0));
+            savedReport(otherUserId, ReportType.WEEKLY, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 7),
+                    LocalDateTime.of(2026, 8, 8, 9, 0));
 
             ReportListResponse response = reportService.listReports(userId, null, 1, 20, null, null);
 
