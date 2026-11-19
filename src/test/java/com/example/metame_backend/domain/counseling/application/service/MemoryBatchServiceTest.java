@@ -227,7 +227,7 @@ class MemoryBatchServiceTest {
         void staleOpenBatchIsClosedUsingTheSameGapAsAssignment() {
             ChatBatch stale = openBatch(null, now.minusMinutes(31));
             given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(stale));
-            given(batches.findById(stale.getBatchId())).willReturn(Optional.of(stale));
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(stale));
 
             int closed = service.closeIdleBatches(now);
 
@@ -244,7 +244,7 @@ class MemoryBatchServiceTest {
             ChatBatch freshlyTouched = openBatch(null, now.minusMinutes(2));
             freshlyTouched = freshlyTouched.toBuilder().batchId(stale.getBatchId()).build();
             given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(stale));
-            given(batches.findById(stale.getBatchId())).willReturn(Optional.of(freshlyTouched));
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(freshlyTouched));
 
             assertThat(service.closeIdleBatches(now)).isZero();
             verify(batches, never()).save(any());
@@ -254,7 +254,7 @@ class MemoryBatchServiceTest {
         void thirtyMinutesExactlyIsStillTheSameBatch() {
             ChatBatch edge = openBatch(null, now.minusMinutes(30));
             given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(edge));
-            given(batches.findById(edge.getBatchId())).willReturn(Optional.of(edge));
+            given(batches.findByIdForUpdate(edge.getBatchId())).willReturn(Optional.of(edge));
 
             assertThat(service.closeIdleBatches(now)).isZero();
             verify(batches, never()).save(any());
@@ -266,7 +266,7 @@ class MemoryBatchServiceTest {
             given(batches.findIdleOpenBatches(now.minusMinutes(30)))
                     .willReturn(java.util.List.of(stale))
                     .willReturn(java.util.List.of());
-            given(batches.findById(stale.getBatchId())).willReturn(Optional.of(stale));
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(stale));
 
             assertThat(service.closeIdleBatches(now)).isEqualTo(1);
             assertThat(service.closeIdleBatches(now)).isZero();

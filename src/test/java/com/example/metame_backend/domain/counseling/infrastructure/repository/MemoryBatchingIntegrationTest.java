@@ -210,4 +210,21 @@ class MemoryBatchingIntegrationTest {
         assertThat(pending).hasSize(1);
         assertThat(messages.findBySideThreadId(UUID.randomUUID())).isEmpty();
     }
+
+    @Test
+    void oneStreamLargerThanBatchSizeIsPublishedCompletelyInOneRun() {
+        // 한 스트림의 이벤트가 발행 한 번의 묶음 크기(50)를 넘어도, 한 번의 발행 실행에서 발생 순서대로 모두 처리된다
+        for (int i = 1; i <= 60; i++) {
+            chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "메시지 " + i);
+        }
+
+        int published = publisher.publish();
+
+        assertThat(published).isEqualTo(60);
+        Integer pending = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM outbox_events WHERE published_at IS NULL AND failed_at IS NULL", Integer.class);
+        assertThat(pending).isZero();
+        Integer assigned = jdbc.queryForObject("SELECT COUNT(*) FROM batch_messages", Integer.class);
+        assertThat(assigned).isEqualTo(60);
+    }
 }

@@ -12,6 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 아웃박스 이벤트를 발생 순서대로 처리한다 (명세 §85).
@@ -34,6 +35,11 @@ public class OutboxPublisher {
     static final int BATCH_SIZE = 50;
     /** 이 횟수만큼 실패하면 실패 확정으로 보고 더 이상 재시도하지 않는다. */
     static final int MAX_ATTEMPTS = 5;
+    /**
+     * 한 실행에서 발행할 최대 이벤트 수. 스트림마다 맨 앞 이벤트 하나만 잡히므로 한 스트림만 있으면 조회 한 번에
+     * 한 건씩 나온다. 이 상한이 없으면 긴 스트림 한 개가 긴 실행을 만들고, 너무 작으면 적체가 길어진다.
+     */
+    static final int MAX_EVENTS_PER_RUN = 500;
 
     private final OutboxPort outbox;
     private final MemoryBatchUseCase memoryBatches;
@@ -63,24 +69,32 @@ public class OutboxPublisher {
 
     private int drain() {
         int published = 0;
-        for (OutboxEvent event : outbox.lockUnpublished(BATCH_SIZE)) {
-            try {
-                eventTx.executeWithoutResult(status -> handle(event));
-            } catch (RuntimeException e) {
-                // 메시지 본문이 로그나 DB에 남지 않도록 예외 종류만 기록한다
-                String errorKind = e.getClass().getSimpleName();
-                boolean dead = outbox.recordFailure(event.eventId(), errorKind, MAX_ATTEMPTS, LocalDateTime.now());
-                if (dead) {
-                    log.error("Outbox event dead after {} attempts, skipped: eventId={}, eventType={}, error={}",
-                            MAX_ATTEMPTS, event.eventId(), event.eventType(), errorKind);
-                    continue;
-                }
-                log.warn("Outbox event failed, will retry in order: eventId={}, eventType={}, error={}",
-                        event.eventId(), event.eventType(), errorKind);
+        // 조회는 스트림마다 맨 앞 이벤트만 잠근다. 한 건을 발행하면 같은 스트림의 다음 이벤트가 앞이 되므로
+        // 같은 실행 안에서 다시 조회해 이어 처리한다. 재시도가 남은 실패가 있으면 전체를 멈춘다.
+        while (published < MAX_EVENTS_PER_RUN) {
+            List<OutboxEvent> claimed = outbox.lockUnpublished(BATCH_SIZE);
+            if (claimed.isEmpty()) {
                 break;
             }
-            outbox.markPublished(event.eventId(), LocalDateTime.now());
-            published++;
+            for (OutboxEvent event : claimed) {
+                try {
+                    eventTx.executeWithoutResult(status -> handle(event));
+                } catch (RuntimeException e) {
+                    // 메시지 본문이 로그나 DB에 남지 않도록 예외 종류만 기록한다
+                    String errorKind = e.getClass().getSimpleName();
+                    boolean dead = outbox.recordFailure(event.eventId(), errorKind, MAX_ATTEMPTS, LocalDateTime.now());
+                    if (dead) {
+                        log.error("Outbox event dead after {} attempts, skipped: eventId={}, eventType={}, error={}",
+                                MAX_ATTEMPTS, event.eventId(), event.eventType(), errorKind);
+                        continue;
+                    }
+                    log.warn("Outbox event failed, will retry in order: eventId={}, eventType={}, error={}",
+                            event.eventId(), event.eventType(), errorKind);
+                    return published;
+                }
+                outbox.markPublished(event.eventId(), LocalDateTime.now());
+                published++;
+            }
         }
         return published;
     }

@@ -9,6 +9,9 @@ import java.util.UUID;
 public interface ChatBatchRepositoryPort {
     ChatBatch save(ChatBatch batch);
     Optional<ChatBatch> findById(UUID batchId);
+
+    /** 행 잠금을 잡고 DB의 최신 상태로 다시 읽는다. 같은 트랜잭션에서 먼저 읽은 관리 엔티티를 쓰지 않는다. */
+    Optional<ChatBatch> findByIdForUpdate(UUID batchId);
     /** 스트림(브랜치 메인 또는 사이드 스레드)의 열린 배치. 스트림당 최대 하나다. */
     Optional<ChatBatch> findOpenBatch(UUID branchId, UUID sideThreadId);
     long countMessages(UUID batchId);

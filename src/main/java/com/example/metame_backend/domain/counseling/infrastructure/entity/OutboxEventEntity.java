@@ -47,6 +47,10 @@ public class OutboxEventEntity {
     @Column(name = "failed_at")
     private LocalDateTime failedAt;
 
+    // 순서를 지킬 단위(세션·브랜치·사이드 스레드). 같은 스트림의 이벤트는 발생 순서대로만 발행한다.
+    @Column(name = "stream_key", nullable = false, length = 200)
+    private String streamKey;
+
     public void markPublished(LocalDateTime at) {
         this.publishedAt = at;
     }

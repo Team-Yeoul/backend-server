@@ -90,7 +90,7 @@ public class MemoryBatchService implements MemoryBatchUseCase {
             if (sessions.findByIdForUpdate(idle.getSessionId()).isEmpty()) {
                 continue;
             }
-            ChatBatch current = batches.findById(idle.getBatchId()).orElse(null);
+            ChatBatch current = batches.findByIdForUpdate(idle.getBatchId()).orElse(null);
             if (current == null || current.getStatus() != ChatBatchStatus.OPEN
                     || !gapExceeded(current.getUpdatedAt(), now)) {
                 continue;
