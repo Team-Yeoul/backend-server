@@ -69,14 +69,21 @@ public class OutboxPublisher {
 
     private int drain() {
         int published = 0;
+        // 상한은 처리 시도(성공, 실패, 실패 확정 모두) 기준으로 센다. 성공 수는 반환값으로만 쓴다.
+        int attempted = 0;
         // 조회는 스트림마다 맨 앞 이벤트만 잠근다. 한 건을 발행하면 같은 스트림의 다음 이벤트가 앞이 되므로
         // 같은 실행 안에서 다시 조회해 이어 처리한다. 재시도가 남은 실패가 있으면 전체를 멈춘다.
-        while (published < MAX_EVENTS_PER_RUN) {
+        while (attempted < MAX_EVENTS_PER_RUN) {
             List<OutboxEvent> claimed = outbox.lockUnpublished(BATCH_SIZE);
             if (claimed.isEmpty()) {
                 break;
             }
             for (OutboxEvent event : claimed) {
+                // 예산을 다 쓴 뒤에는 잠금만 잡고 처리하지 않는다(잠금은 트랜잭션 종료 때 풀린다)
+                if (attempted >= MAX_EVENTS_PER_RUN) {
+                    return published;
+                }
+                attempted++;
                 try {
                     eventTx.executeWithoutResult(status -> handle(event));
                 } catch (RuntimeException e) {
