@@ -46,8 +46,9 @@ public final class FirstSentencePolicy {
             "우울증", "불안장애", "공황장애", "adhd", "자폐", "강박증", "성격장애", "발달장애", "질환", "증후군",
             "조울", "사이코패스", "소시오패스", "나르시시스트", "경계성",
             "조현병", "불면증", "거식증", "폭식증", "공포증", "치매", "결벽증", "건강염려증", "의존증", "정신병");
-    // '화병'은 꽃병(花甁)이라는 뜻도 있어 부분 문자열로 막지 않고, 앓거나 겪는 말과 함께 쓸 때만 진단 표현으로 본다
-    private static final Pattern HWABYEONG = Pattern.compile("화병(?:을|이|에|으로)?\\s?(?:앓|겪|시달|다스리|걸리|걸린|걸렸)");
+    // '화병'은 꽃병(花甁)이라는 뜻도 있어 부분 문자열로 막지 않고, 앓거나 겪거나 진단받는 말이 바로 이어질 때만
+    // 진단 표현으로 본다(화병을 진단받은, 화병 진단을 받은, 화병으로 진단받은)
+    private static final Pattern HWABYEONG = Pattern.compile("화병(?:을|이|에|으로)?\\s?(?:앓|겪|시달|다스리|걸리|걸린|걸렸|진단)");
     // 목록에 없는 진단명도 …증후군·…질환·…장애 꼴로 잡는다(장애물은 뺀다). 진단명은 입력에 있어도 막는다
     private static final Pattern DIAGNOSIS_LIKE = Pattern.compile("[가-힣]*(?:증후군|질환|장애(?!물))");
     private static final List<String> ABSOLUTES = List.of(

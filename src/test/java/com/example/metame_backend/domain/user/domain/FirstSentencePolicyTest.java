@@ -326,4 +326,35 @@ class FirstSentencePolicyTest {
     void shortWordsWithOrdinaryMeaningPass(String sentence, String input) {
         assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
     }
+
+    // ---- CodeRabbit 리뷰(PR #113, 667547e) 재현 ----
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 화병을 진단받은 사람이다.|화병을 진단받았다",
+            "나는 화병 진단을 받은 사람이다.|화병 진단을 받았다",
+            "나는 화병으로 진단받은 사람이다.|화병으로 진단받았다",
+            "나는 화병을 진단받고 계획하는 사람이다.|화병을 진단받고 매일 계획한다",
+            "나는 화병을 앓는 사람이다.|화병을 앓는다",
+            "나는 화병을 겪는 사람이다.|화병을 겪는다",
+            "나는 화병에 시달리는 사람이다.|화병에 시달린다"
+    })
+    @DisplayName("[리뷰] 화병을 진단받았다는 표현도 입력에 있어도 막는다")
+    void hwabyeongDiagnosisPhrasingIsRejected(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 화병을 만드는 사람이다.|도자기 화병을 만든다",
+            "나는 화병에 꽃을 꽂는 사람이다.|화병에 꽃을 꽂는다",
+            "나는 화병을 정리하는 사람이다.|화병을 정리한다",
+            // '진단'이 화병과 이어지지 않은 곳에 있으면 막지 않는다
+            "나는 화병을 만들고 고장을 진단하는 사람이다.|화병을 만들고 고장을 진단한다",
+            "나는 문제를 진단받기 전에 정리하는 사람이다.|문제를 진단받기 전에 정리한다"
+    })
+    @DisplayName("[리뷰] 꽃병 뜻의 화병과 화병과 무관한 '진단'은 막지 않는다")
+    void vaseAndUnrelatedDiagnosisWordPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
 }
