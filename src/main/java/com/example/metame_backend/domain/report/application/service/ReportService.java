@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.annotation.DependsOn;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -87,7 +88,22 @@ public class ReportService implements ReportUseCase {
                 buildPeriodSummaryComputed(metacognitionSummary),
                 objectiveCatalog
         );
-        // 저장 시각은 UTC 로컬 시각으로 기록한다(KstTime.STORAGE). 일 단위 판정은 KST 경계를 UTC로 바꿔 수행한다.
+        // 생성 시각과 일 단위 판정은 잠금을 얻은 뒤 한 번 캡처한 순간에서 함께 계산한다(saveWithinLock).
+        Report saved = transactionTemplate.execute(status -> saveWithinLock(userId, request, content));
+        log.info("Report created: userId={}, reportId={}", userId, saved.getReportId());
+        return ReportResponse.of(saved);
+    }
+
+    /**
+     * 사용자 행을 잠근 뒤 한도와 중복을 다시 확인하고 저장한다.
+     * 잠금 덕분에 동시 요청이 같은 날 두 건을 저장할 수 없다. 유니크 인덱스 위반은 중복 오류로 번역한다.
+     */
+    private Report saveWithinLock(UUID userId, GenerateReportRequest request, Map<String, Object> content) {
+        reportRepository.lockUserForReportGeneration(userId);
+        // 잠금 뒤 한 번만 시각을 읽고, 한도 판정(KST 날짜)과 저장 시각(UTC 로컬)을 같은 순간에서 계산한다.
+        Instant now = clock.instant();
+        assertWithinDailyLimit(userId, KstTime.today(Clock.fixed(now, clock.getZone())));
+        assertNotDuplicated(userId, request.reportType(), request.periodStart());
         Report report = Report.builder()
                 .userId(userId)
                 .reportType(request.reportType())
@@ -97,22 +113,8 @@ public class ReportService implements ReportUseCase {
                 .accuracy(0.0)
                 .nicknameUnlocked(false)
                 .dayZeroUnlocked(false)
-                .createdAt(LocalDateTime.now(clock.withZone(KstTime.STORAGE)))
+                .createdAt(LocalDateTime.ofInstant(now, KstTime.STORAGE))
                 .build();
-
-        Report saved = transactionTemplate.execute(status -> saveWithinLock(userId, report));
-        log.info("Report created: userId={}, reportId={}", userId, saved.getReportId());
-        return ReportResponse.of(saved);
-    }
-
-    /**
-     * 사용자 행을 잠근 뒤 한도와 중복을 다시 확인하고 저장한다.
-     * 잠금 덕분에 동시 요청이 같은 날 두 건을 저장할 수 없다. 유니크 인덱스 위반은 중복 오류로 번역한다.
-     */
-    private Report saveWithinLock(UUID userId, Report report) {
-        reportRepository.lockUserForReportGeneration(userId);
-        assertWithinDailyLimit(userId, KstTime.today(clock));
-        assertNotDuplicated(userId, report.getReportType(), report.getPeriodStart());
         try {
             return reportRepository.save(report);
         } catch (DataIntegrityViolationException e) {

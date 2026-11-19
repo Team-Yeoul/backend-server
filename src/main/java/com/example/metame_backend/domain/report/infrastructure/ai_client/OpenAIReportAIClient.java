@@ -71,7 +71,8 @@ public class OpenAIReportAIClient implements ReportAIPort {
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("OpenAI report generation failed: {}", e.getMessage());
+            // 메시지에는 프롬프트나 응답 조각이 들어갈 수 있어 예외 종류만 남긴다
+            log.warn("OpenAI report generation failed: errorKind={}", e.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "리포트 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
     }
