@@ -24,7 +24,8 @@ public class SubscriptionEntity {
     @Column(name = "subscription_id", updatable = false, nullable = false)
     private UUID subscriptionId;
 
-    @Column(name = "user_id", nullable = false)
+    // 계정 탈퇴 후 익명화되면 NULL이 된다 (V37: ON DELETE SET NULL)
+    @Column(name = "user_id", nullable = true)
     private UUID userId;
 
     @Column(name = "plan_id", nullable = false)

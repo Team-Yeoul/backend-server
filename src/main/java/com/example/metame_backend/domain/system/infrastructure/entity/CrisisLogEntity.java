@@ -23,7 +23,8 @@ public class CrisisLogEntity {
     @Column(name = "log_id", updatable = false, nullable = false)
     private UUID logId;
 
-    @Column(name = "user_id", nullable = false)
+    // 계정 탈퇴 후 익명화되면 NULL이 된다 (V37: ON DELETE SET NULL)
+    @Column(name = "user_id", nullable = true)
     private UUID userId;
 
     @Column(name = "detected_keyword", nullable = false)
