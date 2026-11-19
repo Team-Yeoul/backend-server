@@ -1,6 +1,21 @@
 package com.example.metame_backend.domain.user.infrastructure.ai_client;
 
+import com.example.metame_backend.domain.objective.domain.ConditionType;
+import com.example.metame_backend.domain.objective.domain.MirrorMonster;
+import com.example.metame_backend.domain.objective.domain.MonsterCategory;
+import com.example.metame_backend.domain.objective.domain.MonsterCode;
+import com.example.metame_backend.domain.objective.domain.MonsterRarity;
+import com.example.metame_backend.domain.objective.support.FakeMirrorMonsterRepository;
+import com.example.metame_backend.domain.objective.support.FakeUserMonsterRepository;
 import com.example.metame_backend.domain.user.application.port.out.AIGenerationPort.FirstSentenceInput;
+import com.example.metame_backend.domain.user.application.service.OnboardingService;
+import com.example.metame_backend.domain.user.domain.FirstSentencePolicy;
+import com.example.metame_backend.domain.user.domain.User;
+import com.example.metame_backend.domain.user.domain.UserRole;
+import com.example.metame_backend.domain.user.presentation.dto.request.OnboardingRequest;
+import com.example.metame_backend.domain.user.support.FakeAccuracyLogRepository;
+import com.example.metame_backend.domain.user.support.FakeUserProfileRepository;
+import com.example.metame_backend.domain.user.support.FakeUserRepository;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
 import com.example.metame_backend.global.ai.BedrockFlowClient;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,6 +39,8 @@ import software.amazon.awssdk.services.bedrockagentruntime.model.InvokeFlowRespo
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -132,5 +149,36 @@ class OnboardingFlowRealResponseReplayTest {
 
         assertThat(sentence).isEqualTo(EXPECTED_SENTENCE);
         verifyNoInteractions(claude);
+    }
+
+    @Test
+    @DisplayName("서비스 경로: 실제 Flow 문장은 첫 문장 계약(\"나는 …사람이다.\", 50자, 한 문장) 위반이라 저장하지 않고, 기존 대체 문장 정책으로 저장한다")
+    void serviceRejectsRealFlowSentenceByContract() {
+        FakeUserRepository users = new FakeUserRepository();
+        FakeUserProfileRepository profiles = new FakeUserProfileRepository();
+        FakeMirrorMonsterRepository monsters = new FakeMirrorMonsterRepository();
+        monsters.save(MirrorMonster.builder()
+                .monsterCode(MonsterCode.PROCRASTINATION).monsterDescription("미루기")
+                .stageTitles(java.util.Map.of("1", "칭호")).category(MonsterCategory.COGNITIVE)
+                .awarenessLevel((short) 1).activeness((short) 0).universality((short) 2).maturity((short) 0)
+                .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
+                .conditionType(ConditionType.PATTERN_COUNT)
+                .conditionValue(java.util.Map.of("tags", java.util.List.of("PROCRASTINATION"), "min_count", 1))
+                .build());
+        UUID userId = UUID.randomUUID();
+        users.save(User.builder().userId(userId).email(userId + "@example.invalid").passwordHash("hash")
+                .role(UserRole.USER).birthDate(LocalDate.of(2000, 1, 1)).build());
+        OnboardingService service = new OnboardingService(users, profiles, new FakeAccuracyLogRepository(), onboarding,
+                monsters, new FakeUserMonsterRepository(monsters),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+        String strength = "처음 해보는 일도 순서를 먼저 정리해 보고 시작하는 편이라고 생각한다.";
+
+        String saved = service.submitOnboarding(userId, new OnboardingRequest(
+                "나는 순서를 정리하고 시작하는 사람이다", strength,
+                "동아리 친구들이 회의 내용을 깔끔하게 정리해 준다고 말해 준다.",
+                "요즘 보드게임 규칙을 익혀서 친구들에게 설명하는 것에 관심이 있다.", null)).aiFirstSentence();
+
+        assertThat(saved).isNotEqualTo(EXPECTED_SENTENCE).isEqualTo(FirstSentencePolicy.DEFAULT_SENTENCE); // 강점(37자)을 인용하면 50자를 넘어 고정 문장
+        assertThat(service.getOnboardingResult(userId).aiFirstSentence()).isEqualTo(saved);
     }
 }

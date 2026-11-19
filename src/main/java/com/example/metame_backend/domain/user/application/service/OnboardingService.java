@@ -14,6 +14,7 @@ import com.example.metame_backend.domain.user.application.port.out.UserRepositor
 import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.BalanceGame;
 import com.example.metame_backend.domain.user.domain.CogniKeywordMatcher;
+import com.example.metame_backend.domain.user.domain.FirstSentencePolicy;
 import com.example.metame_backend.domain.user.domain.CogniKeywords;
 import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.CogniSelector;
@@ -27,7 +28,10 @@ import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -56,27 +60,54 @@ public class OnboardingService implements OnboardingUseCase {
     private final AIGenerationPort aiGenerationPort;
     private final MirrorMonsterRepositoryPort mirrorMonsterRepository;
     private final UserMonsterRepositoryPort userMonsterRepository;
+    private final TransactionOperations transactionOperations;
 
+    /**
+     * 1) 확인(짧은 읽기 트랜잭션): 사용자 존재, 중복 제출, 몬스터 카탈로그
+     * 2) AI 호출(트랜잭션·커넥션 없음): 첫 문장(Flow 또는 프롬프트), 코그니 패턴, 말투 추측
+     * 3) 저장(짧은 트랜잭션): 프로필, 초기 정확도, 첫 코그니
+     * AI 응답을 기다리는 동안 DB 커넥션을 잡지 않는다. 같은 사용자가 동시에 제출하면 user_profiles.user_id 유일 제약이
+     * 하나만 남기고, 나머지는 ONBOARDING_ALREADY_SUBMITTED가 된다.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OnboardingResultResponse submitOnboarding(UUID userId, OnboardingRequest request) {
-        if (!userRepository.existsById(userId)) {
-            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
-        }
-        if (userProfileRepository.existsByUserId(userId)) {
-            throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
-        }
+        List<MirrorMonster> catalog = transactionOperations.execute(status -> {
+            if (!userRepository.existsById(userId)) {
+                throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+            }
+            if (userProfileRepository.existsByUserId(userId)) {
+                throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
+            }
+            return mirrorMonsterRepository.findAll();
+        });
         String profileText = validateAndBuildProfileText(request);
 
         String aiFirstSentence = generateFirstSentence(userId, request, profileText);
-        CogniAssignment assignment = assignFirstCogni(userId, profileText);
+        CogniAssignment assignment = assignFirstCogni(userId, profileText, catalog);
         MirrorMonster firstCogni = assignment.monster();
-
         OnboardingStyle style = resolveStyle(userId, request, profileText);
 
+        try {
+            transactionOperations.executeWithoutResult(status -> save(userId, request, aiFirstSentence, assignment, style));
+        } catch (DataIntegrityViolationException e) {
+            // AI를 기다리는 사이 다른 요청이 먼저 저장했다(user_profiles.user_id 유일 제약). 이 제약이 중복 저장을 막는 유일한 장치다
+            if (Boolean.TRUE.equals(transactionOperations.execute(status -> userProfileRepository.existsByUserId(userId)))) {
+                throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
+            }
+            throw e;
+        }
+
+        log.info("Onboarding submitted: userId={}, firstCogni={}", userId, firstCogni.getMonsterCode());
+        return OnboardingResultResponse.of(
+                INITIAL_ACCURACY_PERCENT, aiFirstSentence, FirstCogniResponse.from(firstCogni, assignment.reasons()));
+    }
+
+    private void save(UUID userId, OnboardingRequest request, String aiFirstSentence, CogniAssignment assignment,
+                      OnboardingStyle style) {
         UserProfile profile = request.toDomain(userId)
                 .withAiFirstSentence(aiFirstSentence)
-                .withFirstMonsterId(firstCogni.getMonsterId())
+                .withFirstMonsterId(assignment.monster().getMonsterId())
                 .withFirstCogniFeatures(assignment.reasons())
                 .withSpeechLevel(style.speechLevel())
                 .withFeedbackStyle(style.feedbackStyle());
@@ -91,11 +122,7 @@ public class OnboardingService implements OnboardingUseCase {
                 .build();
         accuracyLogRepository.save(accuracyLog);
 
-        captureMonster(userId, firstCogni);
-
-        log.info("Onboarding submitted: userId={}, firstCogni={}", userId, firstCogni.getMonsterCode());
-        return OnboardingResultResponse.of(
-                INITIAL_ACCURACY_PERCENT, aiFirstSentence, FirstCogniResponse.from(firstCogni, assignment.reasons()));
+        captureMonster(userId, assignment.monster());
     }
 
     // 두 경로 중 하나로 제출해야 한다. 밸런스 게임 답변이 있으면 그 경로, 없으면 한 문장 소개 경로다.
@@ -141,27 +168,27 @@ public class OnboardingService implements OnboardingUseCase {
         }
     }
 
-    // AI 장애로 온보딩 자체가 롤백되면 사용자는 결과 조회에서 404만 받게 되므로, 실패 시 대체 문장으로 저장한다
+    // AI 장애로 온보딩 자체가 롤백되면 사용자는 결과 조회에서 404만 받게 되므로, 실패 시 대체 문장으로 저장한다.
+    // 공급자와 상관없이 AI 문장이 첫 문장 계약(FirstSentencePolicy)을 어겨도 대체 문장을 쓴다(기존 명세를 완화하지 않음).
+    // 사실성 검증 기준은 사용자 입력 전체(profileText: 한 문장 소개 경로는 네 항목, 밸런스 게임 경로는 질문과 답변)다
     private String generateFirstSentence(UUID userId, OnboardingRequest request, String profileText) {
         try {
-            String sentence = aiGenerationPort.generateFirstSentence(new FirstSentenceInput(
-                    profileText, request.selfStrength(), request.othersFeedback(), request.favoriteThing()));
-            if (sentence != null && !sentence.isBlank()) {
-                return sentence.strip();
+            String sentence = FirstSentencePolicy.normalize(aiGenerationPort.generateFirstSentence(new FirstSentenceInput(
+                    profileText, request.selfStrength(), request.othersFeedback(), request.favoriteThing())));
+            Optional<String> violation = FirstSentencePolicy.violation(sentence, profileText);
+            if (violation.isEmpty()) {
+                return sentence;
             }
-            log.error("Onboarding AI returned blank sentence, using fallback: userId={}", userId);
+            log.warn("Onboarding AI sentence rejected by first-sentence contract, using fallback: userId={}, reason={}",
+                    userId, violation.get());
         } catch (RuntimeException e) {
             log.error("Onboarding AI generation failed, using fallback: userId={}", userId, e);
         }
-        if (request.selfStrength() != null && !request.selfStrength().isBlank()) {
-            return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(request.selfStrength().strip());
-        }
-        return "나는 나를 알아가고 있는 사람이다.";
+        return FirstSentencePolicy.fallback(request.selfStrength(), profileText);
     }
 
     // 첫 코그니는 카탈로그 몬스터 중 하나로 항상 배정된다. AI 분석이 실패하거나 결과가 없으면 COMMON 중 무작위로 배정한다.
-    private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
-        List<MirrorMonster> catalog = mirrorMonsterRepository.findAll();
+    private CogniAssignment assignFirstCogni(UUID userId, String analysisText, List<MirrorMonster> catalog) {
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,

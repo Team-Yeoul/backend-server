@@ -58,7 +58,7 @@ class BedrockAIGenerationClientTest {
             throws Exception {
         return OBJECT_MAPPER.readTree("""
                 {"validation": "%s",
-                 "final_output": {"first_sentence": "%s", "status": "%s", "confidence": %s}}
+                 "final_output": {"first_sentence": "%s", "status": "%s", "confidence": %s, "evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}
                 """.formatted(validation, sentence, status, confidence));
     }
 

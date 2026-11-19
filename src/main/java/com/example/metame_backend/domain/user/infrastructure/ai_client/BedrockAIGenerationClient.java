@@ -33,6 +33,9 @@ import java.util.Map;
 @ConditionalOnProperty(name = "ai.provider", havingValue = "bedrock")
 public class BedrockAIGenerationClient implements AIGenerationPort {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final List<String> EVIDENCE_FIELDS = List.of("self_strength", "others_feedback", "self_interest");
+
     private final BedrockClaudeClient bedrockClaudeClient;
     private final BedrockFlowClient bedrockFlowClient;
 
@@ -89,6 +92,13 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
                 || confidence > 0.35) {
             throw new IllegalStateException("Invalid onboarding Flow output");
         }
+        // Flow 프롬프트는 세 입력 각각의 근거(evidence)를 요구한다. 근거가 빠진 결과는 입력에서 나왔다고 볼 수 없다
+        JsonNode evidence = finalOutput.path("evidence");
+        for (String field : EVIDENCE_FIELDS) {
+            if (!evidence.path(field).isTextual() || evidence.path(field).asText().isBlank()) {
+                throw new IllegalStateException("Onboarding Flow output is missing evidence." + field);
+            }
+        }
 
         log.info("Bedrock Flow generated first sentence successfully");
         return sentence;
@@ -106,12 +116,13 @@ public class BedrockAIGenerationClient implements AIGenerationPort {
             if (json.startsWith("```")) {
                 json = json.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "").strip();
             }
-            JsonNode node = new ObjectMapper().readTree(json);
+            JsonNode node = OBJECT_MAPPER.readTree(json);
             return OnboardingStyle.normalize(
                     node.path("speech_level").asText(""),
                     node.path("feedback_style").asText(""));
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Style inference response is not JSON", e);
+            // Jackson 메시지에는 모델 응답 일부가 들어갈 수 있어 원인 예외를 붙이지 않는다(서비스가 이 예외를 로그로 남긴다)
+            throw new IllegalStateException("Style inference response is not JSON");
         }
     }
 

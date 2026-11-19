@@ -90,7 +90,8 @@ class OnboardingServiceTest {
     private OnboardingService newService(AIGenerationPort ai) {
         return new OnboardingService(
                 userRepository, userProfileRepository, accuracyLogRepository, ai,
-                mirrorMonsterRepository, userMonsterRepository);
+                mirrorMonsterRepository, userMonsterRepository,
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 
     private MirrorMonster monster(MonsterCode code) {
@@ -265,6 +266,32 @@ class OnboardingServiceTest {
             assertThat(submitted.aiFirstSentence()).startsWith("나는 ").endsWith("사람이다.");
             assertThat(failingAiService.getOnboardingResult(testUserId).aiFirstSentence())
                     .isEqualTo(submitted.aiFirstSentence());
+        }
+
+        @Test
+        @DisplayName("입력에 근거한 정상 AI 문장(자격증)은 대체 문장으로 바꾸지 않고 그대로 저장한다")
+        void ordinaryNounSentence_isSavedAsIs() {
+            registerUser(testUserId);
+            cogniAi.sentence = "나는 자격증 취득을 준비하는 사람이다.";
+            OnboardingRequest request = new OnboardingRequest(
+                    "나는 자격증 취득을 준비하는 사람이다", "자격증 취득", "꼼꼼하다", "공부", null);
+
+            OnboardingResultResponse submitted = onboardingService.submitOnboarding(testUserId, request);
+
+            assertThat(submitted.aiFirstSentence()).isEqualTo("나는 자격증 취득을 준비하는 사람이다.");
+        }
+
+        @Test
+        @DisplayName("입력에 진단명이 있어도 진단명을 쓴 AI 문장은 계약 위반으로 보고 대체 문장으로 저장한다")
+        void diagnosisSentence_isReplacedWithFallback() {
+            registerUser(testUserId);
+            cogniAi.sentence = "나는 조현병을 겪으며 계획하는 사람이다.";
+            OnboardingRequest request = new OnboardingRequest(
+                    "나는 조현병을 겪으며 계획하는 사람이다", "꾸준한 계획", "성실하다", "산책", null);
+
+            OnboardingResultResponse submitted = onboardingService.submitOnboarding(testUserId, request);
+
+            assertThat(submitted.aiFirstSentence()).isEqualTo("나는 '꾸준한 계획'을 강점으로 꼽은 사람이다.");
         }
     }
 
@@ -500,6 +527,7 @@ class OnboardingServiceTest {
         private List<PatternDetection> detections = List.of();
         private boolean fail;
         private boolean failSentence;
+        private String sentence;
         private String lastText;
         private OnboardingStyle style = OnboardingStyle.defaults();
         private boolean failStyle;
@@ -509,7 +537,7 @@ class OnboardingServiceTest {
             if (failSentence) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
-            return sentenceAi.generateFirstSentence(input);
+            return sentence != null ? sentence : sentenceAi.generateFirstSentence(input);
         }
 
         @Override

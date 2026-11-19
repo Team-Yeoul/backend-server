@@ -47,6 +47,8 @@ import static org.mockito.BDDMockito.given;
 class OnboardingFlowFallbackTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    // 강점 "끈기"를 인용한 대체 문장 (FirstSentencePolicy.fallback)
+    private static final String FALLBACK = "나는 '끈기'를 강점으로 꼽은 사람이다.";
 
     @Mock private BedrockClaudeClient bedrockClaudeClient;
     @Mock private BedrockFlowClient bedrockFlowClient;
@@ -80,7 +82,8 @@ class OnboardingFlowFallbackTest {
         ReflectionTestUtils.setField(ai, "onboardingAliasId", "QFWY1QE7YP");
 
         service = new OnboardingService(users, profiles, new FakeAccuracyLogRepository(), ai,
-                monsters, new FakeUserMonsterRepository(monsters));
+                monsters, new FakeUserMonsterRepository(monsters),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         register(userA);
         register(userB);
     }
@@ -95,7 +98,7 @@ class OnboardingFlowFallbackTest {
     void flowSentenceIsSaved() throws Exception {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(MAPPER.readTree("""
                 {"validation":"PASS","final_output":{"first_sentence":"나는 끈기 있게 배우는 사람이다.",
-                 "status":"INITIAL_HYPOTHESIS","confidence":0.3}}"""));
+                 "status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}"""));
 
         assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 끈기 있게 배우는 사람이다.");
         assertThat(service.getOnboardingResult(userA).aiFirstSentence()).isEqualTo("나는 끈기 있게 배우는 사람이다.");
@@ -107,7 +110,7 @@ class OnboardingFlowFallbackTest {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any()))
                 .willThrow(new IllegalStateException("Bedrock Flow invocation timed out after 90s"));
 
-        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 끈기(을)를 강점으로 지닌 사람이다.");
+        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo(FALLBACK);
         assertThat(profiles.findByUserId(userA)).isPresent();
     }
 
@@ -116,9 +119,9 @@ class OnboardingFlowFallbackTest {
     void invalidFlowOutput_savesFallbackSentence() throws Exception {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(MAPPER.readTree("""
                 {"validation":"PASS","final_output":{"first_sentence":"나는 확신에 찬 사람이다.",
-                 "status":"INITIAL_HYPOTHESIS","confidence":0.9}}"""));
+                 "status":"INITIAL_HYPOTHESIS","confidence":0.9,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}"""));
 
-        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 끈기(을)를 강점으로 지닌 사람이다.");
+        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo(FALLBACK);
     }
 
     @Test
@@ -126,23 +129,23 @@ class OnboardingFlowFallbackTest {
     void failMismatch_savesFallbackSentence() throws Exception {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(MAPPER.readTree("""
                 {"validation":"FAIL","errors":["x"],
-                 "final_output":{"first_sentence":"나는 검증 전 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3},
-                 "corrected_output":{"first_sentence":"나는 수정된 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3}}"""));
+                 "final_output":{"first_sentence":"나는 검증 전 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}},
+                 "corrected_output":{"first_sentence":"나는 수정된 문장인 사람이다.","status":"INITIAL_HYPOTHESIS","confidence":0.3,"evidence":{"self_strength":"근거","others_feedback":"근거","self_interest":"근거"}}}"""));
 
         String sentence = service.submitOnboarding(userA, request).aiFirstSentence();
 
-        assertThat(sentence).isEqualTo("나는 끈기(을)를 강점으로 지닌 사람이다.");
+        assertThat(sentence).isEqualTo(FALLBACK);
         assertThat(service.getOnboardingResult(userA).aiFirstSentence()).isEqualTo(sentence);
     }
 
     @Test
     @DisplayName("FAIL이고 수정 결과가 일치하면 수정된 Flow 문장이 저장된다")
     void failMatch_savesCorrectedSentence() throws Exception {
-        String corrected = "{\"first_sentence\":\"나는 수정된 문장인 사람이다.\",\"status\":\"INITIAL_HYPOTHESIS\",\"confidence\":0.3}";
+        String corrected = "{\"first_sentence\":\"나는 꾸준히 그림을 배우는 사람이다.\",\"status\":\"INITIAL_HYPOTHESIS\",\"confidence\":0.3,\"evidence\":{\"self_strength\":\"근거\",\"others_feedback\":\"근거\",\"self_interest\":\"근거\"}}";
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any())).willReturn(MAPPER.readTree(
                 "{\"validation\":\"FAIL\",\"errors\":[\"x\"],\"final_output\":" + corrected + ",\"corrected_output\":" + corrected + "}"));
 
-        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 수정된 문장인 사람이다.");
+        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 꾸준히 그림을 배우는 사람이다.");
     }
 
     @Test
@@ -151,7 +154,7 @@ class OnboardingFlowFallbackTest {
         given(bedrockFlowClient.invoke(eq("S8JF912AN0"), eq("QFWY1QE7YP"), any()))
                 .willThrow(new IllegalStateException("Bedrock Flow invocation failed"));
 
-        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo("나는 끈기(을)를 강점으로 지닌 사람이다.");
+        assertThat(service.submitOnboarding(userA, request).aiFirstSentence()).isEqualTo(FALLBACK);
     }
 
     @Test
