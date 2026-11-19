@@ -25,8 +25,8 @@ public class OutboxRepositoryAdapter implements OutboxPort {
     }
 
     @Override
-    public List<OutboxEvent> findUnpublished(int limit) {
-        return events.findUnpublishedInOrder(PageRequest.of(0, limit)).stream()
+    public List<OutboxEvent> lockUnpublished(int limit) {
+        return events.lockUnpublishedInOrder(PageRequest.of(0, limit)).stream()
                 .map(e -> new OutboxEvent(e.getEventId(), e.getEventType(), e.getAggregateId(), e.getPayload(),
                         e.getCreatedAt()))
                 .toList();
@@ -34,8 +34,20 @@ public class OutboxRepositoryAdapter implements OutboxPort {
 
     @Override
     public void markPublished(UUID eventId, LocalDateTime publishedAt) {
-        events.findById(eventId).ifPresent(e -> events.save(OutboxEventEntity.builder()
-                .eventId(e.getEventId()).eventType(e.getEventType()).aggregateId(e.getAggregateId())
-                .payload(e.getPayload()).createdAt(e.getCreatedAt()).publishedAt(publishedAt).build()));
+        events.findById(eventId).ifPresent(e -> {
+            e.markPublished(publishedAt);
+            events.save(e);
+        });
+    }
+
+    @Override
+    public boolean recordFailure(UUID eventId, String lastError, int maxAttempts, LocalDateTime failedAt) {
+        return events.findById(eventId)
+                .map(e -> {
+                    boolean dead = e.recordFailure(lastError, maxAttempts, failedAt);
+                    events.save(e);
+                    return dead;
+                })
+                .orElse(false);
     }
 }

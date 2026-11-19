@@ -56,6 +56,19 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     }
 
     @Override
+    public boolean isMessageAssigned(UUID messageId) {
+        return batchMessageJpa.existsByMessageId(messageId);
+    }
+
+    @Override
+    public List<ChatBatch> findIdleOpenBatches(java.time.LocalDateTime lastActivityBefore) {
+        return batchJpa.findTop100ByStatusAndUpdatedAtBeforeOrderByUpdatedAtAsc(ChatBatchStatus.OPEN, lastActivityBefore)
+                .stream()
+                .map(ChatBatchEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<ChatBatch> findPendingAnalysis() {
         return batchJpa.findTop20ByStatusAndAnalysisVersionIsNullOrderByUpdatedAtAsc(ChatBatchStatus.CLOSED).stream()
                 .map(ChatBatchEntity::toDomain)
