@@ -140,7 +140,13 @@ public class AuthService implements AuthUseCase {
     }
 
     private User linkGoogleAccount(User existing, String googleSub) {
-        // 이메일은 Google에서 인증된 값만 받으므로 같은 이메일의 기존 계정에 연결한다
+        // 이메일 가입은 이메일 인증을 하지 않으므로, 비밀번호로 만들어진 계정은 누군가 피해자 이메일로 미리 만들어 둔 계정일 수 있다.
+        // 이런 계정에 Google 로그인을 자동 연결하면 공격자가 계정을 통제하게 되므로 연결하지 않는다.
+        // 비밀번호가 없는 계정(Google로 만든 계정)만 같은 이메일로 연결한다.
+        if (existing.getPasswordHash() != null) {
+            log.warn("Google login rejected: email matches a password account userId={}", existing.getUserId());
+            throw new BusinessException(ErrorCode.AUTH_GOOGLE_LINK_REJECTED);
+        }
         log.info("Linking Google account to existing userId={}", existing.getUserId());
         return userRepository.save(existing.withGoogleSub(googleSub));
     }
@@ -264,6 +270,8 @@ public class AuthService implements AuthUseCase {
         userRepository.save(user.withPasswordHash(passwordEncoder.encode(request.newPassword())));
         redisTemplate.delete(otpKey);
         redisTemplate.delete(attemptKey);
+        // 비밀번호가 바뀌었으므로 기존 세션(Refresh Token)을 모두 무효화한다
+        redisTemplate.delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId());
 
         log.info("Password reset confirmed for userId={}", user.getUserId());
     }
