@@ -31,6 +31,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MetacogBettingService 단위 테스트")
@@ -78,6 +81,10 @@ class MetacogBettingServiceTest {
                 .build();
     }
 
+    private MetacogTrigger completedTrigger(UUID triggerId, UUID recordId) {
+        return trigger(triggerId, recordId).submitResult(80.0, 60.0, 70.0);
+    }
+
     private MetacogBetting savedBetting(UUID triggerId, UUID ownerId, int bettingCoin) {
         return metacogBettingRepository.save(MetacogBetting.builder()
                 .triggerId(triggerId)
@@ -95,7 +102,7 @@ class MetacogBettingServiceTest {
         void success() {
             UUID recordId = UUID.randomUUID();
             UUID triggerId = UUID.randomUUID();
-            given(metacogTriggerRepository.findById(triggerId))
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
                     .willReturn(Optional.of(trigger(triggerId, recordId)));
             given(dailyRecordRepository.findById(recordId))
                     .willReturn(Optional.of(dailyRecord(recordId, userId)));
@@ -115,7 +122,7 @@ class MetacogBettingServiceTest {
         @DisplayName("존재하지 않는 트리거면 METACOG_TRIGGER_NOT_FOUND 예외가 발생한다")
         void triggerNotFound_throwsException() {
             UUID triggerId = UUID.randomUUID();
-            given(metacogTriggerRepository.findById(triggerId)).willReturn(Optional.empty());
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId)).willReturn(Optional.empty());
 
             assertThatThrownBy(() -> metacogBettingService.createMetacogBetting(
                     userId, new CreateMetacogBettingRequest(triggerId, 100)))
@@ -129,7 +136,7 @@ class MetacogBettingServiceTest {
         void notOwner_throwsTriggerNotFoundException() {
             UUID recordId = UUID.randomUUID();
             UUID triggerId = UUID.randomUUID();
-            given(metacogTriggerRepository.findById(triggerId))
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
                     .willReturn(Optional.of(trigger(triggerId, recordId)));
             given(dailyRecordRepository.findById(recordId))
                     .willReturn(Optional.of(dailyRecord(recordId, otherUserId)));
@@ -146,7 +153,7 @@ class MetacogBettingServiceTest {
         void recordMissing_throwsTriggerNotFoundException() {
             UUID recordId = UUID.randomUUID();
             UUID triggerId = UUID.randomUUID();
-            given(metacogTriggerRepository.findById(triggerId))
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
                     .willReturn(Optional.of(trigger(triggerId, recordId)));
             given(dailyRecordRepository.findById(recordId)).willReturn(Optional.empty());
 
@@ -155,6 +162,23 @@ class MetacogBettingServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.METACOG_TRIGGER_NOT_FOUND));
+        }
+        @Test
+        @DisplayName("트리거가 이미 결과 단계(COMPLETED)면 METACOG_BETTING_TRIGGER_NOT_PREDICTED이고 베팅을 저장하지 않는다")
+        void completedTrigger_isRejectedAndNotSaved() {
+            UUID recordId = UUID.randomUUID();
+            UUID triggerId = UUID.randomUUID();
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
+                    .willReturn(Optional.of(completedTrigger(triggerId, recordId)));
+            given(dailyRecordRepository.findById(recordId))
+                    .willReturn(Optional.of(dailyRecord(recordId, userId)));
+
+            assertThatThrownBy(() -> metacogBettingService.createMetacogBetting(
+                    userId, new CreateMetacogBettingRequest(triggerId, 100)))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.METACOG_BETTING_TRIGGER_NOT_PREDICTED));
+            assertThat(metacogBettingRepository.existsByTriggerId(triggerId)).isFalse();
         }
     }
 
@@ -167,7 +191,7 @@ class MetacogBettingServiceTest {
         void lowErrorMargin_succeedsAndGrantsReward() {
             UUID triggerId = UUID.randomUUID();
             MetacogBetting betting = savedBetting(triggerId, userId, 100);
-            given(metacogTriggerRepository.findById(triggerId))
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
                     .willReturn(Optional.of(trigger(triggerId, UUID.randomUUID())));
             given(diaryAIPort.calculateBettingErrorMargin(any())).willReturn(5.0);
 
@@ -185,7 +209,7 @@ class MetacogBettingServiceTest {
         void highErrorMargin_isBankruptWithNoReward() {
             UUID triggerId = UUID.randomUUID();
             MetacogBetting betting = savedBetting(triggerId, userId, 100);
-            given(metacogTriggerRepository.findById(triggerId))
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
                     .willReturn(Optional.of(trigger(triggerId, UUID.randomUUID())));
             given(diaryAIPort.calculateBettingErrorMargin(any())).willReturn(50.0);
 
@@ -231,13 +255,47 @@ class MetacogBettingServiceTest {
         void triggerNotFound_throwsException() {
             UUID triggerId = UUID.randomUUID();
             MetacogBetting betting = savedBetting(triggerId, userId, 100);
-            given(metacogTriggerRepository.findById(triggerId)).willReturn(Optional.empty());
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId)).willReturn(Optional.empty());
 
             assertThatThrownBy(() -> metacogBettingService.submitMetacogBettingResult(
                     userId, betting.getBettingId(), new SubmitMetacogBettingResultRequest(10.0, 10.0, 10.0)))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.METACOG_TRIGGER_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("이미 정산된 베팅을 다시 정산하면 METACOG_BETTING_ALREADY_SETTLED이고 트리거를 건드리지 않는다")
+        void alreadySettledBetting_isRejectedWithoutTouchingTrigger() {
+            UUID triggerId = UUID.randomUUID();
+            MetacogBetting settled = metacogBettingRepository.save(MetacogBetting.builder()
+                    .triggerId(triggerId).userId(userId).bettingCoin(100)
+                    .errorMargin(5.0).isBankrupt(false).rewardCoin(150).build());
+
+            assertThatThrownBy(() -> metacogBettingService.submitMetacogBettingResult(
+                    userId, settled.getBettingId(), new SubmitMetacogBettingResultRequest(85.0, 65.0, 75.0)))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.METACOG_BETTING_ALREADY_SETTLED));
+            verifyNoInteractions(metacogTriggerRepository, diaryAIPort);
+        }
+
+        @Test
+        @DisplayName("트리거가 이미 COMPLETED면 베팅 정산이 트리거 결과를 덮어쓰지 않고 TRIGGER_NOT_PREDICTED로 거절한다")
+        void completedTrigger_blocksBettingSettlementAndKeepsTriggerResult() {
+            UUID triggerId = UUID.randomUUID();
+            MetacogBetting betting = savedBetting(triggerId, userId, 100);
+            given(metacogTriggerRepository.findByIdForUpdate(triggerId))
+                    .willReturn(Optional.of(completedTrigger(triggerId, UUID.randomUUID())));
+
+            assertThatThrownBy(() -> metacogBettingService.submitMetacogBettingResult(
+                    userId, betting.getBettingId(), new SubmitMetacogBettingResultRequest(10.0, 10.0, 10.0)))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.METACOG_BETTING_TRIGGER_NOT_PREDICTED));
+            verify(metacogTriggerRepository, never()).save(any());
+            verifyNoInteractions(diaryAIPort);
+            assertThat(metacogBettingRepository.findById(betting.getBettingId()).orElseThrow().isSettled()).isFalse();
         }
     }
 }

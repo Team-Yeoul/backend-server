@@ -26,6 +26,11 @@ public class MetacogBettingRepositoryAdapter implements MetacogBettingRepository
     }
 
     @Override
+    public Optional<MetacogBetting> findByIdForUpdate(UUID bettingId) {
+        return jpaMetacogBettingRepository.findByBettingId(bettingId).map(MetacogBettingEntity::toDomain);
+    }
+
+    @Override
     public boolean existsByTriggerId(UUID triggerId) {
         return jpaMetacogBettingRepository.existsByTriggerId(triggerId);
     }
