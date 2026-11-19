@@ -33,20 +33,24 @@ public final class FirstSentencePolicy {
 
     // "사람이다."는 마침표까지, "사람입니다"는 마침표가 있어도 없어도 된다(API 명세 예시에 마침표가 없음)
     private static final Pattern ENDING = Pattern.compile("사람(?:이다\\.|입니다\\.?)$");
-    private static final Pattern SENTENCE_BREAK = Pattern.compile("[.!?。！？]");
+    // 숫자 사이 마침표(1.5)는 소수점이라 문장 구분으로 보지 않는다
+    private static final Pattern SENTENCE_BREAK = Pattern.compile("(?<!\\d)\\.|\\.(?!\\d)|[!?。！？]");
     private static final Pattern TRAILING_SENTENCE_BREAK = Pattern.compile("[.!?。！？]+$");
-    // 숫자 전체와 바로 뒤 단위(긴 단위 먼저: 시간 > 시, 번째 > 번). 뒤에 붙는 조사(씩, 이나, 동안)는 비교하지 않는다
+    // 숫자 전체(소수 포함: 1.5)와 바로 뒤 단위(긴 단위 먼저: 시간 > 시, 번째 > 번). 뒤에 붙는 조사(씩, 이나, 동안)는 비교하지 않는다
     private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
-            "(\\d+)\\s?(번째|시간|개월|군데|가지|차례|퍼센트|번|명|개|시|분|초|살|권|잔|끼|주|달|회|장|곳|년|일|월|등|위|점|배|%)?");
+            "(\\d+(?:\\.\\d+)?)\\s?(번째|시간|개월|군데|가지|차례|퍼센트|번|명|개|시|분|초|살|권|잔|끼|주|달|회|장|곳|년|일|월|등|위|점|배|%)?");
     private static final Pattern MBTI = Pattern.compile("(?i)(?<![A-Z])[EI][NS][TF][JP](?![A-Z])");
     // 감정 단어("우울할 때")나 일반 단어("장애물")는 막지 않도록 진단·유형 명칭으로만 한정한다
     private static final List<String> DIAGNOSES = List.of(
             "우울증", "불안장애", "공황장애", "adhd", "자폐", "강박증", "성격장애", "발달장애", "질환", "증후군",
             "조울", "사이코패스", "소시오패스", "나르시시스트", "경계성");
-    // 목록에 없는 진단명도 흔한 꼴(…증후군·…질환·…장애, …증·…병)로 잡는다. 이 꼴의 단어는 입력에 있을 때만 허용한다.
+    // 목록에 없는 진단명도 흔한 꼴(…증후군·…질환·…장애, …증·…병)로 잡는다. 진단명은 입력에 있어도 막는다.
     // 장애물, '…증하다' 동사(검증하는), '…병하다'(간병하는)는 진단명이 아니므로 뺀다
     private static final Pattern DIAGNOSIS_LIKE = Pattern.compile(
             "[가-힣]*(?:증후군|질환|장애(?!물))|[가-힣]+[증병](?![하해했되된])");
+    // DIAGNOSIS_LIKE 꼴이지만 진단명이 아닌 일반 단어. 입력 여부와 관계없이 이 단어로 끝나는 말만 예외로 둔다
+    private static final List<String> ORDINARY_WORDS = List.of(
+            "갈증", "궁금증", "싫증", "짜증", "검증", "인증", "입증", "논증", "보증");
     private static final List<String> ABSOLUTES = List.of(
             "항상", "언제나", "절대", "반드시", "무조건", "타고난", "천재", "완벽", "최고", "누구보다", "전문가");
     // 내용 비교에서 빼는 두 글자 조각: 문장 틀("나는", "사람")과 흔한 어미·조사 조합
@@ -96,7 +100,8 @@ public final class FirstSentencePolicy {
         String input = userInput == null ? "" : userInput;
         String lowerSentence = sentence.toLowerCase(Locale.ROOT);
         if (MBTI.matcher(sentence).find() || DIAGNOSES.stream().anyMatch(lowerSentence::contains)
-                || DIAGNOSIS_LIKE.matcher(body).results().anyMatch(term -> !input.contains(term.group()))) {
+                || DIAGNOSIS_LIKE.matcher(body).results()
+                        .anyMatch(term -> ORDINARY_WORDS.stream().noneMatch(term.group()::endsWith))) {
             return Optional.of("LABEL_OR_DIAGNOSIS");
         }
         if (ABSOLUTES.stream().anyMatch(word -> sentence.contains(word) && !input.contains(word))) {

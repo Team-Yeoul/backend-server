@@ -203,4 +203,60 @@ class FirstSentencePolicyTest {
     void sameNumbersWithDifferentParticlesPass(String sentence, String input) {
         assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
     }
+
+    // ---- CodeRabbit 리뷰(PR #113) 재현 ----
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 5년 동안 계획을 세운 사람이다.|1.5년 동안 계획을 세웠다",          // 1.5년 → 5년 (소수 부분만 떼어 냄)
+            "나는 5시간씩 계획을 세우는 사람이다.|매일 1.5시간씩 계획을 세운다",     // 1.5시간 → 5시간
+            "나는 1시간씩 계획을 세우는 사람이다.|매일 1.5시간씩 계획을 세운다",     // 1.5시간 → 1시간
+            "나는 1.5년 동안 계획을 세운 사람이다.|5년 동안 계획을 세웠다"           // 5년 → 1.5년
+    })
+    @DisplayName("[리뷰] 소수는 전체 값으로 비교해서, 입력의 소수를 다른 값으로 바꾸면 막는다")
+    void changedDecimalNumbersAreRejected(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).contains("NUMBER_NOT_IN_INPUT");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 1.5시간씩 계획을 세우는 사람이다.|매일 1.5시간씩 계획을 세운다",
+            "나는 1.5년 동안 계획을 지킨 사람이다.|1.5년 동안 계획을 세웠다",
+            "나는 남보다 2.5배 더 계획하는 사람이다.|남보다 2.5배 더 계획한다"
+    })
+    @DisplayName("[리뷰] 입력의 소수를 그대로 옮긴 정상 문장은 통과한다 (숫자 사이 마침표는 문장 끝이 아니다)")
+    void sameDecimalNumbersPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("[리뷰] 숫자 뒤 마침표라도 다음 글자가 숫자가 아니면 문장 구분으로 본다")
+    void periodAfterNumberStillBreaksSentence() {
+        assertThat(FirstSentencePolicy.violation("나는 3시간 일했다. 5시간 쉬는 사람이다.", "3시간 일하고 5시간 쉰다"))
+                .contains("MULTIPLE_SENTENCES");
+        assertThat(FirstSentencePolicy.violation("나는 3. 5시간 쉬는 사람이다.", "3시간 일하고 5시간 쉰다"))
+                .contains("MULTIPLE_SENTENCES");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 조현병을 겪으며 계획하는 사람이다.|조현병을 겪으며 계획한다",
+            "나는 불면증 속에서도 계획하는 사람이다.|불면증이 있어도 매일 계획한다",
+            "나는 섭식장애를 이겨내며 계획하는 사람이다.|섭식장애를 이겨내며 계획한다",
+            "나는 양극성 장애와 함께 계획하는 사람이다.|양극성 장애와 함께 계획한다"
+    })
+    @DisplayName("[리뷰] 목록에 없는 진단명도 입력에 있다는 이유로 허용하지 않는다")
+    void inputSuppliedDiagnosisIsRejected(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 싫증 내지 않고 계획하는 사람이다.|싫증 내지 않고 계획한다",
+            "나는 검증을 중시하며 계획하는 사람이다.|검증을 중시한다"
+    })
+    @DisplayName("[리뷰] …증으로 끝나는 일반 단어(싫증, 검증)는 진단명으로 보지 않는다")
+    void ordinaryJeungWordsPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
 }
