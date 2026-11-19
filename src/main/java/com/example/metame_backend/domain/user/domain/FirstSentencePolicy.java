@@ -40,17 +40,16 @@ public final class FirstSentencePolicy {
     private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
             "(\\d+(?:\\.\\d+)?)\\s?(번째|시간|개월|군데|가지|차례|퍼센트|번|명|개|시|분|초|살|권|잔|끼|주|달|회|장|곳|년|일|월|등|위|점|배|%)?");
     private static final Pattern MBTI = Pattern.compile("(?i)(?<![A-Z])[EI][NS][TF][JP](?![A-Z])");
-    // 감정 단어("우울할 때")나 일반 단어("장애물")는 막지 않도록 진단·유형 명칭으로만 한정한다
+    // 진단·유형 명칭 목록. 감정 단어("우울할 때")나 일반 명사(자격증, 꽃병)는 막지 않도록 명칭으로만 한정한다.
+    // '…증·…병'은 일반 명사가 많아(자격증, 영수증, 물병) 꼴로 잡지 않고 명칭을 직접 적는다. 모든 진단명을 담지는 않는다
     private static final List<String> DIAGNOSES = List.of(
             "우울증", "불안장애", "공황장애", "adhd", "자폐", "강박증", "성격장애", "발달장애", "질환", "증후군",
-            "조울", "사이코패스", "소시오패스", "나르시시스트", "경계성");
-    // 목록에 없는 진단명도 흔한 꼴(…증후군·…질환·…장애, …증·…병)로 잡는다. 진단명은 입력에 있어도 막는다.
-    // 장애물, '…증하다' 동사(검증하는), '…병하다'(간병하는)는 진단명이 아니므로 뺀다
-    private static final Pattern DIAGNOSIS_LIKE = Pattern.compile(
-            "[가-힣]*(?:증후군|질환|장애(?!물))|[가-힣]+[증병](?![하해했되된])");
-    // DIAGNOSIS_LIKE 꼴이지만 진단명이 아닌 일반 단어. 입력 여부와 관계없이 이 단어로 끝나는 말만 예외로 둔다
-    private static final List<String> ORDINARY_WORDS = List.of(
-            "갈증", "궁금증", "싫증", "짜증", "검증", "인증", "입증", "논증", "보증");
+            "조울", "사이코패스", "소시오패스", "나르시시스트", "경계성",
+            "조현병", "불면증", "거식증", "폭식증", "공포증", "치매", "결벽증", "건강염려증", "의존증", "정신병");
+    // '화병'은 꽃병(花甁)이라는 뜻도 있어 부분 문자열로 막지 않고, 앓거나 겪는 말과 함께 쓸 때만 진단 표현으로 본다
+    private static final Pattern HWABYEONG = Pattern.compile("화병(?:을|이|에|으로)?\\s?(?:앓|겪|시달|다스리|걸리|걸린|걸렸)");
+    // 목록에 없는 진단명도 …증후군·…질환·…장애 꼴로 잡는다(장애물은 뺀다). 진단명은 입력에 있어도 막는다
+    private static final Pattern DIAGNOSIS_LIKE = Pattern.compile("[가-힣]*(?:증후군|질환|장애(?!물))");
     private static final List<String> ABSOLUTES = List.of(
             "항상", "언제나", "절대", "반드시", "무조건", "타고난", "천재", "완벽", "최고", "누구보다", "전문가");
     // 내용 비교에서 빼는 두 글자 조각: 문장 틀("나는", "사람")과 흔한 어미·조사 조합
@@ -100,8 +99,7 @@ public final class FirstSentencePolicy {
         String input = userInput == null ? "" : userInput;
         String lowerSentence = sentence.toLowerCase(Locale.ROOT);
         if (MBTI.matcher(sentence).find() || DIAGNOSES.stream().anyMatch(lowerSentence::contains)
-                || DIAGNOSIS_LIKE.matcher(body).results()
-                        .anyMatch(term -> ORDINARY_WORDS.stream().noneMatch(term.group()::endsWith))) {
+                || DIAGNOSIS_LIKE.matcher(body).find() || HWABYEONG.matcher(body).find()) {
             return Optional.of("LABEL_OR_DIAGNOSIS");
         }
         if (ABSOLUTES.stream().anyMatch(word -> sentence.contains(word) && !input.contains(word))) {

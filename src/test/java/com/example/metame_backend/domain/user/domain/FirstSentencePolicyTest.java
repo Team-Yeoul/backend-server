@@ -113,7 +113,8 @@ class FirstSentencePolicyTest {
             "\"  새로운 것을 빨리 이해합니다.  \"|나는 '새로운 것을 빨리 이해합니다'를 강점으로 꼽은 사람이다.", // 끝 마침표·공백 정리
             "3년째 매일 달리기|나는 '3년째 매일 달리기'를 강점으로 꼽은 사람이다.",          // 입력에 있는 숫자는 허용
             "#집중력!!|나는 '#집중력'을 강점으로 꼽은 사람이다.",                           // 특수문자는 그대로, 끝 느낌표만 정리
-            "Java|나는 'Java'을(를) 강점으로 꼽은 사람이다."                                  // 한글이 아니면 을(를)
+            "Java|나는 'Java'을(를) 강점으로 꼽은 사람이다.",                                 // 한글이 아니면 을(를)
+            "자격증 취득|나는 '자격증 취득'을 강점으로 꼽은 사람이다."                         // …증으로 끝나는 일반 명사
     })
     @DisplayName("대체 문장은 사용자가 쓴 강점을 고치지 않고 인용하며, 같은 계약을 통과한다")
     void fallbackQuotesStrengthAndPassesContract(String strength, String expected) {
@@ -166,7 +167,7 @@ class FirstSentencePolicyTest {
             "나는 섭식장애를 이겨내며 계획하는 사람이다.",
             "나는 양극성 장애와 함께 계획하는 사람이다."
     })
-    @DisplayName("[리뷰] 목록에 없는 진단명(…병·…증·…장애)이 입력에 없으면 막는다")
+    @DisplayName("[리뷰] 진단명(목록의 …병·…증, …장애 꼴)이 입력에 없으면 막는다")
     void unlistedDiagnosisNotInInput(String sentence) {
         assertThat(FirstSentencePolicy.violation(sentence, "주말마다 계획을 세운다")).contains("LABEL_OR_DIAGNOSIS");
     }
@@ -257,6 +258,72 @@ class FirstSentencePolicyTest {
     })
     @DisplayName("[리뷰] …증으로 끝나는 일반 단어(싫증, 검증)는 진단명으로 보지 않는다")
     void ordinaryJeungWordsPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
+
+    // ---- CodeRabbit 리뷰(PR #113, 0077d22) 재현 ----
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 자격증 취득을 준비하는 사람이다.|자격증 취득",
+            "나는 영수증 정리를 잘하는 사람이다.|영수증 정리를 잘한다",
+            "나는 꽃병을 만드는 사람이다.|꽃병을 만든다",
+            "나는 물병을 챙기는 사람이다.|물병을 챙긴다",
+            "나는 인증 절차를 꼼꼼히 챙기는 사람이다.|인증 절차를 꼼꼼히 챙긴다",
+            "나는 검증을 중시하며 계획하는 사람이다.|검증을 중시한다",
+            "나는 배움에 대한 갈증을 가진 사람이다.|새로운 걸 배울 때 갈증을 느낀다"
+    })
+    @DisplayName("[리뷰] …증·…병으로 끝나는 일반 명사(자격증, 영수증, 꽃병, 물병 등)는 진단명으로 보지 않는다")
+    void ordinaryNounsEndingLikeDiagnosesPass(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            // 기존 목록
+            "우울증", "불안장애", "공황장애", "ADHD", "자폐", "강박증", "성격장애", "발달장애", "조울증",
+            "번아웃 증후군", "만성 질환",
+            // 기존에 접미어 꼴로 막던 진단명 (명시 목록과 …장애 꼴로 유지)
+            "조현병", "불면증", "섭식장애", "양극성 장애", "거식증", "폭식증", "사회공포증", "치매"
+    })
+    @DisplayName("[리뷰] 진단명은 입력에 있어도 첫 문장에 쓰면 막는다")
+    void diagnosesAreRejectedEvenWhenInInput(String diagnosis) {
+        String input = diagnosis + "과 함께 매일 계획한다";
+
+        assertThat(FirstSentencePolicy.violation("나는 " + diagnosis + "과 함께 계획하는 사람이다.", input))
+                .contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @Test
+    @DisplayName("[한계] '…장애' 꼴은 진단명이 아닌 '서버 장애'도 막는다 (대체 문장으로 저장됨)")
+    void outageIsRejectedAsKnownLimitation() {
+        assertThat(FirstSentencePolicy.violation("나는 서버 장애를 빠르게 해결하는 사람이다.", "서버 장애를 빠르게 해결한다"))
+                .contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 결벽증이 있는 사람이다.|결벽증이 있어서 매일 정리한다",
+            "나는 건강염려증을 겪으며 계획하는 사람이다.|건강염려증을 겪으며 계획한다",
+            "나는 알코올 의존증을 이겨내는 사람이다.|알코올 의존증을 이겨내고 있다",
+            "나는 정신병을 앓으며 버티는 사람이다.|정신병을 앓으며 버틴다",
+            "나는 화병을 앓으며 버티는 사람이다.|화병을 앓으며 버틴다",
+            "나는 화병에 시달리며 계획하는 사람이다.|화병에 시달리며 계획한다",
+            "나는 화병을 다스리며 계획하는 사람이다.|화병을 다스리며 계획한다"
+    })
+    @DisplayName("[리뷰] 진단성 자기 규정(결벽증, 건강염려증, 의존증, 정신병, 화병)은 입력에 있어도 막는다")
+    void diagnosticSelfLabelsAreRejected(String sentence, String input) {
+        assertThat(FirstSentencePolicy.violation(sentence, input)).contains("LABEL_OR_DIAGNOSIS");
+    }
+
+    @ParameterizedTest(name = "{1} → {0}")
+    @CsvSource(delimiter = '|', value = {
+            "나는 화병에 꽃을 꽂는 사람이다.|화병에 꽃을 꽂는다",          // 화병(花甁) = 꽃병
+            "나는 화병을 만드는 사람이다.|도자기 화병을 만든다",
+            "나는 틱톡 영상을 만드는 사람이다.|틱톡 영상을 만든다"          // 짧은 말(틱)은 부분 문자열로 막지 않는다
+    })
+    @DisplayName("[리뷰] 일반 의미가 있는 짧은 말(꽃병 뜻의 화병, 틱)은 부분 문자열만으로 막지 않는다")
+    void shortWordsWithOrdinaryMeaningPass(String sentence, String input) {
         assertThat(FirstSentencePolicy.violation(sentence, input)).isEmpty();
     }
 }
