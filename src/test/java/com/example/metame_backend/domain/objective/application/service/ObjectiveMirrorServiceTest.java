@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -65,7 +66,8 @@ class ObjectiveMirrorServiceTest {
                 mirrorMonsterDetectionRepository,
                 userMonsterRepository,
                 objectiveAIPort,
-                dailyRecordRepository);
+                dailyRecordRepository,
+                TransactionOperations.withoutTransaction());
     }
 
     private DailyRecord savedRecord(UUID ownerId) {

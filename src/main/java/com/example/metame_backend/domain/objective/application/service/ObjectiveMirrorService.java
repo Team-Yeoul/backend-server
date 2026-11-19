@@ -22,10 +22,13 @@ import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,13 +47,20 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
     private final UserMonsterRepositoryPort userMonsterRepository;
     private final ObjectiveAIPort objectiveAIPort;
     private final DailyRecordRepositoryPort dailyRecordRepository;
+    private final TransactionOperations transactionOperations;
 
+    /**
+     * 1) 확인(짧은 읽기 트랜잭션): 기록이 이 사용자의 것인지
+     * 2) AI 분석(트랜잭션·커넥션 없음): 객관화 문장(Flow 또는 Claude)과 몬스터 태그
+     * 3) 저장(짧은 트랜잭션): 미러, 감지 결과, 도감
+     * AI 응답을 기다리는 동안 DB 커넥션을 잡지 않는다.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ObjectiveMirrorResponse createObjectiveMirror(UUID userId, CreateObjectiveMirrorRequest request) {
-        dailyRecordRepository.findById(request.recordId())
+        transactionOperations.executeWithoutResult(status -> dailyRecordRepository.findById(request.recordId())
                 .filter(record -> record.getUserId().equals(userId))
-                .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.DIARY_RECORD_NOT_FOUND)));
 
         ObjectiveAnalysisResult analysis = objectiveAIPort.analyze(request.originalEmotion());
         // 객관화 문장을 만들지 못했으면 원문이나 빈 값을 객관화 결과처럼 저장하지 않고 실패로 응답한다 (사용자가 다시 시도)
@@ -59,17 +69,26 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "객관화 문장을 만들지 못했습니다. 잠시 후 다시 시도해주세요.");
         }
 
+        ObjectiveMirrorResponse response;
+        try {
+            response = transactionOperations.execute(status -> save(userId, request, analysis));
+        } catch (DataIntegrityViolationException e) {
+            // 같은 사용자의 다른 요청이 같은 몬스터를 먼저 처음 잡아 도감 행(user_id, monster_id 유일)을 만들었다.
+            // 앞 시도는 통째로 롤백됐으므로 한 번만 다시 저장한다. 이번에는 그 행을 잠그고 개수를 올린다
+            response = transactionOperations.execute(status -> save(userId, request, analysis));
+        }
+        log.info("ObjectiveMirror created: userId={}, mirrorId={}", userId, response.mirror().mirrorId());
+        return response;
+    }
+
+    private ObjectiveMirrorResponse save(UUID userId, CreateObjectiveMirrorRequest request, ObjectiveAnalysisResult analysis) {
         ObjectiveMirror mirror = objectiveMirrorRepository.save(ObjectiveMirror.builder()
                 .userId(userId)
                 .recordId(request.recordId())
                 .originalEmotion(request.originalEmotion())
                 .objectiveFact(analysis.objectiveFact())
                 .build());
-
-        List<MirrorMonsterDetectionDto> unlockedMonsters = detectMonsters(userId, mirror, analysis.tagOccurrences());
-
-        log.info("ObjectiveMirror created: userId={}, mirrorId={}", userId, mirror.getMirrorId());
-        return ObjectiveMirrorResponse.of(mirror, unlockedMonsters);
+        return ObjectiveMirrorResponse.of(mirror, detectMonsters(userId, mirror, analysis.tagOccurrences()));
     }
 
     @Override
