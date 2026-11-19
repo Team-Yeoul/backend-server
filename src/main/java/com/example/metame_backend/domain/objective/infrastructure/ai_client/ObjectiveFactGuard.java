@@ -34,6 +34,8 @@ final class ObjectiveFactGuard {
     // 시간 표현과 글자가 겹치지만 시점이 아닌 말. 비교 전에 원문·생성 문장 모두에서 지운다
     // ('그제야/그제서야' = 그때서야). 조사가 붙은 날짜(그제도, 그제는)는 지우지 않는다
     private static final Pattern NOT_TIME = Pattern.compile("그제서?야");
+    // 같은 날을 뜻하는 표현은 비교 전에 한 형태로 맞춘다 (그저께 = 그제)
+    private static final Pattern DAY_BEFORE_YESTERDAY = Pattern.compile("그저께");
 
     private static final Pattern DIGITS = Pattern.compile("\\d+(?:[.,]\\d+)*");
     private static final Pattern LATIN_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9]+");
@@ -70,8 +72,7 @@ final class ObjectiveFactGuard {
             return Optional.of("judgmental");
         }
         String compactSource = compact(source);
-        if (containsNewTerm(NOT_TIME.matcher(compact(fact)).replaceAll(" "),
-                NOT_TIME.matcher(compactSource).replaceAll(" "), TIME_EXPRESSIONS)) {
+        if (containsNewTerm(timeText(compact(fact)), timeText(compactSource), TIME_EXPRESSIONS)) {
             return Optional.of("unknown_time");
         }
         Matcher quoted = QUOTED.matcher(fact);
@@ -113,6 +114,11 @@ final class ObjectiveFactGuard {
 
     private static boolean containsNewTerm(String fact, String source, List<String> terms) {
         return terms.stream().anyMatch(term -> fact.contains(term) && !source.contains(term));
+    }
+
+    // 시간 표현 비교용: '그제야'를 먼저 지운 뒤 '그저께'를 '그제'로 맞춘다
+    private static String timeText(String compacted) {
+        return DAY_BEFORE_YESTERDAY.matcher(NOT_TIME.matcher(compacted).replaceAll(" ")).replaceAll("그제");
     }
 
     private static Set<String> quantities(String text) {

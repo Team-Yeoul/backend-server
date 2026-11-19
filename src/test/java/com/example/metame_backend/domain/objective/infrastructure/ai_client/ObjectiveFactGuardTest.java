@@ -91,11 +91,27 @@ class ObjectiveFactGuardTest {
 
     @ParameterizedTest(name = "{0} → {1}")
     @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            // '그저께'와 '그제'는 같은 날(이틀 전)이다 (CodeRabbit #109)
+            "그저께 보고서를 작성했다.|사용자는 그제 보고서를 작성했습니다.",
+            "그제 보고서를 작성했다.|사용자는 그저께 보고서를 작성했습니다.",
+            "그저께도 작업했다.|사용자는 그제도 작업했다고 기록했습니다.",
+            "그제는 쉬었다.|사용자는 그저께는 쉬었다고 기록했습니다."
+    })
+    @DisplayName("같은 날을 뜻하는 '그저께'와 '그제'는 서로 바꿔 써도 통과한다")
+    void equivalentDateExpressionsPass(String original, String fact) {
+        assertThat(ObjectiveFactGuard.violation(original, fact)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
             "보고서를 작성했다.|사용자는 그제 보고서를 작성했다고 기록했습니다.",
             "작업했다.|사용자는 그제도 작업했다고 기록했습니다.",
             // 원문의 '그제야'는 날짜가 아니므로 '그제'라는 날짜를 덧붙이는 근거가 되지 않는다
             "그제야 이해했다.|사용자는 그제 보고서를 이해했다고 기록했습니다.",
-            "그제야 이해했다.|사용자는 어제 이해했다고 기록했습니다."
+            "그제야 이해했다.|사용자는 어제 이해했다고 기록했습니다.",
+            "보고서를 작성했다.|사용자는 그저께 보고서를 작성했다고 기록했습니다.",
+            "그제야 이해했다.|사용자는 그저께 이해했다고 기록했습니다.",
+            "그저께 보고서를 작성했다.|사용자는 어제 보고서를 작성했다고 기록했습니다."
     })
     @DisplayName("원문에 없는 실제 날짜 표현(조사가 붙은 꼴 포함)을 덧붙이면 계속 잡는다")
     void addedRealDateIsRejected(String original, String fact) {
