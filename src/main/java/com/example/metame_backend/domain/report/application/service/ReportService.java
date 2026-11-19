@@ -160,12 +160,13 @@ public class ReportService implements ReportUseCase {
         if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        // 날짜 필터는 KST 달력일 기준이다. 저장 시각(UTC)으로 바꾸고 종료일은 그날의 마지막 나노초까지 포함한다.
+        // 날짜 필터는 KST 달력일 기준이다. 저장 시각(UTC)으로 바꾸고, 종료일은 다음 날 0시를 제외 경계로 쓴다.
+        // 나노초 단위 빼기 대신 제외 경계를 쓰면 DB 정밀도와 무관하게 다음 날 리포트가 들어오지 않는다.
         LocalDateTime startAt = startDate != null ? KstTime.storedStartOfDay(startDate) : null;
-        LocalDateTime endAt = endDate != null
-                ? KstTime.storedStartOfDay(endDate.plusDays(1)).minusNanos(1)
+        LocalDateTime endExclusive = endDate != null
+                ? KstTime.storedStartOfDay(endDate.plusDays(1))
                 : null;
-        Page<Report> reportPage = reportRepository.findByFilters(userId, reportType, startAt, endAt, pageable);
+        Page<Report> reportPage = reportRepository.findByFilters(userId, reportType, startAt, endExclusive, pageable);
         return ReportListResponse.of(reportPage);
     }
 

@@ -27,7 +27,7 @@ public class FakeReportRepository implements ReportRepositoryPort {
                 .filter(r -> r.getUserId().equals(userId))
                 .filter(r -> reportType == null || r.getReportType() == reportType)
                 .filter(r -> startAt == null || !r.getCreatedAt().isBefore(startAt))
-                .filter(r -> endAt == null || !r.getCreatedAt().isAfter(endAt))
+                .filter(r -> endAt == null || r.getCreatedAt().isBefore(endAt))
                 .sorted(Comparator.comparing(Report::getCreatedAt).reversed())
                 .toList();
         return toPage(filtered, pageable);

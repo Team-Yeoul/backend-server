@@ -20,14 +20,14 @@ public interface ReportJpaRepository extends JpaRepository<ReportEntity, UUID> {
             WHERE r.userId = :userId
               AND (:reportType IS NULL OR r.reportType = :reportType)
               AND (CAST(:startAt AS timestamp) IS NULL OR r.createdAt >= :startAt)
-              AND (CAST(:endAt AS timestamp) IS NULL OR r.createdAt <= :endAt)
+              AND (CAST(:endExclusive AS timestamp) IS NULL OR r.createdAt < :endExclusive)
             ORDER BY r.createdAt DESC
             """)
     Page<ReportEntity> findByFilters(
             @Param("userId") UUID userId,
             @Param("reportType") ReportType reportType,
             @Param("startAt") LocalDateTime startAt,
-            @Param("endAt") LocalDateTime endAt,
+            @Param("endExclusive") LocalDateTime endExclusive,
             Pageable pageable);
 
     // 저장 시각은 UTC 로컬 시각이다. 호출부가 KST 하루의 경계를 UTC로 바꿔 [fromInclusive, toExclusive)를 넘긴다.
