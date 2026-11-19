@@ -233,6 +233,8 @@ class AuthServiceTest {
             given(jwtProvider.isRefreshToken(oldRefreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(oldRefreshToken)).willReturn(userId);
             // 저장된 토큰과 일치하면 원자적 교체가 성공한다(스크립트 반환값 1)
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn(oldRefreshToken);
             given(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any())).willReturn(1L);
             given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("newAccessToken");
             given(jwtProvider.generateRefreshToken(any())).willReturn("newRefreshToken");
@@ -277,8 +279,9 @@ class AuthServiceTest {
             given(jwtProvider.validateToken(refreshToken)).willReturn(true);
             given(jwtProvider.isRefreshToken(refreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(refreshToken)).willReturn(userId);
-            // 저장된 값이 다르면 교체가 일어나지 않는다(스크립트 반환값 0)
-            given(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any())).willReturn(0L);
+            // 저장된 값이 다르면 사용자 조회와 교체 모두 일어나지 않는다(비변경 확인에서 거절)
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn("differentToken");
 
             assertThatThrownBy(() -> authService.refreshToken(refreshToken))
                     .isInstanceOf(BusinessException.class)

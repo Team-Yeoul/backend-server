@@ -49,6 +49,11 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public Optional<User> findByEmailForUpdate(String email) {
+        return jpaUserRepository.findByEmailForUpdate(email).map(UserEntity::toDomain);
+    }
+
+    @Override
     public Optional<User> findByGoogleSub(String googleSub) {
         return jpaUserRepository.findByGoogleSubAndDeletedAtIsNull(googleSub).map(UserEntity::toDomain);
     }

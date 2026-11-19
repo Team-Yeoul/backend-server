@@ -27,6 +27,11 @@ public class FakeUserRepository implements UserRepositoryPort {
     }
 
     @Override
+    public Optional<User> findByEmailForUpdate(String email) {
+        return findByEmail(email);
+    }
+
+    @Override
     public Optional<User> findByGoogleSub(String googleSub) {
         return store.values().stream()
                 .filter(u -> !u.isDeleted() && googleSub.equals(u.getGoogleSub()))

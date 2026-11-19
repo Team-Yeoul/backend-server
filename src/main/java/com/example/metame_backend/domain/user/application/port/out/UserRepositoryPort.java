@@ -13,6 +13,9 @@ public interface UserRepositoryPort {
 
     Optional<User> findByEmail(String email);
 
+    /** 사용자 행을 잠그고 최신 상태로 읽는다. 비밀번호 로그인과 재설정이 같은 행으로 직렬화되도록 한다. 트랜잭션 안에서 호출한다. */
+    Optional<User> findByEmailForUpdate(String email);
+
     Optional<User> findByGoogleSub(String googleSub);
 
     boolean existsById(UUID userId);

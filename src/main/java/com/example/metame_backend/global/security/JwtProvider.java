@@ -48,6 +48,8 @@ public class JwtProvider {
         Date now = new Date();
         return Jwts.builder()
                 .subject(userId.toString())
+                // 같은 초에 같은 사용자에게 발급되어도 토큰이 서로 다르도록 고유 ID를 넣는다(회전 시 재사용 판별)
+                .id(UUID.randomUUID().toString())
                 .claim("type", "refresh")
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + refreshTokenExpiration))

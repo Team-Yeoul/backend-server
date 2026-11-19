@@ -110,7 +110,8 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
 
-        Optional<User> userOpt = userRepository.findByEmail(request.email());
+        // 행을 잠근 뒤 비밀번호를 확인하고 세션을 쓴다. 재설정이 같은 행을 잠그므로 두 흐름이 겹치지 않는다.
+        Optional<User> userOpt = userRepository.findByEmailForUpdate(request.email());
         if (userOpt.isEmpty() || !passwordEncoder.matches(request.password(), userOpt.get().getPasswordHash())) {
             recordLoginFailure(loginFailKey);
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
@@ -206,13 +207,22 @@ public class AuthService implements AuthUseCase {
         }
 
         UUID userId = jwtProvider.getUserIdFromToken(refreshToken);
+        String key = RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId;
 
+        // 1) 비변경 확인: 저장된 토큰이 아니면 사용자 조회 전에 거절한다
+        if (!refreshToken.equals(redisTemplate.opsForValue().get(key))) {
+            throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
+        // 2) 응답에 필요한 값을 모두 먼저 준비한다. 이 단계에서 실패해도 저장된 토큰은 그대로 남는다
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
         String newRefreshToken = jwtProvider.generateRefreshToken(userId);
 
-        // 검증과 교체를 한 번의 원자적 연산으로 한다. 재설정이 그 사이에 끼면 실패한다(회전 중 재설정 경합 방지).
+        // 3) 마지막에 원자적으로 교체한다. 그 사이에 재설정이나 다른 회전이 끼었다면 실패하고 아무것도 쓰지 않는다
         Long rotated = redisTemplate.execute(
                 ROTATE_REFRESH_TOKEN,
-                List.of(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId),
+                List.of(key),
                 refreshToken,
                 newRefreshToken,
                 String.valueOf(jwtProvider.getRefreshTokenExpiration())
@@ -220,10 +230,6 @@ public class AuthService implements AuthUseCase {
         if (rotated == null || rotated != 1L) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
 
         return AuthResponse.of(accessToken, newRefreshToken, user.getUserId(), user.getRole().name());
     }
@@ -275,7 +281,8 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
 
-        User user = userRepository.findByEmail(request.email())
+        // 로그인과 같은 행 잠금을 먼저 잡는다. 진행 중인 로그인은 끝날 때까지 기다리고, 끝난 뒤에는 세션을 지운다.
+        User user = userRepository.findByEmailForUpdate(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         userRepository.save(user.withPasswordHash(passwordEncoder.encode(request.newPassword())));
