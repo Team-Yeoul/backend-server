@@ -23,6 +23,7 @@ import com.example.metame_backend.global.security.RedisKeyConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,16 @@ public class AuthService implements AuthUseCase {
     private static final int PASSWORD_RESET_MAX_ATTEMPTS = 5;
     private static final long PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES = 10;
     private static final long PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS = 60;
+
+    /**
+     * 리프레시 토큰 회전을 원자적으로 수행한다. 저장된 값이 제출한 토큰과 같을 때만 새 토큰으로 바꾼다.
+     * 비밀번호 재설정이 먼저 키를 지웠거나 다른 요청이 먼저 회전했다면 1을 반환하지 않고 아무것도 쓰지 않는다.
+     */
+    private static final RedisScript<Long> ROTATE_REFRESH_TOKEN = RedisScript.of(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+                    + "redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) return 1 "
+                    + "else return 0 end",
+            Long.class);
 
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -196,23 +207,23 @@ public class AuthService implements AuthUseCase {
 
         UUID userId = jwtProvider.getUserIdFromToken(refreshToken);
 
-        String storedToken = redisTemplate.opsForValue().get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
-        if (storedToken == null || !storedToken.equals(refreshToken)) {
+        String newRefreshToken = jwtProvider.generateRefreshToken(userId);
+
+        // 검증과 교체를 한 번의 원자적 연산으로 한다. 재설정이 그 사이에 끼면 실패한다(회전 중 재설정 경합 방지).
+        Long rotated = redisTemplate.execute(
+                ROTATE_REFRESH_TOKEN,
+                List.of(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId),
+                refreshToken,
+                newRefreshToken,
+                String.valueOf(jwtProvider.getRefreshTokenExpiration())
+        );
+        if (rotated == null || rotated != 1L) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
-        String newRefreshToken = jwtProvider.generateRefreshToken(user.getUserId());
-
-        redisTemplate.opsForValue().set(
-                RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId(),
-                newRefreshToken,
-                jwtProvider.getRefreshTokenExpiration(),
-                TimeUnit.MILLISECONDS
-        );
 
         return AuthResponse.of(accessToken, newRefreshToken, user.getUserId(), user.getRole().name());
     }

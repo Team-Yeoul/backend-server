@@ -26,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.password.NoOpPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -230,8 +232,8 @@ class AuthServiceTest {
             given(jwtProvider.validateToken(oldRefreshToken)).willReturn(true);
             given(jwtProvider.isRefreshToken(oldRefreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(oldRefreshToken)).willReturn(userId);
-            given(redisTemplate.opsForValue()).willReturn(valueOperations);
-            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn(oldRefreshToken);
+            // 저장된 토큰과 일치하면 원자적 교체가 성공한다(스크립트 반환값 1)
+            given(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any())).willReturn(1L);
             given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("newAccessToken");
             given(jwtProvider.generateRefreshToken(any())).willReturn("newRefreshToken");
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
@@ -275,8 +277,8 @@ class AuthServiceTest {
             given(jwtProvider.validateToken(refreshToken)).willReturn(true);
             given(jwtProvider.isRefreshToken(refreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(refreshToken)).willReturn(userId);
-            given(redisTemplate.opsForValue()).willReturn(valueOperations);
-            given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn("differentToken");
+            // 저장된 값이 다르면 교체가 일어나지 않는다(스크립트 반환값 0)
+            given(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any())).willReturn(0L);
 
             assertThatThrownBy(() -> authService.refreshToken(refreshToken))
                     .isInstanceOf(BusinessException.class)
