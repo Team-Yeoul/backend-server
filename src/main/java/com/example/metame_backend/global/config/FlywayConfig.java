@@ -16,8 +16,10 @@ import javax.sql.DataSource;
 public class FlywayConfig {
 
     /**
-     * 이전에 실패한 마이그레이션(flyway_schema_history FAILED 항목)을
-     * repair()로 제거한 뒤 migrate()를 실행한다.
+     * 기동 시 migrate()만 실행한다.
+     * repair()는 기동 경로에서 호출하지 않는다. 실패한 마이그레이션 기록을 자동으로 지우면
+     * 깨진 스키마가 조용히 넘어갈 수 있으므로, 복구는 운영자가 수동으로 한다.
+     * validateOnMigrate로 이미 적용된 마이그레이션의 checksum이 바뀌었으면 기동을 실패시킨다.
      * spring.flyway.enabled=false로 Spring Boot 기본 Flyway 자동설정을 비활성화하고
      * 이 빈이 단독으로 Flyway를 제어한다.
      */
@@ -26,17 +28,17 @@ public class FlywayConfig {
             DataSource dataSource,
             @Value("${spring.flyway.locations:classpath:db/migration}") String[] locations,
             @Value("${spring.flyway.baseline-on-migrate:true}") boolean baselineOnMigrate,
-            @Value("${spring.flyway.baseline-version:0}") String baselineVersion) {
+            @Value("${spring.flyway.baseline-version:0}") String baselineVersion,
+            @Value("${spring.flyway.validate-on-migrate:true}") boolean validateOnMigrate) {
 
         Flyway flyway = Flyway.configure()
                 .dataSource(dataSource)
                 .locations(locations)
                 .baselineOnMigrate(baselineOnMigrate)
                 .baselineVersion(baselineVersion)
+                .validateOnMigrate(validateOnMigrate)
                 .load();
 
-        log.info("Flyway repair 실행 중 (실패한 마이그레이션 정리)...");
-        flyway.repair();
         log.info("Flyway migrate 실행 중...");
         flyway.migrate();
 

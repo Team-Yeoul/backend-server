@@ -36,6 +36,8 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     baseline-version: 0
+    # 적용된 마이그레이션의 checksum이 바뀌었으면 기동 실패 (repair는 기동 경로에서 호출하지 않음)
+    validate-on-migrate: true
 
   jackson:
     property-naming-strategy: SNAKE_CASE
@@ -62,6 +64,16 @@ jwt:
 server:
   port: ${PORT:${SERVER_PORT:8080}}
 
+management:
+  endpoints:
+    web:
+      # 외부 노출은 헬스체크(ALB가 /actuator/health 사용)만 허용한다. 관리 포트 분리는 인프라 작업이라 여기서 하지 않는다.
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 google:
   # 쉼표로 구분된 Google OAuth 클라이언트 ID (웹/iOS/Android). ID Token의 aud 검증에 사용한다. 비어 있으면 Google 로그인은 모두 거부된다.
   client-ids: ${GOOGLE_CLIENT_IDS:}
@@ -76,7 +88,7 @@ metame:
     base-url: ${METAME_ASSETS_BASE_URL:}
 
 # AI Provider Configuration
-# provider: openai (MVP 기본값) | stub (테스트/로컬 더미) | claude | bedrock
+# provider: openai (MVP 기본값) | stub (테스트/로컬 더미, 리포트 AI는 없음 - 리포트 생성 시 기동 가드가 실패) | claude | bedrock
 ai:
   provider: ${AI_PROVIDER:openai}
   # 기억 계층 임베딩: Bedrock Titan Text Embeddings V2, ai.bedrock.region과 같은 리전 (global 엔드포인트 미사용).
@@ -113,6 +125,11 @@ ai:
         alias-id: ${AI_BEDROCK_OBJECTIVE_MIRROR_FLOW_ALIAS_ID:WVMYD4YU9M}
     # 자격증명은 환경변수/IAM 역할(ECS 태스크 역할 권장) 등 AWS 기본 자격증명 체인을 사용 — API 키를 직접 관리하지 않음
     region: ${AWS_BEDROCK_REGION:ap-northeast-2}
+    # Bedrock SDK 타임아웃(초). api-call은 재시도를 포함한 전체 한도, api-call-attempt는 시도 한 번의 한도.
+    # AI 호출이 DB 트랜잭션 밖에서 실행되더라도 요청 스레드가 무기한 묶이지 않도록 한다.
+    timeout:
+      api-call-seconds: ${AI_BEDROCK_API_CALL_TIMEOUT_SECONDS:60}
+      api-call-attempt-seconds: ${AI_BEDROCK_API_CALL_ATTEMPT_TIMEOUT_SECONDS:30}
     # 분석용 모델 (Sonnet-5: 고정확도)
     model-id: ${AWS_BEDROCK_MODEL_ID:anthropic.claude-sonnet-5}
 

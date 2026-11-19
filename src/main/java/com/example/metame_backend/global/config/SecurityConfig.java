@@ -40,7 +40,8 @@ public class SecurityConfig {
             "/v1/auth/token/refresh",
             "/v1/auth/password-reset",
             "/v1/auth/password-reset/confirm",
-            "/actuator/**"
+            // 헬스체크만 공개한다. 나머지 actuator 경로는 아래에서 거부한다.
+            "/actuator/health"
     };
 
     @Bean
@@ -70,6 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/peer-feedback/{token}").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/v1/peer-feedback/{token}").permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers("/actuator/**").denyAll()
                         .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
