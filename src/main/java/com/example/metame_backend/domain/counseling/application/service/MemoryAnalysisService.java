@@ -358,8 +358,9 @@ public class MemoryAnalysisService {
             int prior = Math.toIntExact(store.countEvidenceInGroup(insight.insightId(), group));
             double weight = MemoryMath.evidenceWeight(USER_SOURCE_RELIABILITY, candidate.explicitness(),
                     MemoryMath.independenceFactor(prior));
+            // §27: 근거의 출처는 메시지 하나다(DB CHECK: 출처는 정확히 하나). 배치는 독립 그룹으로만 쓴다.
             store.saveEvidence(new InsightEvidence(UUID.randomUUID(), insight.insightId(), source.messageId(),
-                    batch.getBatchId(), candidate.polarity(), USER_SOURCE_RELIABILITY,
+                    null, candidate.polarity(), USER_SOURCE_RELIABILITY,
                     clamp01(candidate.explicitness()), group, weight, now, null));
 
             refreshInsight(insight, now, candidate.polarity() == EvidencePolarity.SUPPORT);

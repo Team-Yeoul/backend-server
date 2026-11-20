@@ -26,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.password.NoOpPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -230,8 +232,10 @@ class AuthServiceTest {
             given(jwtProvider.validateToken(oldRefreshToken)).willReturn(true);
             given(jwtProvider.isRefreshToken(oldRefreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(oldRefreshToken)).willReturn(userId);
+            // 저장된 토큰과 일치하면 원자적 교체가 성공한다(스크립트 반환값 1)
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
             given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn(oldRefreshToken);
+            given(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any())).willReturn(1L);
             given(jwtProvider.generateAccessToken(any(), anyString())).willReturn("newAccessToken");
             given(jwtProvider.generateRefreshToken(any())).willReturn("newRefreshToken");
             given(jwtProvider.getRefreshTokenExpiration()).willReturn(604800000L);
@@ -275,6 +279,7 @@ class AuthServiceTest {
             given(jwtProvider.validateToken(refreshToken)).willReturn(true);
             given(jwtProvider.isRefreshToken(refreshToken)).willReturn(true);
             given(jwtProvider.getUserIdFromToken(refreshToken)).willReturn(userId);
+            // 저장된 값이 다르면 사용자 조회와 교체 모두 일어나지 않는다(비변경 확인에서 거절)
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
             given(valueOperations.get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId)).willReturn("differentToken");
 
@@ -336,7 +341,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("올바른 OTP면 비밀번호를 변경하고 Redis 키를 삭제한다")
         void correctOtp_resetsPassword() {
-            savedUser("test@example.com", "oldPassword");
+            User user = savedUser("test@example.com", "oldPassword");
 
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
             given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
@@ -347,6 +352,20 @@ class AuthServiceTest {
             String newHash = userRepository.findByEmail("test@example.com").get().getPasswordHash();
             assertThat(passwordEncoder.matches("newPassword123!", newHash)).isTrue();
             verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+
+        @Test
+        @DisplayName("비밀번호 재설정에 성공하면 기존 Refresh Token을 삭제해 세션을 무효화한다")
+        void correctOtp_revokesRefreshToken() {
+            User user = savedUser("test@example.com", "oldPassword");
+
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+
+            authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!"));
+
+            verify(redisTemplate).delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId());
         }
 
         @Test
@@ -439,10 +458,29 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("같은 이메일의 기존 계정이 있으면 Google 계정을 연결한다")
-        void existingEmail_linksGoogleAccount() {
-            stubTokens();
+        @DisplayName("같은 이메일의 비밀번호 가입 계정이 있으면 자동 연결하지 않고 AUTH_GOOGLE_LINK_REJECTED로 거부한다")
+        void existingPasswordAccount_rejectsGoogleLink() {
+            // 사전 가입 공격 방어: 비밀번호 계정에는 Google 로그인을 연결하지 않는다 (토큰은 발급되지 않아야 함)
             User existing = savedUser("member@gmail.com", "password123");
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-3", "member@gmail.com", null));
+
+            assertThatThrownBy(() -> authService.googleLogin("idToken"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_GOOGLE_LINK_REJECTED));
+            User after = userRepository.findByEmail("member@gmail.com").orElseThrow();
+            assertThat(after.getUserId()).isEqualTo(existing.getUserId());
+            assertThat(after.getGoogleSub()).isNull();
+            assertThat(after.getPasswordHash()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("같은 이메일이라도 비밀번호가 없는 계정(Google 계정)이면 Google 계정을 연결한다")
+        void existingPasswordlessAccount_linksGoogleAccount() {
+            stubTokens();
+            User existing = userRepository.save(User.builder()
+                    .userId(UUID.randomUUID()).email("member@gmail.com").role(UserRole.USER).build());
             given(googleIdTokenVerifier.verify("idToken"))
                     .willReturn(new GoogleIdentity("google-sub-3", "member@gmail.com", null));
 

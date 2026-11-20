@@ -13,4 +13,6 @@ public interface BatchMessageJpaRepository extends JpaRepository<BatchMessageEnt
     long countByBatchId(UUID batchId);
 
     List<BatchMessageEntity> findByBatchIdOrderBySequenceNoAsc(UUID batchId);
+
+    boolean existsByMessageId(UUID messageId);
 }

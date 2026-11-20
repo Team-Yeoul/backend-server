@@ -201,4 +201,76 @@ class MemoryBatchServiceTest {
             verify(batches, never()).addMessage(any(), any(), org.mockito.ArgumentMatchers.anyInt());
         }
     }
+
+    @Nested
+    class Idempotency {
+
+        @Test
+        void duplicateDeliveryOfAnAssignedMessageIsIgnored() {
+            UUID messageId = UUID.randomUUID();
+            given(batches.isMessageAssigned(messageId)).willReturn(true);
+
+            service.assignMessage(sessionId, branchId, null, messageId, t0);
+
+            verify(batches, never()).findOpenBatch(any(), any());
+            verify(batches, never()).addMessage(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+            verify(batches, never()).save(any());
+        }
+    }
+
+    @Nested
+    class IdleClose {
+
+        final LocalDateTime now = t0.plusHours(3);
+
+        @Test
+        void staleOpenBatchIsClosedUsingTheSameGapAsAssignment() {
+            ChatBatch stale = openBatch(null, now.minusMinutes(31));
+            given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(stale));
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(stale));
+
+            int closed = service.closeIdleBatches(now);
+
+            assertThat(closed).isEqualTo(1);
+            ArgumentCaptor<ChatBatch> saved = ArgumentCaptor.forClass(ChatBatch.class);
+            verify(batches).save(saved.capture());
+            assertThat(saved.getValue().getStatus()).isEqualTo(ChatBatchStatus.CLOSED);
+            assertThat(saved.getValue().getBatchId()).isEqualTo(stale.getBatchId());
+        }
+
+        @Test
+        void batchThatGotActivityBeforeTheLockIsLeftOpen() {
+            ChatBatch stale = openBatch(null, now.minusMinutes(31));
+            ChatBatch freshlyTouched = openBatch(null, now.minusMinutes(2));
+            freshlyTouched = freshlyTouched.toBuilder().batchId(stale.getBatchId()).build();
+            given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(stale));
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(freshlyTouched));
+
+            assertThat(service.closeIdleBatches(now)).isZero();
+            verify(batches, never()).save(any());
+        }
+
+        @Test
+        void thirtyMinutesExactlyIsStillTheSameBatch() {
+            ChatBatch edge = openBatch(null, now.minusMinutes(30));
+            given(batches.findIdleOpenBatches(now.minusMinutes(30))).willReturn(java.util.List.of(edge));
+            given(batches.findByIdForUpdate(edge.getBatchId())).willReturn(Optional.of(edge));
+
+            assertThat(service.closeIdleBatches(now)).isZero();
+            verify(batches, never()).save(any());
+        }
+
+        @Test
+        void secondRunFindsNothingToCloseSoItIsIdempotent() {
+            ChatBatch stale = openBatch(null, now.minusMinutes(31));
+            given(batches.findIdleOpenBatches(now.minusMinutes(30)))
+                    .willReturn(java.util.List.of(stale))
+                    .willReturn(java.util.List.of());
+            given(batches.findByIdForUpdate(stale.getBatchId())).willReturn(Optional.of(stale));
+
+            assertThat(service.closeIdleBatches(now)).isEqualTo(1);
+            assertThat(service.closeIdleBatches(now)).isZero();
+            verify(batches, org.mockito.Mockito.times(1)).save(any());
+        }
+    }
 }

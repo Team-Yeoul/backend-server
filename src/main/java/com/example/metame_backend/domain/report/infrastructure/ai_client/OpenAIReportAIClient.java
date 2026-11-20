@@ -2,6 +2,8 @@ package com.example.metame_backend.domain.report.infrastructure.ai_client;
 
 import com.example.metame_backend.domain.report.application.port.out.ReportAIPort;
 import com.example.metame_backend.domain.report.domain.ReportType;
+import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,7 +34,6 @@ public class OpenAIReportAIClient implements ReportAIPort {
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
-    private final StubReportAIClient fallback;
     private final String model;
 
     public OpenAIReportAIClient(
@@ -42,7 +43,6 @@ public class OpenAIReportAIClient implements ReportAIPort {
     ) {
         this.model = model;
         this.objectMapper = objectMapper;
-        this.fallback = new StubReportAIClient();
         this.webClient = WebClient.builder()
                 .baseUrl(OPENAI_API_URL)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -59,6 +59,7 @@ public class OpenAIReportAIClient implements ReportAIPort {
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) {
+        // 실패는 그대로 전파한다. 대체 콘텐츠(stub)를 저장하면 같은 기간의 재생성이 막히므로 저장 단계까지 가지 않아야 한다.
         try {
             String raw = callOpenAI(buildSystemPrompt(), buildUserPrompt(
                     reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog));
@@ -67,9 +68,12 @@ public class OpenAIReportAIClient implements ReportAIPort {
                     new TypeReference<>() {}
             );
             return normalize(content, reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("OpenAI report generation failed. Falling back to stub report content: {}", e.getMessage());
-            return fallback.generateReportContent(reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
+            // 메시지에는 프롬프트나 응답 조각이 들어갈 수 있어 예외 종류만 남긴다
+            log.warn("OpenAI report generation failed: errorKind={}", e.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "리포트 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
     }
 
@@ -92,7 +96,12 @@ public class OpenAIReportAIClient implements ReportAIPort {
         if (response == null || response.choices() == null || response.choices().isEmpty()) {
             throw new IllegalStateException("OpenAI report response is empty");
         }
-        return response.choices().get(0).message().content();
+        Choice choice = response.choices().get(0);
+        // max_tokens에 걸려 JSON이 잘리면 파싱은 되더라도 내용이 불완전하므로 실패로 처리한다
+        if ("length".equals(choice.finishReason())) {
+            throw new IllegalStateException("OpenAI report response was truncated (finish_reason=length)");
+        }
+        return choice.message().content();
     }
 
     private Map<String, Object> normalize(

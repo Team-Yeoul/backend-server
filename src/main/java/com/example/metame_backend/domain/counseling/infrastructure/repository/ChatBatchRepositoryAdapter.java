@@ -6,6 +6,9 @@ import com.example.metame_backend.domain.counseling.domain.ChatBatch;
 import com.example.metame_backend.domain.counseling.domain.ChatBatchStatus;
 import com.example.metame_backend.domain.counseling.infrastructure.entity.BatchMessageEntity;
 import com.example.metame_backend.domain.counseling.infrastructure.entity.ChatBatchEntity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -20,6 +23,9 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     private final ChatBatchJpaRepository batchJpa;
     private final BatchMessageJpaRepository batchMessageJpa;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Override
     public ChatBatch save(ChatBatch batch) {
         return batchJpa.save(ChatBatchEntity.fromDomain(batch)).toDomain();
@@ -28,6 +34,15 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     @Override
     public Optional<ChatBatch> findById(UUID batchId) {
         return batchJpa.findById(batchId).map(ChatBatchEntity::toDomain);
+    }
+
+    @Override
+    public Optional<ChatBatch> findByIdForUpdate(UUID batchId) {
+        return batchJpa.findById(batchId).map(entity -> {
+            // 이미 영속성 컨텍스트에 있는 엔티티도 DB에서 다시 읽고 잠근다
+            entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+            return entity.toDomain();
+        });
     }
 
     @Override
@@ -52,6 +67,19 @@ public class ChatBatchRepositoryAdapter implements ChatBatchRepositoryPort {
     public List<UUID> findMessageIds(UUID batchId) {
         return batchMessageJpa.findByBatchIdOrderBySequenceNoAsc(batchId).stream()
                 .map(BatchMessageEntity::getMessageId)
+                .toList();
+    }
+
+    @Override
+    public boolean isMessageAssigned(UUID messageId) {
+        return batchMessageJpa.existsByMessageId(messageId);
+    }
+
+    @Override
+    public List<ChatBatch> findIdleOpenBatches(java.time.LocalDateTime lastActivityBefore) {
+        return batchJpa.findTop100ByStatusAndUpdatedAtBeforeOrderByUpdatedAtAsc(ChatBatchStatus.OPEN, lastActivityBefore)
+                .stream()
+                .map(ChatBatchEntity::toDomain)
                 .toList();
     }
 

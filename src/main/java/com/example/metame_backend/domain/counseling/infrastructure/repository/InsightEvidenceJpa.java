@@ -25,10 +25,11 @@ public interface InsightEvidenceJpa extends JpaRepository<InsightEvidenceEntity,
 
     List<InsightEvidenceEntity> findByInsightId(UUID insightId);
 
-    List<InsightEvidenceEntity> findByBatchId(UUID batchId);
+    // 분석 근거의 독립 그룹은 배치 ID다 (§29). batch_id는 쓰지 않는다(출처는 message_id 하나).
+    List<InsightEvidenceEntity> findByIndependenceGroupId(UUID batchId);
 
     @Query("select distinct b.sideThreadId from ChatBatchEntity b, InsightEvidenceEntity e "
-            + "where e.batchId = b.batchId and e.insightId = :insightId and b.sideThreadId is not null")
+            + "where e.independenceGroupId = b.batchId and e.insightId = :insightId and b.sideThreadId is not null")
     List<UUID> findSideThreadIdsOfInsight(@Param("insightId") UUID insightId);
 
     long countByInsightIdAndIndependenceGroupId(UUID insightId, UUID independenceGroupId);

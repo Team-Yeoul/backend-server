@@ -92,7 +92,8 @@ public class MemoryStoreAdapter implements MemoryStorePort {
 
     @Override
     public List<InsightEvidence> findEvidenceByBatch(UUID batchId) {
-        return evidences.findByBatchId(batchId).stream().map(MemoryStoreAdapter::toDomain).toList();
+        // 배치가 만든 근거는 독립 그룹(배치 ID)으로 찾는다. batch_id 컬럼은 쓰지 않는다.
+        return evidences.findByIndependenceGroupId(batchId).stream().map(MemoryStoreAdapter::toDomain).toList();
     }
 
     @Override

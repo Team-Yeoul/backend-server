@@ -11,13 +11,12 @@ import java.util.UUID;
 
 public interface ReportRepositoryPort {
     Page<Report> findByFilters(UUID userId, ReportType reportType, LocalDateTime startAt, LocalDateTime endAt, Pageable pageable);
-    boolean existsByUserIdAndCreatedAtDate(UUID userId, java.time.LocalDate date);
-    boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-            UUID userId,
-            ReportType reportType,
-            java.time.LocalDate periodStart,
-            java.time.LocalDate periodEnd
-    );
+    /** [fromInclusive, toExclusive) 구간(저장 시각 기준)에 생성된 리포트가 있는지 확인한다. */
+    boolean existsByUserIdAndCreatedAtBetween(UUID userId, LocalDateTime fromInclusive, LocalDateTime toExclusive);
+    /** DB 유니크 키(user, type, period_start)와 같은 기준의 중복 확인이다. */
+    boolean existsByUserIdAndReportTypeAndPeriodStart(UUID userId, ReportType reportType, java.time.LocalDate periodStart);
+    /** 같은 사용자의 리포트 생성을 직렬화하기 위해 사용자 행을 잠근다. 트랜잭션 안에서만 호출한다. */
+    void lockUserForReportGeneration(UUID userId);
     Report save(Report report);
     Optional<Report> findById(UUID reportId);
     Page<Report> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);

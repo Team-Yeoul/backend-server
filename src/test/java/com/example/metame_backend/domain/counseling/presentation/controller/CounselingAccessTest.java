@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {CounselingMessageController.class, CounselingSessionController.class})
-@Import({SecurityConfig.class, ChatMessageService.class, ChatSessionService.class, CounselingReplyService.class})
+@Import({SecurityConfig.class, ChatMessageService.class, ChatSessionService.class, CounselingReplyService.class, com.example.metame_backend.domain.counseling.application.service.CrisisGate.class})
 @TestPropertySource(properties = "spring.jackson.property-naming-strategy=SNAKE_CASE")
 class CounselingAccessTest {
 
@@ -195,7 +195,7 @@ class CounselingAccessTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"SYSTEM", "AI", "user"})
+    @ValueSource(strings = {"SYSTEM", "AI", "user", "ASSISTANT"})
     void rejectsInvalidRoleBeforeSaving(String role) throws Exception {
         mvc.perform(post(path).with(user(new CustomUserDetails(userId, "USER")))
                         .contentType(MediaType.APPLICATION_JSON).content(body(role)))

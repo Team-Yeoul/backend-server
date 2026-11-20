@@ -31,7 +31,7 @@ public interface MemoryStorePort {
     List<UUID> findBatchIdsByOccurrence(UUID occurrenceId);
     /** 주제의 출현들 (요약 재구성용, §39). */
     List<TopicOccurrence> findOccurrencesByTopic(UUID topicId);
-    /** 배치에서 만들어진 근거 (재계산용, §40). */
+    /** 배치가 만든 근거 (재계산용, §40). 분석 근거의 독립 그룹이 배치 ID다 (§29). */
     List<InsightEvidence> findEvidenceByBatch(UUID batchId);
     void deleteEvidence(UUID evidenceId);
     /** 배치가 연결된 출현 id들 (재계산용, §40). */

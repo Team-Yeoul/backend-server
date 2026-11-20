@@ -205,6 +205,22 @@ class MemoryAnalysisServiceTest {
             assertThat(insight.status()).isEqualTo(InsightStatus.ACTIVE);
         }
 
+        // DB CHECK(V32): 근거의 출처는 정확히 하나만 non-null이어야 한다. 분석 근거의 출처는 메시지다 (§27).
+        @Test
+        void analysisEvidenceHasExactlyOneSourceMessageAndTheBatchAsIndependenceGroup() {
+            ChatMessage m = message(sessionA, ChatRole.USER);
+            ChatBatch b = batch(sessionA, List.of(m));
+            run(b, List.of(input(0, m)), new AnalysisResult(List.of(),
+                    List.of(new InsightCandidate(InsightType.PREFERENCE, "아침형 사람", EvidencePolarity.SUPPORT, 0.8, 0)),
+                    List.of()));
+
+            InsightEvidence evidence = store.evidence.get(0);
+            assertThat(evidence.messageId()).isEqualTo(m.getMessageId());
+            assertThat(evidence.batchId()).isNull();
+            assertThat(evidence.userStatementKind()).isNull();
+            assertThat(evidence.independenceGroupId()).isEqualTo(b.getBatchId());
+        }
+
         @Test
         void assistantMessageNeverBecomesEvidence() {
             ChatMessage assistant = message(sessionA, ChatRole.ASSISTANT);
@@ -776,7 +792,8 @@ class MemoryAnalysisServiceTest {
 
             assertThat(store.insights).hasSize(1);
             assertThat(store.evidence).hasSize(1);
-            assertThat(store.evidence.get(0).batchId()).isEqualTo(second.getBatchId());
+            assertThat(store.evidence.get(0).independenceGroupId()).isEqualTo(second.getBatchId());
+            assertThat(store.evidence.get(0).messageId()).isEqualTo(m2.getMessageId());
         }
 
         @Test
@@ -819,7 +836,7 @@ class MemoryAnalysisServiceTest {
             occurrenceBatchLinks.computeIfAbsent(occurrenceId, k -> new HashSet<>()).add(batchId);
         }
         @Override public List<InsightEvidence> findEvidenceByBatch(UUID batchId) {
-            return evidence.stream().filter(e -> batchId.equals(e.batchId())).toList();
+            return evidence.stream().filter(e -> batchId.equals(e.independenceGroupId())).toList();
         }
         @Override public void deleteEvidence(UUID evidenceId) { evidence.removeIf(e -> e.evidenceId().equals(evidenceId)); }
         @Override public List<UUID> findOccurrenceIdsByBatch(UUID batchId) {

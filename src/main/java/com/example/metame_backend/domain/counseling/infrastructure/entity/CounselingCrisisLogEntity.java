@@ -22,7 +22,8 @@ public class CounselingCrisisLogEntity {
     @Column(name = "log_id", columnDefinition = "uuid")
     private UUID logId;
 
-    @Column(name = "user_id", nullable = false, columnDefinition = "uuid")
+    // 계정 탈퇴 후 익명화되면 NULL이 된다 (V37: ON DELETE SET NULL, 위기 기록은 보존)
+    @Column(name = "user_id", nullable = true, columnDefinition = "uuid")
     private UUID userId;
 
     @Column(name = "detected_keyword", nullable = false, length = 255)

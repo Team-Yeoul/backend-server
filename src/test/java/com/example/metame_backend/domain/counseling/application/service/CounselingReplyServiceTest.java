@@ -54,7 +54,8 @@ class CounselingReplyServiceTest {
     void setup() {
         org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), any(), anyInt()))
                 .thenReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()));
-        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories, traces, crisisLogs, "bedrock", "model");
+        service = new CounselingReplyService(chatMessages, chatBranches, counselingAI, userStyles, memories, traces,
+                new CrisisGate(crisisLogs), "bedrock", "model");
     }
 
     @Test

@@ -41,6 +41,11 @@ public class FakeDailyQuestionRepository implements DailyQuestionRepositoryPort 
     }
 
     @Override
+    public Optional<DailyQuestion> findByIdForUpdate(UUID questionId) {
+        return findById(questionId);
+    }
+
+    @Override
     public List<DailyQuestion> findByRecordId(UUID recordId) {
         return store.values().stream()
                 .filter(question -> question.getRecordId().equals(recordId))

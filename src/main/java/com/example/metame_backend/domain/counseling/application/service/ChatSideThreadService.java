@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // AI 호출이 DB 커넥션을 붙잡지 않도록 sendUserMessage는 트랜잭션을 열지 않는다. 저장은 ChatMessageService가 각각 처리한다.
@@ -39,6 +40,7 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
     private final CounselingAIPort counselingAI;
     private final UserStylePort userStyles;
     private final MemoryRetrievalUseCase memories;
+    private final CrisisGate crisis;
 
     @Override
     @Transactional
@@ -78,6 +80,13 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
         ChatMessageResult userMessage = chatMessages.saveToThread(
                 userId, sessionId, branchId, sideThreadId, ChatRole.USER, content);
         try {
+            // 위기 감지 (§83): 입력에서 감지하면 모델을 부르지 않고 안전 응답을 저장한다
+            Optional<String> inputSafe = crisis.screenInput(userId, content);
+            if (inputSafe.isPresent()) {
+                ChatMessageResult safe = chatMessages.saveToThread(
+                        userId, sessionId, branchId, sideThreadId, ChatRole.ASSISTANT, inputSafe.get());
+                return new ReplyResult(userMessage, safe, ReplyStatus.CREATED);
+            }
             List<ChatMessageResult> context = chatMessages.listContextUntil(
                     userId, sessionId, branchId, thread.getAnchorMessageId());
             List<ChatMessageResult> threadHistory = chatMessages.listThreadMessages(userId, sessionId, sideThreadId);
@@ -90,8 +99,10 @@ public class ChatSideThreadService implements ChatSideThreadUseCase {
             if (reply == null || reply.isBlank()) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
             }
+            // 위기 감지 (§83): 모델 답변에서 감지하면 그 답변을 버리고 안전 응답으로 바꾼다
+            String finalReply = crisis.screenOutput(userId, reply.strip()).orElse(reply.strip());
             ChatMessageResult assistant = chatMessages.saveToThread(
-                    userId, sessionId, branchId, sideThreadId, ChatRole.ASSISTANT, reply.strip());
+                    userId, sessionId, branchId, sideThreadId, ChatRole.ASSISTANT, finalReply);
             return new ReplyResult(userMessage, assistant, ReplyStatus.CREATED);
         } catch (RuntimeException e) {
             log.error("Side thread AI reply failed: sessionId={}, sideThreadId={}", sessionId, sideThreadId, e);

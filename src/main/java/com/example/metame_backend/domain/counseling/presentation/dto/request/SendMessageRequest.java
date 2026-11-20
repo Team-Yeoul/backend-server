@@ -13,8 +13,9 @@ public record SendMessageRequest(
         @JsonAlias("branchId")
         UUID branchId,
 
+        // 공개 전송 API는 USER만 받는다. AI 답변은 서버가 생성해서만 저장한다 (명세 §91 불변 규칙 10: Assistant 발화를 사용자 성향 근거로 직접 쓰지 않는다)
         @NotBlank(message = "역할은 필수입니다")
-        @Pattern(regexp = "USER|ASSISTANT", message = "역할은 USER 또는 ASSISTANT여야 합니다")
+        @Pattern(regexp = "USER", message = "역할은 USER여야 합니다")
         String role,
 
         @NotBlank(message = "메시지 내용은 필수입니다")

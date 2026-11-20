@@ -162,6 +162,19 @@ class BedrockMemoryAnalyzerTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    // 모델 응답에는 사용자 발화가 들어 있을 수 있으므로 예외 메시지에 응답 내용이 들어가면 안 된다
+    @Test
+    void malformedJsonErrorMessageCarriesOnlyTheLengthNotTheResponseText() {
+        String secret = "사용자가 털어놓은 민감한 발화 내용";
+
+        assertThatThrownBy(() -> analyzer.parse(secret, 1))
+                .isInstanceOf(IllegalStateException.class)
+                .satisfies(e -> {
+                    assertThat(e.getMessage()).doesNotContain(secret);
+                    assertThat(e.getMessage()).contains("길이=" + secret.length());
+                });
+    }
+
     @Test
     void nonObjectJsonFails() {
         assertThatThrownBy(() -> analyzer.parse("[1,2,3]", 1)).isInstanceOf(IllegalStateException.class);

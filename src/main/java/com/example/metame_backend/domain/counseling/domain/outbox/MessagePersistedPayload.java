@@ -24,7 +24,7 @@ public record MessagePersistedPayload(UUID sessionId, UUID branchId, UUID sideTh
             return new MessagePersistedPayload(stored.sessionId(), stored.branchId(), stored.sideThreadId(),
                     LocalDateTime.parse(stored.createdAt()));
         } catch (Exception e) {
-            throw new IllegalStateException("아웃박스 payload 해석 실패: " + json, e);
+            throw new IllegalStateException("아웃박스 payload 해석 실패", e);
         }
     }
 

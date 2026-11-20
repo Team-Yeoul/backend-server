@@ -3,6 +3,8 @@ package com.example.metame_backend.domain.report.infrastructure.ai_client;
 import com.example.metame_backend.domain.report.application.port.out.ReportAIPort;
 import com.example.metame_backend.domain.report.domain.ReportType;
 import com.example.metame_backend.global.ai.BedrockClaudeClient;
+import com.example.metame_backend.global.exception.BusinessException;
+import com.example.metame_backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -22,12 +24,10 @@ public class BedrockReportAIClient implements ReportAIPort {
 
     private final BedrockClaudeClient bedrockClaudeClient;
     private final ObjectMapper objectMapper;
-    private final StubReportAIClient fallback;
 
     public BedrockReportAIClient(BedrockClaudeClient bedrockClaudeClient, ObjectMapper objectMapper) {
         this.bedrockClaudeClient = bedrockClaudeClient;
         this.objectMapper = objectMapper;
-        this.fallback = new StubReportAIClient();
     }
 
     @Override
@@ -38,6 +38,7 @@ public class BedrockReportAIClient implements ReportAIPort {
             Map<String, Object> periodSummaryComputed,
             Map<String, Object> objectiveCatalog
     ) {
+        // 실패는 그대로 전파한다. 대체 콘텐츠(stub)를 저장하면 같은 기간의 재생성이 막히므로 저장 단계까지 가지 않아야 한다.
         try {
             String prompt = buildSystemPrompt() + "\n\n" + buildUserPrompt(
                     reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
@@ -47,9 +48,11 @@ public class BedrockReportAIClient implements ReportAIPort {
                     new TypeReference<>() {}
             );
             return normalize(content, reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("Bedrock report generation failed. Falling back to stub report content: {}", e.getMessage());
-            return fallback.generateReportContent(reportType, periodStart, periodEnd, periodSummaryComputed, objectiveCatalog);
+            log.warn("Bedrock report generation failed: {}", e.getMessage());
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "리포트 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
     }
 

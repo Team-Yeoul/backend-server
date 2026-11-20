@@ -9,9 +9,11 @@ import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.transaction.annotation.Propagation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.util.UUID;
 
@@ -22,6 +24,7 @@ public class DiaryDraftService {
     private final DailyRecordUseCase dailyRecords;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     public DiaryDraft get(UUID userId) { return find(userId, false); }
 
@@ -38,13 +41,25 @@ public class DiaryDraftService {
         if (!repository.delete(userId, revision)) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
     }
 
-    @Transactional
+    /**
+     * 임시 저장본을 정식 기록으로 발행한다.
+     * 순서: (1) 읽기 검사 → (2) AI 분석(트랜잭션 밖) → (3) 짧은 트랜잭션에서 draft 행을 잠그고 revision을 다시 확인한 뒤
+     * 기록 저장과 draft 삭제를 함께 커밋한다. 그래서 호출자는 발행이 커밋된 뒤에 DRAFT_CONFLICT를 받지 않는다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DailyRecordDetailResponse publish(UUID userId, long revision) {
-        DiaryDraft draft = find(userId, true);
+        DiaryDraft draft = find(userId, false);
         if (draft.revision() != revision) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
-        var result = dailyRecords.createDailyRecord(userId, mapper.convertValue(draft.content(), CreateDailyRecordRequest.class));
-        delete(userId, revision);
-        return result;
+        CreateDailyRecordRequest content = mapper.convertValue(draft.content(), CreateDailyRecordRequest.class);
+        DailyRecordUseCase.PreparedDailyRecord prepared = dailyRecords.prepareDailyRecord(userId, content);
+
+        return transactionTemplate.execute(status -> {
+            DiaryDraft locked = find(userId, true);
+            if (locked.revision() != revision) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
+            DailyRecordDetailResponse result = dailyRecords.saveDailyRecord(userId, content, prepared);
+            if (!repository.delete(userId, revision)) throw new BusinessException(ErrorCode.DRAFT_CONFLICT);
+            return result;
+        });
     }
 
     private DiaryDraft find(UUID userId, boolean lock) {

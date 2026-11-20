@@ -130,9 +130,9 @@ class MemoryStoreAdapterTest {
         UserInsight i = insight("미룸");
         UUID batchGroup = UUID.randomUUID();
         UUID otherGroup = UUID.randomUUID();
-        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), batchGroup,
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), null,
                 EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.8, now, null));
-        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), batchGroup,
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), null,
                 EvidencePolarity.SUPPORT, 1.0, 0.8, batchGroup, 0.4, now, null));
 
         assertThat(store.countEvidenceInGroup(i.insightId(), batchGroup)).isEqualTo(2);
@@ -157,7 +157,7 @@ class MemoryStoreAdapterTest {
     void deletingAnInsightAlsoDeletesItsEvidence() {
         UserInsight i = insight("지울 기억");
         UUID group = UUID.randomUUID();
-        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), group,
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), UUID.randomUUID(), null,
                 EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now, null));
         UserInsight keep = insight("남는 기억");
 
@@ -178,7 +178,7 @@ class MemoryStoreAdapterTest {
         store.linkMessageTopic(message, topic.topicId(), 1.0);
         UserInsight mine = insight("내 기억");
         UUID group = UUID.randomUUID();
-        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), mine.insightId(), UUID.randomUUID(), group,
+        store.saveEvidence(new InsightEvidence(UUID.randomUUID(), mine.insightId(), UUID.randomUUID(), null,
                 EvidencePolarity.SUPPORT, 1.0, 0.8, group, 0.8, now, null));
 
         // 다른 사용자의 데이터
@@ -268,8 +268,9 @@ class MemoryStoreAdapterTest {
     void batchScopedDerivedDataCanBeFoundAndRemoved() {
         UserInsight i = insight("배치에서 온 기억");
         UUID batchId = UUID.randomUUID();
-        InsightEvidence fromBatch = store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(), null,
-                batchId, EvidencePolarity.SUPPORT, 1.0, 0.8, batchId, 0.8, now, null));
+        // 분석 근거: 출처는 메시지 하나, 배치는 독립 그룹(batch_id는 비운다)
+        InsightEvidence fromBatch = store.saveEvidence(new InsightEvidence(UUID.randomUUID(), i.insightId(),
+                UUID.randomUUID(), null, EvidencePolarity.SUPPORT, 1.0, 0.8, batchId, 0.8, now, null));
         assertThat(store.findEvidenceByBatch(batchId)).extracting(InsightEvidence::evidenceId)
                 .containsExactly(fromBatch.evidenceId());
 

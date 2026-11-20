@@ -8,6 +8,7 @@ import com.example.metame_backend.domain.counseling.application.port.in.GetChatS
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.TempChatUseCase.TempChatSaveMode;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.CrisisLogPort;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.application.port.out.TempChatStorePort;
 import com.example.metame_backend.domain.counseling.domain.ChatBranch;
@@ -16,6 +17,9 @@ import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSideThread;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
 import com.example.metame_backend.domain.counseling.domain.TempChatThread;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisAction;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisStage;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
@@ -67,6 +71,7 @@ class TempChatServiceTest {
     @Mock CounselingAIPort counselingAI;
     @Mock UserStylePort userStyles;
     @Mock MemoryRetrievalUseCase memories;
+    @Mock CrisisLogPort crisisLogs;
 
     final InMemoryTempChatStore store = new InMemoryTempChatStore();
     TempChatService service;
@@ -82,7 +87,8 @@ class TempChatServiceTest {
         lenient().when(tx.execute(any())).thenAnswer(inv -> inv.<TransactionCallback<Object>>getArgument(0).doInTransaction(null));
         org.mockito.BDDMockito.lenient().when(memories.search(any(), any(), anyInt()))
                 .thenReturn(new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()));
-        service = new TempChatService(store, getSession, chatMessages, chatBranches, sideThreads, counselingAI, userStyles, memories, tx);
+        service = new TempChatService(store, getSession, chatMessages, chatBranches, sideThreads, counselingAI, userStyles,
+                memories, new CrisisGate(crisisLogs), tx);
     }
 
     // ---------- start ----------
@@ -487,6 +493,41 @@ class TempChatServiceTest {
     }
 
     // ---------- helpers ----------
+
+    // ---------- 위기 감지 (§83) ----------
+
+    @Nested
+    class Crisis {
+
+        @Test
+        void inputCrisisNeverReachesTheModelAndKeepsTheSafetyReplyAsATurn() {
+            TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
+
+            var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "요즘 자해하고 싶어");
+
+            assertThat(reply.replyStatus()).isEqualTo(ReplyStatus.CREATED);
+            assertThat(reply.assistantTurn().content()).isEqualTo(CrisisResponses.SAFE_REPLY);
+            verify(counselingAI, never()).generateReply(any(), any(), any());
+            verify(crisisLogs).record(userId, "자해", CrisisStage.INPUT, CrisisAction.SAFE_RESPONSE);
+            assertThat(store.find(thread.tempChatId()).orElseThrow().turns())
+                    .extracting(TempChatThread.Turn::content)
+                    .containsExactly("요즘 자해하고 싶어", CrisisResponses.SAFE_REPLY);
+        }
+
+        @Test
+        void outputCrisisReplacesTheModelAnswerBeforeItIsStored() {
+            TempChatThread thread = service.start(userId, sessionId, branchId, anchorId);
+            given(counselingAI.generateReply(any(), any(), any())).willReturn("극단적 선택을 생각해 볼 수 있어요");
+
+            var reply = service.sendUserMessage(userId, sessionId, thread.tempChatId(), "힘들어요");
+
+            assertThat(reply.assistantTurn().content()).isEqualTo(CrisisResponses.SAFE_REPLY);
+            assertThat(store.find(thread.tempChatId()).orElseThrow().turns())
+                    .extracting(TempChatThread.Turn::content)
+                    .doesNotContain("극단적 선택을 생각해 볼 수 있어요");
+            verify(crisisLogs).record(userId, "극단적선택", CrisisStage.OUTPUT, CrisisAction.AI_BLOCKED);
+        }
+    }
 
     private void fillTurns(UUID tempChatId, int count) {
         List<TempChatThread.Turn> turns = new ArrayList<>();

@@ -64,8 +64,9 @@ public class OpenAICounselingAIClient implements CounselingAIPort {
             }
             return response.choices().get(0).message().content().trim();
         } catch (WebClientResponseException e) {
-            log.error("OpenAI counseling error: status={}, body={}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "OpenAI API 호출 실패: " + e.getStatusCode());
+            // 오류 본문에는 요청에 담긴 대화 내용이 되풀이될 수 있으므로 남기지 않는다. 상태 코드만 남긴다.
+            log.error("OpenAI counseling error: status={}", e.getStatusCode());
+            throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "OpenAI API 호출 실패");
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {

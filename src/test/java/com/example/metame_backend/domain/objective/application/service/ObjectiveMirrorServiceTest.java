@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ObjectiveMirrorService 단위 테스트")
@@ -65,7 +67,8 @@ class ObjectiveMirrorServiceTest {
                 mirrorMonsterDetectionRepository,
                 userMonsterRepository,
                 objectiveAIPort,
-                dailyRecordRepository);
+                dailyRecordRepository,
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
     }
 
     private DailyRecord savedRecord(UUID ownerId) {

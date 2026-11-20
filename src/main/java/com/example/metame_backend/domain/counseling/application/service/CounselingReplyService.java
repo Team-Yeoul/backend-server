@@ -6,12 +6,8 @@ import com.example.metame_backend.domain.counseling.application.port.in.Generate
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
 import com.example.metame_backend.domain.counseling.application.port.in.SendChatMessageUseCase;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
-import com.example.metame_backend.domain.counseling.application.port.out.CrisisLogPort;
 import com.example.metame_backend.domain.counseling.domain.analysis.QueryType;
-import com.example.metame_backend.domain.counseling.domain.crisis.CrisisAction;
-import com.example.metame_backend.domain.counseling.domain.crisis.CrisisDetector;
 import com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses;
-import com.example.metame_backend.domain.counseling.domain.crisis.CrisisStage;
 import com.example.metame_backend.domain.counseling.application.port.out.ResponseTraceStorePort;
 import com.example.metame_backend.domain.counseling.domain.trace.ResponseTrace;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
@@ -39,7 +35,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
     private final UserStylePort userStyles;
     private final MemoryRetrievalUseCase memories;
     private final ResponseTraceStorePort traces;
-    private final CrisisLogPort crisisLogs;
+    private final CrisisGate crisis;
     // 추적에 남길 모델 정보. 호출 기록(ai_model_runs)과 같은 설정을 읽는다.
     private final String provider;
     private final String modelId;
@@ -49,7 +45,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
     public CounselingReplyService(SendChatMessageUseCase chatMessages, ChatBranchUseCase chatBranches,
                                   CounselingAIPort counselingAI, UserStylePort userStyles,
                                   MemoryRetrievalUseCase memories, ResponseTraceStorePort traces,
-                                  CrisisLogPort crisisLogs,
+                                  CrisisGate crisis,
                                   @Value("${ai.provider:}") String provider,
                                   @Value("${ai.bedrock.model-id:}") String modelId) {
         this.chatMessages = chatMessages;
@@ -58,7 +54,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
         this.userStyles = userStyles;
         this.memories = memories;
         this.traces = traces;
-        this.crisisLogs = crisisLogs;
+        this.crisis = crisis;
         this.provider = provider;
         this.modelId = modelId;
     }
@@ -129,9 +125,7 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
     // 위기 감지 (§83): 입력에서 감지하면 모델을 부르지 않고 안전 응답을 보낸다. 모델 답변에서 감지하면 버린다.
     private Answer answer(UUID userId, List<CounselingAIPort.Turn> turns) {
         String latestUserText = turns.get(turns.size() - 1).content();
-        Optional<String> inputHit = CrisisDetector.detect(latestUserText);
-        if (inputHit.isPresent()) {
-            recordCrisis(userId, inputHit.get(), CrisisStage.INPUT, CrisisAction.SAFE_RESPONSE);
+        if (crisis.screenInput(userId, latestUserText).isPresent()) {
             return new Answer(CrisisResponses.SAFE_REPLY,
                     new MemoryRetrievalUseCase.RetrievalResult(QueryType.OPEN_CONVERSATION, List.of()), "crisis:input");
         }
@@ -143,21 +137,11 @@ public class CounselingReplyService implements GenerateCounselingReplyUseCase {
         if (reply == null || reply.isBlank()) {
             throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
         }
-        Optional<String> outputHit = CrisisDetector.detect(reply);
-        if (outputHit.isPresent()) {
-            recordCrisis(userId, outputHit.get(), CrisisStage.OUTPUT, CrisisAction.AI_BLOCKED);
-            return new Answer(CrisisResponses.SAFE_REPLY, recall, "crisis:output");
+        Optional<String> outputSafe = crisis.screenOutput(userId, reply);
+        if (outputSafe.isPresent()) {
+            return new Answer(outputSafe.get(), recall, "crisis:output");
         }
         return new Answer(reply.strip(), recall, "memories:" + recall.memories().size());
-    }
-
-    // 위기 기록은 부가 기록이다. 저장이 실패해도 안전 응답은 보낸다.
-    private void recordCrisis(UUID userId, String keyword, CrisisStage stage, CrisisAction action) {
-        try {
-            crisisLogs.record(userId, keyword, stage, action);
-        } catch (RuntimeException e) {
-            log.error("Crisis log save failed; safety reply still sent: stage={}", stage, e);
-        }
     }
 
     // 추적은 부가 기록이다. 저장이 실패해도 답변은 돌려준다.

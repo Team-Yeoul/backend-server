@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -43,6 +44,7 @@ public class TempChatService implements TempChatUseCase {
     private final CounselingAIPort counselingAI;
     private final UserStylePort userStyles;
     private final MemoryRetrievalUseCase memories;
+    private final CrisisGate crisis;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -77,6 +79,14 @@ public class TempChatService implements TempChatUseCase {
                     CounselingLimits.MAX_TURNS_PER_TEMP_CHAT, "임시 채팅 턴");
             TempChatThread.Turn userTurn = new TempChatThread.Turn(ChatRole.USER, content);
 
+            // 위기 감지 (§83): 입력에서 감지하면 모델을 부르지 않고 안전 응답을 턴으로 남긴다
+            Optional<String> inputSafe = crisis.screenInput(userId, content);
+            if (inputSafe.isPresent()) {
+                TempChatThread.Turn safeTurn = new TempChatThread.Turn(ChatRole.ASSISTANT, inputSafe.get());
+                store.save(thread.withTurns(List.of(userTurn, safeTurn)));
+                return new TempChatReply(userTurn, safeTurn, ReplyStatus.CREATED);
+            }
+
             // 문맥: 원래 브랜치의 anchor까지 + 임시 채팅 대화
             List<CounselingAIPort.Turn> history = new ArrayList<>();
             chatMessages.listContextUntil(userId, sessionId, thread.sourceBranchId(), thread.anchorMessageId())
@@ -91,7 +101,9 @@ public class TempChatService implements TempChatUseCase {
                 if (reply == null || reply.isBlank()) {
                     throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED, "AI 답변이 비어있습니다.");
                 }
-                TempChatThread.Turn assistantTurn = new TempChatThread.Turn(ChatRole.ASSISTANT, reply.strip());
+                // 위기 감지 (§83): 모델 답변에서 감지하면 그 답변을 버리고 안전 응답으로 바꾼다
+                String finalReply = crisis.screenOutput(userId, reply.strip()).orElse(reply.strip());
+                TempChatThread.Turn assistantTurn = new TempChatThread.Turn(ChatRole.ASSISTANT, finalReply);
                 store.save(thread.withTurns(List.of(userTurn, assistantTurn)));
                 return new TempChatReply(userTurn, assistantTurn, ReplyStatus.CREATED);
             } catch (RuntimeException e) {

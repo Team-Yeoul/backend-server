@@ -27,6 +27,11 @@ public class DailyQuestionRepositoryAdapter implements DailyQuestionRepositoryPo
     }
 
     @Override
+    public Optional<DailyQuestion> findByIdForUpdate(UUID questionId) {
+        return jpaDailyQuestionRepository.findForUpdate(questionId).map(DailyQuestionEntity::toDomain);
+    }
+
+    @Override
     public List<DailyQuestion> findByRecordId(UUID recordId) {
         return jpaDailyQuestionRepository.findByRecordId(recordId).stream()
                 .map(DailyQuestionEntity::toDomain)

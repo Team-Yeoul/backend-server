@@ -55,8 +55,8 @@ public class BedrockMemoryAnalyzer implements MemoryAnalyzerPort {
         try {
             root = objectMapper.readTree(stripCodeFence(raw));
         } catch (Exception e) {
-            String preview = raw == null ? "null" : raw.substring(0, Math.min(300, raw.length()));
-            throw new IllegalStateException("기억 분석 응답이 JSON이 아닙니다. 응답 앞부분: " + preview, e);
+            // 모델 응답에는 사용자 발화가 그대로 들어 있을 수 있으므로 예외 메시지에 넣지 않고 길이만 남긴다
+            throw new IllegalStateException("기억 분석 응답이 JSON이 아닙니다. 길이=" + lengthOf(raw), e);
         }
         if (root == null || !root.isObject()) {
             throw new IllegalStateException("기억 분석 응답의 최상위가 객체가 아닙니다.");
@@ -65,6 +65,11 @@ public class BedrockMemoryAnalyzer implements MemoryAnalyzerPort {
                 parseInsights(root.path("insights"), messageCount, messages),
                 parseRelations(root.path("relations")),
                 summaryOf(text(root, "summary")));
+    }
+
+    // 예외 메시지에는 응답 내용 대신 길이만 넣는다
+    static int lengthOf(String raw) {
+        return raw == null ? 0 : raw.length();
     }
 
     // 배치 요약은 길이를 제한한다. 긴 응답이 DB 열을 채우지 않도록 한다.

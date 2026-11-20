@@ -23,6 +23,7 @@ import com.example.metame_backend.global.security.RedisKeyConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,16 @@ public class AuthService implements AuthUseCase {
     private static final int PASSWORD_RESET_MAX_ATTEMPTS = 5;
     private static final long PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES = 10;
     private static final long PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS = 60;
+
+    /**
+     * 리프레시 토큰 회전을 원자적으로 수행한다. 저장된 값이 제출한 토큰과 같을 때만 새 토큰으로 바꾼다.
+     * 비밀번호 재설정이 먼저 키를 지웠거나 다른 요청이 먼저 회전했다면 1을 반환하지 않고 아무것도 쓰지 않는다.
+     */
+    private static final RedisScript<Long> ROTATE_REFRESH_TOKEN = RedisScript.of(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+                    + "redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) return 1 "
+                    + "else return 0 end",
+            Long.class);
 
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -99,7 +110,8 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
 
-        Optional<User> userOpt = userRepository.findByEmail(request.email());
+        // 행을 잠근 뒤 비밀번호를 확인하고 세션을 쓴다. 재설정이 같은 행을 잠그므로 두 흐름이 겹치지 않는다.
+        Optional<User> userOpt = userRepository.findByEmailForUpdate(request.email());
         if (userOpt.isEmpty() || !passwordEncoder.matches(request.password(), userOpt.get().getPasswordHash())) {
             recordLoginFailure(loginFailKey);
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
@@ -140,7 +152,13 @@ public class AuthService implements AuthUseCase {
     }
 
     private User linkGoogleAccount(User existing, String googleSub) {
-        // 이메일은 Google에서 인증된 값만 받으므로 같은 이메일의 기존 계정에 연결한다
+        // 이메일 가입은 이메일 인증을 하지 않으므로, 비밀번호로 만들어진 계정은 누군가 피해자 이메일로 미리 만들어 둔 계정일 수 있다.
+        // 이런 계정에 Google 로그인을 자동 연결하면 공격자가 계정을 통제하게 되므로 연결하지 않는다.
+        // 비밀번호가 없는 계정(Google로 만든 계정)만 같은 이메일로 연결한다.
+        if (existing.getPasswordHash() != null) {
+            log.warn("Google login rejected: email matches a password account userId={}", existing.getUserId());
+            throw new BusinessException(ErrorCode.AUTH_GOOGLE_LINK_REJECTED);
+        }
         log.info("Linking Google account to existing userId={}", existing.getUserId());
         return userRepository.save(existing.withGoogleSub(googleSub));
     }
@@ -189,24 +207,29 @@ public class AuthService implements AuthUseCase {
         }
 
         UUID userId = jwtProvider.getUserIdFromToken(refreshToken);
+        String key = RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId;
 
-        String storedToken = redisTemplate.opsForValue().get(RedisKeyConstants.REFRESH_TOKEN_PREFIX + userId);
-        if (storedToken == null || !storedToken.equals(refreshToken)) {
+        // 1) 비변경 확인: 저장된 토큰이 아니면 사용자 조회 전에 거절한다
+        if (!refreshToken.equals(redisTemplate.opsForValue().get(key))) {
             throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
         }
-
+        // 2) 응답에 필요한 값을 모두 먼저 준비한다. 이 단계에서 실패해도 저장된 토큰은 그대로 남는다
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-
         String accessToken = jwtProvider.generateAccessToken(user.getUserId(), user.getRole().name());
-        String newRefreshToken = jwtProvider.generateRefreshToken(user.getUserId());
+        String newRefreshToken = jwtProvider.generateRefreshToken(userId);
 
-        redisTemplate.opsForValue().set(
-                RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId(),
+        // 3) 마지막에 원자적으로 교체한다. 그 사이에 재설정이나 다른 회전이 끼었다면 실패하고 아무것도 쓰지 않는다
+        Long rotated = redisTemplate.execute(
+                ROTATE_REFRESH_TOKEN,
+                List.of(key),
+                refreshToken,
                 newRefreshToken,
-                jwtProvider.getRefreshTokenExpiration(),
-                TimeUnit.MILLISECONDS
+                String.valueOf(jwtProvider.getRefreshTokenExpiration())
         );
+        if (rotated == null || rotated != 1L) {
+            throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
 
         return AuthResponse.of(accessToken, newRefreshToken, user.getUserId(), user.getRole().name());
     }
@@ -258,12 +281,15 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
 
-        User user = userRepository.findByEmail(request.email())
+        // 로그인과 같은 행 잠금을 먼저 잡는다. 진행 중인 로그인은 끝날 때까지 기다리고, 끝난 뒤에는 세션을 지운다.
+        User user = userRepository.findByEmailForUpdate(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         userRepository.save(user.withPasswordHash(passwordEncoder.encode(request.newPassword())));
         redisTemplate.delete(otpKey);
         redisTemplate.delete(attemptKey);
+        // 비밀번호가 바뀌었으므로 기존 세션(Refresh Token)을 모두 무효화한다
+        redisTemplate.delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId());
 
         log.info("Password reset confirmed for userId={}", user.getUserId());
     }

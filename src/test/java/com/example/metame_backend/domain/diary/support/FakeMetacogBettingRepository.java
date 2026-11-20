@@ -36,6 +36,11 @@ public class FakeMetacogBettingRepository implements MetacogBettingRepositoryPor
     }
 
     @Override
+    public Optional<MetacogBetting> findByIdForUpdate(UUID bettingId) {
+        return findById(bettingId);
+    }
+
+    @Override
     public boolean existsByTriggerId(UUID triggerId) {
         return store.values().stream()
                 .anyMatch(betting -> betting.getTriggerId().equals(triggerId));

@@ -23,6 +23,7 @@ public enum ErrorCode {
     AUTH_PASSWORD_RESET_TOKEN_INVALID(400, "비밀번호 재설정 토큰이 잘못되었습니다."),
     AUTH_PASSWORD_RESET_TOKEN_EXPIRED(400, "비밀번호 재설정 토큰이 만료되었습니다."),
     AUTH_INVALID_GOOGLE_TOKEN(401, "유효하지 않은 Google 토큰입니다."),
+    AUTH_GOOGLE_LINK_REJECTED(409, "이미 이메일과 비밀번호로 가입된 계정이라 Google 계정을 자동으로 연결할 수 없습니다. 이메일로 로그인해 주세요."),
     // 보호된 API 인증 실패 사유 (AuthorizationFilter가 기록하고 AuthErrorResponses가 응답)
     AUTH_ACCESS_TOKEN_EXPIRED(401, "Access Token이 만료되었습니다."),
     AUTH_ACCESS_TOKEN_INVALID(401, "유효하지 않은 Access Token입니다."),
@@ -50,6 +51,8 @@ public enum ErrorCode {
     METACOG_TRIGGER_NOT_FOUND(404, "메타인지 트리거를 찾을 수 없습니다."),
     METACOG_BETTING_NOT_FOUND(404, "메타인지 베팅을 찾을 수 없습니다."),
     METACOG_TRIGGER_INVALID_STATUS(409, "예측 단계가 아닌 메타인지 트리거에는 결과를 입력할 수 없습니다."),
+    METACOG_BETTING_TRIGGER_NOT_PREDICTED(409, "예측 단계가 아닌 메타인지 트리거에는 베팅하거나 베팅 결과를 정산할 수 없습니다."),
+    METACOG_BETTING_ALREADY_SETTLED(409, "이미 정산된 메타인지 베팅입니다."),
     METACOG_PERIOD_INVALID(400, "조회 시작일은 종료일보다 늦을 수 없습니다."),
     METACOG_PERIOD_TOO_LONG(400, "조회 기간은 최대 365일까지 가능합니다."),
     METACOG_PAGE_INVALID(400, "페이지 번호는 0 이상이어야 합니다."),
@@ -61,6 +64,8 @@ public enum ErrorCode {
 
     // Report
     REPORT_ALREADY_EXISTS(409, "리포트가 이미 존재합니다."),
+    DAILY_QUESTION_CONFLICT(409, "답변을 저장하는 사이에 질문이 바뀌었습니다. 다시 시도해 주세요."),
+    REPORT_DAILY_LIMIT_EXCEEDED(429, "리포트는 하루에 한 번만 생성할 수 있습니다. 내일 다시 시도해 주세요."),
     REPORT_NOT_FOUND(404, "리포트를 찾을 수 없습니다."),
     QUEST_NOT_FOUND(404, "퀘스트를 찾을 수 없습니다."),
 

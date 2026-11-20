@@ -15,7 +15,9 @@ import com.example.metame_backend.domain.counseling.domain.ChatBranch;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSession;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -38,11 +40,13 @@ import static org.mockito.Mockito.verify;
  * 임베딩 모델과 벡터 저장소(pgvector)는 목으로 둔다. 벡터 SQL은 PostgreSQL에서만 확인 가능하다.
  */
 @DataJpaTest
+@org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
 @Import({ChatMessageService.class, MemoryBatchService.class, BatchEmbeddingWorker.class, OutboxPublisher.class,
         OutboxRepositoryAdapter.class, ChatMessageRepositoryAdapter.class, ChatBranchRepositoryAdapter.class,
         ChatSessionRepositoryAdapter.class, ChatBatchRepositoryAdapter.class})
 class MemoryBatchingIntegrationTest {
 
+    @Autowired JdbcTemplate jdbc;
     @Autowired ChatMessageService chatMessages;
     @Autowired MemoryBatchService memoryBatches;
     @Autowired BatchEmbeddingWorker worker;
@@ -58,6 +62,17 @@ class MemoryBatchingIntegrationTest {
     final UUID userId = UUID.randomUUID();
     UUID sessionId;
     UUID branchId;
+
+    // 트랜잭션 밖에서 실행되므로 테스트 간 데이터를 직접 지운다 (세션 삭제는 하위 행을 cascade로 지운다)
+    @AfterEach
+    void cleanup() {
+        // H2 전용: 테스트 DB의 외래 키 순서에 기대지 않고 관련 테이블을 모두 비운다
+        jdbc.execute("SET REFERENTIAL_INTEGRITY FALSE");
+        for (String table : List.of("outbox_events", "batch_messages", "ai_chat_batches", "ai_chat_sessions")) {
+            jdbc.update("DELETE FROM " + table);
+        }
+        jdbc.execute("SET REFERENTIAL_INTEGRITY TRUE");
+    }
 
     @BeforeEach
     void setup() {
@@ -194,5 +209,22 @@ class MemoryBatchingIntegrationTest {
         List<ChatBatch> pending = batches.findPendingClosed();
         assertThat(pending).hasSize(1);
         assertThat(messages.findBySideThreadId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void oneStreamLargerThanBatchSizeIsPublishedCompletelyInOneRun() {
+        // 한 스트림의 이벤트가 발행 한 번의 묶음 크기(50)를 넘어도, 한 번의 발행 실행에서 발생 순서대로 모두 처리된다
+        for (int i = 1; i <= 60; i++) {
+            chatMessages.sendMessage(userId, sessionId, branchId, ChatRole.USER, "메시지 " + i);
+        }
+
+        int published = publisher.publish();
+
+        assertThat(published).isEqualTo(60);
+        Integer pending = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM outbox_events WHERE published_at IS NULL AND failed_at IS NULL", Integer.class);
+        assertThat(pending).isZero();
+        Integer assigned = jdbc.queryForObject("SELECT COUNT(*) FROM batch_messages", Integer.class);
+        assertThat(assigned).isEqualTo(60);
     }
 }

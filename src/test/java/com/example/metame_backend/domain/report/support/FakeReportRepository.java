@@ -27,32 +27,32 @@ public class FakeReportRepository implements ReportRepositoryPort {
                 .filter(r -> r.getUserId().equals(userId))
                 .filter(r -> reportType == null || r.getReportType() == reportType)
                 .filter(r -> startAt == null || !r.getCreatedAt().isBefore(startAt))
-                .filter(r -> endAt == null || !r.getCreatedAt().isAfter(endAt))
+                .filter(r -> endAt == null || r.getCreatedAt().isBefore(endAt))
                 .sorted(Comparator.comparing(Report::getCreatedAt).reversed())
                 .toList();
         return toPage(filtered, pageable);
     }
 
     @Override
-    public boolean existsByUserIdAndCreatedAtDate(UUID userId, LocalDate date) {
+    public boolean existsByUserIdAndCreatedAtBetween(UUID userId, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
         return store.values().stream()
                 .anyMatch(r -> r.getUserId().equals(userId)
                         && r.getCreatedAt() != null
-                        && r.getCreatedAt().toLocalDate().equals(date));
+                        && !r.getCreatedAt().isBefore(fromInclusive)
+                        && r.getCreatedAt().isBefore(toExclusive));
     }
 
     @Override
-    public boolean existsByUserIdAndReportTypeAndPeriodStartAndPeriodEnd(
-            UUID userId,
-            ReportType reportType,
-            LocalDate periodStart,
-            LocalDate periodEnd
-    ) {
+    public boolean existsByUserIdAndReportTypeAndPeriodStart(UUID userId, ReportType reportType, LocalDate periodStart) {
         return store.values().stream()
                 .anyMatch(r -> r.getUserId().equals(userId)
                         && r.getReportType() == reportType
-                        && r.getPeriodStart().equals(periodStart)
-                        && r.getPeriodEnd().equals(periodEnd));
+                        && r.getPeriodStart().equals(periodStart));
+    }
+
+    // 단일 스레드 Fake이므로 잠금은 할 일이 없다. 잠금 호출 여부는 실제 어댑터 테스트에서 확인한다.
+    @Override
+    public void lockUserForReportGeneration(UUID userId) {
     }
 
     @Override

@@ -25,9 +25,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,6 +58,10 @@ class DailyRecordServiceTest {
 
     private final UUID userId = UUID.randomUUID();
 
+    // 2026-11-19 16:00 UTC = 2026-11-20 01:00 KST. UTC 날짜(11-19)와 KST 날짜(11-20)가 다른 순간이다.
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-19T16:00:00Z"), ZoneOffset.UTC);
+    private static final LocalDate KST_TODAY = LocalDate.of(2026, 11, 20);
+
     @BeforeEach
     void setUp() {
         dailyRecordRepository = new FakeDailyRecordRepository();
@@ -61,7 +71,9 @@ class DailyRecordServiceTest {
                 dailyQuestionRepository,
                 metacogTriggerRepository,
                 diaryAIPort,
-                metacognitionAnalysisService);
+                metacognitionAnalysisService,
+                CLOCK,
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
     }
 
     private DailyRecord savedRecord(UUID ownerId, LocalDateTime createdAt) {
@@ -87,7 +99,8 @@ class DailyRecordServiceTest {
         void success() {
             given(diaryAIPort.generateDailyQuestion(any(QuestionType.class), any()))
                     .willReturn("오늘의 질문");
-            given(metacognitionAnalysisService.analyzeAndSave(any(), any(), any(), any(), any()))
+            given(metacognitionAnalysisService.analyze(any())).willReturn(List.of());
+            given(metacognitionAnalysisService.replaceTags(any(), any(), any(), any(), any()))
                     .willReturn(MetacognitionSummary.empty());
             // 실제 JPA(GenerationType.UUID)는 save() 호출 시 전달된 엔티티에 직접 id를 채워준다 — mock에서도 동일하게 흉내
             given(dailyQuestionRepository.save(any())).willAnswer(invocation -> {
@@ -109,9 +122,45 @@ class DailyRecordServiceTest {
         }
 
         @Test
+        @DisplayName("기록 날짜는 KST 달력일로 저장된다 (UTC 날짜 11-19가 아니라 KST 11-20)")
+        void recordedDateUsesKst() {
+            given(diaryAIPort.generateDailyQuestion(any(QuestionType.class), any())).willReturn("질문");
+            given(metacognitionAnalysisService.analyze(any())).willReturn(List.of());
+            given(metacognitionAnalysisService.replaceTags(any(), any(), any(), any(), any()))
+                    .willReturn(MetacognitionSummary.empty());
+            given(dailyQuestionRepository.save(any())).willAnswer(invocation -> {
+                DailyQuestion saved = invocation.getArgument(0);
+                ReflectionTestUtils.setField(saved, "questionId", UUID.randomUUID());
+                return saved;
+            });
+
+            dailyRecordService.createDailyRecord(userId, createRequest("답변"));
+
+            assertThat(dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, KST_TODAY)).isTrue();
+            assertThat(dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, LocalDate.of(2026, 11, 19)))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("AI 분석이 실패하면 기록과 질문을 저장하지 않는다 (재시도 가능)")
+        void aiFailure_savesNothing() {
+            given(diaryAIPort.generateDailyQuestion(any(QuestionType.class), any())).willReturn("질문");
+            given(metacognitionAnalysisService.analyze(any()))
+                    .willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+
+            assertThatThrownBy(() -> dailyRecordService.createDailyRecord(userId, createRequest("답변")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.EXTERNAL_LLM_FAILED));
+            verify(dailyQuestionRepository, never()).save(any());
+            assertThat(dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, KST_TODAY)).isFalse();
+        }
+
+        @Test
         @DisplayName("오늘 기록이 이미 존재하면 DIARY_RECORD_ALREADY_EXISTS 예외가 발생한다")
         void alreadyExists_throwsException() {
-            savedRecord(userId, LocalDateTime.now());
+            // KST 2026-11-20 00:30 기록 = 오늘(KST) 기록
+            savedRecord(userId, LocalDateTime.of(2026, 11, 20, 0, 30));
 
             assertThatThrownBy(() -> dailyRecordService.createDailyRecord(userId, createRequest("답변")))
                     .isInstanceOf(BusinessException.class)
@@ -240,8 +289,10 @@ class DailyRecordServiceTest {
                     .depthScore(2)
                     .build();
             given(dailyQuestionRepository.findByRecordId(record.getRecordId())).willReturn(List.of(question));
+            given(dailyQuestionRepository.findByIdForUpdate(question.getQuestionId())).willReturn(java.util.Optional.of(question));
             given(dailyQuestionRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
-            given(metacognitionAnalysisService.analyzeAndSave(any(), any(), any(), any(), any()))
+            given(metacognitionAnalysisService.analyze("수정된 답변")).willReturn(List.of());
+            given(metacognitionAnalysisService.replaceTags(any(), any(), any(), any(), any()))
                     .willReturn(MetacognitionSummary.empty());
             given(metacognitionAnalysisService.getSourceSummary(any(), any()))
                     .willReturn(MetacognitionSummary.empty());
@@ -254,10 +305,35 @@ class DailyRecordServiceTest {
             assertThat(response.questions().get(0).userAnswer()).isEqualTo("수정된 답변");
             assertThat(response.questions().get(0).emotionTag()).isEqualTo("sad");
             verify(dailyQuestionRepository).save(any());
-            verify(metacognitionAnalysisService)
-                    .analyzeAndSave(userId, record.getRecordId(),
-                            com.example.metame_backend.domain.metacognition.domain.MetacognitionSourceType.DAILY_QUESTION,
-                            question.getQuestionId(), "수정된 답변");
+            verify(metacognitionAnalysisService).replaceTags(userId, record.getRecordId(),
+                    com.example.metame_backend.domain.metacognition.domain.MetacognitionSourceType.DAILY_QUESTION,
+                    question.getQuestionId(), List.of());
+        }
+
+        @Test
+        @DisplayName("AI 재분석이 실패하면 기존 답변을 갱신하지 않는다")
+        void aiFailure_keepsExistingAnswer() {
+            DailyRecord record = savedRecord(userId, LocalDateTime.now());
+            DailyQuestion question = DailyQuestion.builder()
+                    .questionId(UUID.randomUUID())
+                    .recordId(record.getRecordId())
+                    .questionType(QuestionType.TIME_CONTEXT)
+                    .questionText("질문")
+                    .answerType(AnswerType.TEXT)
+                    .userAnswer("이전 답변")
+                    .depthScore(2)
+                    .build();
+            given(dailyQuestionRepository.findByRecordId(record.getRecordId())).willReturn(List.of(question));
+            given(metacognitionAnalysisService.analyze("수정된 답변"))
+                    .willThrow(new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED));
+
+            UpdateDailyRecordRequest request = new UpdateDailyRecordRequest(
+                    AnswerType.TEXT, "수정된 답변", null, null, null, null, null);
+
+            assertThatThrownBy(() -> dailyRecordService.updateDailyRecord(userId, record.getRecordId(), request))
+                    .isInstanceOf(BusinessException.class);
+            verify(dailyQuestionRepository, never()).save(any());
+            verify(metacognitionAnalysisService, never()).replaceTags(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -272,8 +348,8 @@ class DailyRecordServiceTest {
                     dailyRecordService.updateDailyRecord(userId, record.getRecordId(), request);
 
             assertThat(response.questions()).isEmpty();
-            verify(metacognitionAnalysisService, org.mockito.Mockito.never())
-                    .analyzeAndSave(any(), any(), any(), any(), any());
+            verify(metacognitionAnalysisService, never()).analyze(any());
+            verify(metacognitionAnalysisService, never()).replaceTags(any(), any(), any(), any(), any());
         }
 
         @Test

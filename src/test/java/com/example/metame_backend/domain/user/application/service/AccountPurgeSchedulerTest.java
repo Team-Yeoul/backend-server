@@ -16,12 +16,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 @DisplayName("AccountPurgeScheduler 단위 테스트")
 class AccountPurgeSchedulerTest {
@@ -41,9 +44,14 @@ class AccountPurgeSchedulerTest {
         accuracyLogRepository = new FakeAccuracyLogRepository();
         nicknameRepository = new FakeNicknameRepository();
         scheduler = new AccountPurgeScheduler(
-                userRepository, userProfileRepository, accuracyLogRepository, nicknameRepository);
+                userRepository, userProfileRepository, accuracyLogRepository, nicknameRepository, transactionTemplate());
 
         userId = UUID.randomUUID();
+    }
+
+    // 단위 테스트에서는 실제 DB 트랜잭션이 없으므로 no-op 트랜잭션 매니저로 TransactionTemplate을 구성한다
+    private TransactionTemplate transactionTemplate() {
+        return new TransactionTemplate(mock(PlatformTransactionManager.class));
     }
 
     private User withdrawnUser(LocalDateTime deletedAt) {
@@ -64,6 +72,39 @@ class AccountPurgeSchedulerTest {
     @Nested
     @DisplayName("보관 기간이 지난 계정 완전 삭제")
     class PurgeDueAccounts {
+
+        @Test
+        @DisplayName("한 계정의 삭제가 실패해도 나머지 계정은 계속 삭제한다")
+        void oneFailure_doesNotStopBatch() {
+            UUID failingId = UUID.randomUUID();
+            UUID healthyId = UUID.randomUUID();
+            FakeUserRepository flakyRepository = new FakeUserRepository() {
+                @Override
+                public void purge(UUID id) {
+                    if (id.equals(failingId)) {
+                        throw new IllegalStateException("simulated failure");
+                    }
+                    super.purge(id);
+                }
+            };
+            flakyRepository.save(User.builder()
+                    .userId(failingId).email("fail_" + failingId + "@deleted.metame.local")
+                    .passwordHash("hash").role(UserRole.USER)
+                    .deletedAt(LocalDateTime.now().minusDays(121)).build());
+            flakyRepository.save(User.builder()
+                    .userId(healthyId).email("ok_" + healthyId + "@deleted.metame.local")
+                    .passwordHash("hash").role(UserRole.USER)
+                    .deletedAt(LocalDateTime.now().minusDays(121)).build());
+            AccountPurgeScheduler isolatedScheduler = new AccountPurgeScheduler(
+                    flakyRepository, userProfileRepository, accuracyLogRepository, nicknameRepository,
+                    transactionTemplate());
+
+            isolatedScheduler.purgeDueAccounts();
+
+            assertThat(flakyRepository.existsById(healthyId)).isFalse();
+            assertThat(flakyRepository.findAllDueForPurge(LocalDateTime.now().plusDays(1)))
+                    .extracting(User::getUserId).containsExactly(failingId);
+        }
 
         @Test
         @DisplayName("보관 기간이 지난 계정과 관련 데이터를 전부 삭제한다")

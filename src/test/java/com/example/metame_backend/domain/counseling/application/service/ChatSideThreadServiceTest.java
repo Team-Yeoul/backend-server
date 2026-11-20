@@ -7,12 +7,16 @@ import com.example.metame_backend.domain.counseling.application.port.in.SendChat
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSessionRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.ChatSideThreadRepositoryPort;
 import com.example.metame_backend.domain.counseling.application.port.out.CounselingAIPort;
+import com.example.metame_backend.domain.counseling.application.port.out.CrisisLogPort;
 import com.example.metame_backend.domain.counseling.application.port.out.UserStylePort;
 import com.example.metame_backend.domain.counseling.domain.ChatMessage;
 import com.example.metame_backend.domain.counseling.domain.ChatRole;
 import com.example.metame_backend.domain.counseling.domain.ChatSideThread;
 import com.example.metame_backend.domain.counseling.domain.ChatSession;
 import com.example.metame_backend.domain.counseling.domain.CounselingLimits;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisAction;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisResponses;
+import com.example.metame_backend.domain.counseling.domain.crisis.CrisisStage;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import com.example.metame_backend.domain.counseling.application.port.in.MemoryRetrievalUseCase;
@@ -51,6 +55,7 @@ class ChatSideThreadServiceTest {
     @Mock CounselingAIPort counselingAI;
     @Mock UserStylePort userStyles;
     @Mock MemoryRetrievalUseCase memories;
+    @Mock CrisisLogPort crisisLogs;
     ChatSideThreadService service;
 
     final UUID userId = UUID.randomUUID();
@@ -61,7 +66,8 @@ class ChatSideThreadServiceTest {
 
     @BeforeEach
     void setup() {
-        service = new ChatSideThreadService(sideThreads, sessions, getSession, chatMessages, counselingAI, userStyles, memories);
+        service = new ChatSideThreadService(sideThreads, sessions, getSession, chatMessages, counselingAI, userStyles,
+                memories, new CrisisGate(crisisLogs));
         lenient().when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session()));
         lenient().when(sideThreads.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(sideThreads.countByBranchId(branchId)).thenReturn(0L);
@@ -256,6 +262,47 @@ class ChatSideThreadServiceTest {
 
             assertError(() -> service.listMessages(userId, sessionId, threadId), ErrorCode.RESOURCE_NOT_FOUND);
             verify(chatMessages, never()).listThreadMessages(any(), any(), any());
+        }
+    }
+
+    @Nested
+    class Crisis {
+
+        @Test
+        void inputCrisisNeverReachesTheModelAndSavesTheSafetyReply() {
+            given(sideThreads.findById(threadId)).willReturn(Optional.of(thread()));
+            ChatMessageResult userMessage = result(ChatRole.USER, "요즘 죽고 싶어");
+            given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.USER, "요즘 죽고 싶어"))
+                    .willReturn(userMessage);
+            given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.ASSISTANT,
+                    CrisisResponses.SAFE_REPLY)).willReturn(result(ChatRole.ASSISTANT, CrisisResponses.SAFE_REPLY));
+
+            var reply = service.sendUserMessage(userId, sessionId, threadId, "요즘 죽고 싶어");
+
+            assertThat(reply.replyStatus()).isEqualTo(ReplyStatus.CREATED);
+            assertThat(reply.assistantMessage().content()).isEqualTo(CrisisResponses.SAFE_REPLY);
+            verify(counselingAI, never()).generateReply(any(), any(), any());
+            verify(crisisLogs).record(userId, "죽고싶", CrisisStage.INPUT, CrisisAction.SAFE_RESPONSE);
+        }
+
+        @Test
+        void outputCrisisReplacesTheModelAnswerAndIsLogged() {
+            given(sideThreads.findById(threadId)).willReturn(Optional.of(thread()));
+            ChatMessageResult userMessage = result(ChatRole.USER, "회사가 힘들어");
+            given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.USER, "회사가 힘들어"))
+                    .willReturn(userMessage);
+            given(chatMessages.listContextUntil(any(), any(), any(), any())).willReturn(List.of());
+            given(chatMessages.listThreadMessages(any(), any(), any())).willReturn(List.of(userMessage));
+            given(counselingAI.generateReply(any(), any(), any())).willReturn("자살을 생각해 볼 수도 있어요");
+            given(chatMessages.saveToThread(userId, sessionId, branchId, threadId, ChatRole.ASSISTANT,
+                    CrisisResponses.SAFE_REPLY)).willReturn(result(ChatRole.ASSISTANT, CrisisResponses.SAFE_REPLY));
+
+            var reply = service.sendUserMessage(userId, sessionId, threadId, "회사가 힘들어");
+
+            assertThat(reply.assistantMessage().content()).isEqualTo(CrisisResponses.SAFE_REPLY);
+            verify(chatMessages, never()).saveToThread(any(), any(), any(), any(), eq(ChatRole.ASSISTANT),
+                    eq("자살을 생각해 볼 수도 있어요"));
+            verify(crisisLogs).record(userId, "자살", CrisisStage.OUTPUT, CrisisAction.AI_BLOCKED);
         }
     }
 

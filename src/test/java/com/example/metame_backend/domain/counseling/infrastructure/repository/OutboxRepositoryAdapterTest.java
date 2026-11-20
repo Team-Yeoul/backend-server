@@ -26,11 +26,24 @@ class OutboxRepositoryAdapterTest {
         outbox.append(late);
         outbox.append(early);
 
-        assertThat(outbox.findUnpublished(10)).extracting(OutboxEvent::eventId)
+        assertThat(outbox.lockUnpublished(10)).extracting(OutboxEvent::eventId)
                 .containsExactly(early.eventId(), late.eventId());
 
         outbox.markPublished(early.eventId(), base.plusSeconds(6));
 
-        assertThat(outbox.findUnpublished(10)).extracting(OutboxEvent::eventId).containsExactly(late.eventId());
+        assertThat(outbox.lockUnpublished(10)).extracting(OutboxEvent::eventId).containsExactly(late.eventId());
+    }
+
+    @Test
+    void failuresAreCountedAndOnceTheLimitIsReachedTheEventLeavesThePendingList() {
+        LocalDateTime base = LocalDateTime.of(2026, 11, 9, 10, 0);
+        OutboxEvent broken = new OutboxEvent(UUID.randomUUID(), OutboxEvent.MESSAGE_PERSISTED, UUID.randomUUID(), "{}", base);
+        outbox.append(broken);
+
+        assertThat(outbox.recordFailure(broken.eventId(), "IllegalStateException", 2, base.plusSeconds(1))).isFalse();
+        assertThat(outbox.lockUnpublished(10)).extracting(OutboxEvent::eventId).containsExactly(broken.eventId());
+
+        assertThat(outbox.recordFailure(broken.eventId(), "IllegalStateException", 2, base.plusSeconds(2))).isTrue();
+        assertThat(outbox.lockUnpublished(10)).isEmpty();
     }
 }
