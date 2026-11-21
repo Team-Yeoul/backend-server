@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.counseling.infrastructure.entity;
 
+import jakarta.persistence.Column;
+import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -24,8 +26,8 @@ public class MessageTopicEntity {
     @Column(name = "topic_id", columnDefinition = "uuid")
     private UUID topicId;
 
-    @Column(name = "relevance_score")
-    private Double relevanceScore;
+    @Column(name = "relevance_score", precision = 5, scale = 4)
+    private BigDecimal relevanceScore;
 
     @Getter
     @NoArgsConstructor

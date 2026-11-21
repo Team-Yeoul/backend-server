@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.counseling.infrastructure.entity;
 
+import jakarta.persistence.Column;
+import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,7 +38,8 @@ public class TopicOccurrenceEntity {
     @Column(name = "local_summary", length = 4000)
     private String localSummary;
 
-    private Double confidence;
+    @Column(precision = 5, scale = 4)
+    private BigDecimal confidence;
 
     @Column(name = "first_observed_at")
     private LocalDateTime firstObservedAt;
