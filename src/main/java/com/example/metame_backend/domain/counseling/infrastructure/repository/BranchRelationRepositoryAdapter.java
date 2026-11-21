@@ -20,7 +20,7 @@ public class BranchRelationRepositoryAdapter implements BranchRelationStorePort 
     public void save(BranchRelation r) {
         relations.save(BranchRelationEntity.builder()
                 .relationId(r.relationId()).sessionId(r.sessionId()).branchAId(r.branchAId()).branchBId(r.branchBId())
-                .topicId(r.topicId()).relationType(r.type().name()).confidence(r.confidence())
+                .topicId(r.topicId()).relationType(r.type().name()).confidence(ScoreValues.toBigDecimal(r.confidence()))
                 .relationSummary(r.summary()).analysisVersion(r.analysisVersion()).createdAt(r.createdAt()).build());
     }
 
@@ -28,7 +28,7 @@ public class BranchRelationRepositoryAdapter implements BranchRelationStorePort 
     public List<BranchRelation> findBySession(UUID sessionId) {
         return relations.findBySessionId(sessionId).stream().map(e -> new BranchRelation(e.getRelationId(),
                 e.getSessionId(), e.getBranchAId(), e.getBranchBId(), e.getTopicId(),
-                BranchRelationType.valueOf(e.getRelationType()), e.getConfidence() == null ? 0 : e.getConfidence(),
+                BranchRelationType.valueOf(e.getRelationType()), ScoreValues.toDouble(e.getConfidence()),
                 e.getRelationSummary(), e.getAnalysisVersion(), e.getCreatedAt())).toList();
     }
 }

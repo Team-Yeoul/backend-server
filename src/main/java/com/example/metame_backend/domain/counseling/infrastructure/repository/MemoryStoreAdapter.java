@@ -137,7 +137,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     @Override
     public void linkMessageTopic(UUID messageId, UUID topicId, double relevance) {
         if (!messageTopics.existsById(new MessageTopicEntity.Id(messageId, topicId))) {
-            messageTopics.save(new MessageTopicEntity(messageId, topicId, relevance));
+            messageTopics.save(new MessageTopicEntity(messageId, topicId, ScoreValues.toBigDecimal(relevance)));
         }
     }
 
@@ -148,7 +148,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
                 .occurrenceId(occurrence.occurrenceId()).topicId(occurrence.topicId())
                 .sessionId(occurrence.sessionId()).branchId(occurrence.branchId())
                 .sideThreadId(occurrence.sideThreadId()).localSummary(occurrence.localSummary())
-                .confidence(occurrence.confidence()).firstObservedAt(occurrence.firstObservedAt())
+                .confidence(ScoreValues.toBigDecimal(occurrence.confidence())).firstObservedAt(occurrence.firstObservedAt())
                 .lastObservedAt(occurrence.lastObservedAt()).analysisVersion(occurrence.analysisVersion())
                 .createdAt(now).updatedAt(now).build());
         return occurrence;
@@ -156,7 +156,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
 
     @Override
     public void linkOccurrenceBatch(UUID occurrenceId, UUID batchId, double relevance) {
-        occurrenceBatches.save(new OccurrenceBatchEntity(occurrenceId, batchId, relevance));
+        occurrenceBatches.save(new OccurrenceBatchEntity(occurrenceId, batchId, ScoreValues.toBigDecimal(relevance)));
     }
 
     @Override
@@ -187,7 +187,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
         relations.save(TopicRelationEntity.builder()
                 .relationId(relation.relationId()).fromTopicId(relation.fromTopicId())
                 .toTopicId(relation.toTopicId()).relationType(relation.relationType())
-                .confidence(relation.confidence()).relationSummary(relation.relationSummary())
+                .confidence(ScoreValues.toBigDecimal(relation.confidence())).relationSummary(relation.relationSummary())
                 .analysisVersion(relation.analysisVersion()).createdAt(now).updatedAt(now).build());
         return relation;
     }
@@ -196,7 +196,7 @@ public class MemoryStoreAdapter implements MemoryStorePort {
     public UserInsight saveInsight(UserInsight insight) {
         insights.save(UserInsightEntity.builder()
                 .insightId(insight.insightId()).userId(insight.userId()).insightType(insight.insightType())
-                .content(insight.content()).confidence(insight.confidence()).stability(insight.stability())
+                .content(insight.content()).confidence(ScoreValues.toBigDecimal(insight.confidence())).stability(ScoreValues.toBigDecimal(insight.stability()))
                 .status(insight.status()).analysisVersion(insight.analysisVersion())
                 .firstObservedAt(insight.firstObservedAt()).lastReinforcedAt(insight.lastReinforcedAt())
                 .createdAt(insight.createdAt()).updatedAt(insight.updatedAt()).build());
@@ -218,8 +218,8 @@ public class MemoryStoreAdapter implements MemoryStorePort {
         evidences.save(InsightEvidenceEntity.builder()
                 .evidenceId(evidence.evidenceId()).insightId(evidence.insightId()).messageId(evidence.messageId())
                 .batchId(evidence.batchId()).polarity(evidence.polarity())
-                .sourceReliability(evidence.sourceReliability()).explicitness(evidence.explicitness())
-                .independenceGroupId(evidence.independenceGroupId()).weight(evidence.weight())
+                .sourceReliability(ScoreValues.toBigDecimal(evidence.sourceReliability())).explicitness(ScoreValues.toBigDecimal(evidence.explicitness()))
+                .independenceGroupId(evidence.independenceGroupId()).weight(ScoreValues.toBigDecimal(evidence.weight()))
                 .createdAt(evidence.createdAt()).userStatementKind(evidence.userStatementKind()).build());
         return evidence;
     }
@@ -279,24 +279,24 @@ public class MemoryStoreAdapter implements MemoryStorePort {
 
     static TopicRelation toDomain(TopicRelationEntity e) {
         return new TopicRelation(e.getRelationId(), e.getFromTopicId(), e.getToTopicId(), e.getRelationType(),
-                e.getConfidence(), e.getRelationSummary(), e.getAnalysisVersion(), e.getCreatedAt());
+                ScoreValues.toDouble(e.getConfidence()), e.getRelationSummary(), e.getAnalysisVersion(), e.getCreatedAt());
     }
 
     static UserInsight toDomain(UserInsightEntity e) {
         return new UserInsight(e.getInsightId(), e.getUserId(), e.getInsightType(), e.getContent(),
-                e.getConfidence(), e.getStability(), e.getStatus(), e.getAnalysisVersion(),
+                ScoreValues.toDouble(e.getConfidence()), ScoreValues.toDouble(e.getStability()), e.getStatus(), e.getAnalysisVersion(),
                 e.getFirstObservedAt(), e.getLastReinforcedAt(), e.getCreatedAt(), e.getUpdatedAt());
     }
 
     static TopicOccurrence toDomain(TopicOccurrenceEntity e) {
         return new TopicOccurrence(e.getOccurrenceId(), e.getTopicId(), e.getSessionId(), e.getBranchId(),
-                e.getSideThreadId(), e.getLocalSummary(), e.getConfidence() == null ? 0 : e.getConfidence(),
+                e.getSideThreadId(), e.getLocalSummary(), ScoreValues.toDouble(e.getConfidence()),
                 e.getFirstObservedAt(), e.getLastObservedAt(), e.getAnalysisVersion());
     }
 
     static InsightEvidence toDomain(InsightEvidenceEntity e) {
         return new InsightEvidence(e.getEvidenceId(), e.getInsightId(), e.getMessageId(), e.getBatchId(),
-                e.getPolarity(), e.getSourceReliability(), e.getExplicitness(), e.getIndependenceGroupId(),
-                e.getWeight(), e.getCreatedAt(), e.getUserStatementKind());
+                e.getPolarity(), ScoreValues.toDouble(e.getSourceReliability()), ScoreValues.toDouble(e.getExplicitness()), e.getIndependenceGroupId(),
+                ScoreValues.toDouble(e.getWeight()), e.getCreatedAt(), e.getUserStatementKind());
     }
 }

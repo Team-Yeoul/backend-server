@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.counseling.infrastructure.entity;
 
+import jakarta.persistence.Column;
+import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,9 +38,11 @@ public class UserInsightEntity {
     @Column(nullable = false, length = 4000)
     private String content;
 
-    private Double confidence;
+    @Column(precision = 5, scale = 4)
+    private BigDecimal confidence;
 
-    private Double stability;
+    @Column(precision = 5, scale = 4)
+    private BigDecimal stability;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

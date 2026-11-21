@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.counseling.infrastructure.entity;
 
+import jakarta.persistence.Column;
+import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -41,15 +43,17 @@ public class InsightEvidenceEntity {
     @Column(nullable = false, length = 20)
     private EvidencePolarity polarity;
 
-    @Column(name = "source_reliability")
-    private Double sourceReliability;
+    @Column(name = "source_reliability", precision = 5, scale = 4)
+    private BigDecimal sourceReliability;
 
-    private Double explicitness;
+    @Column(precision = 5, scale = 4)
+    private BigDecimal explicitness;
 
     @Column(name = "independence_group_id", columnDefinition = "uuid")
     private UUID independenceGroupId;
 
-    private Double weight;
+    @Column(precision = 7, scale = 4)
+    private BigDecimal weight;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
