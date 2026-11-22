@@ -27,6 +27,11 @@ public class FakeUserRepository implements UserRepositoryPort {
     }
 
     @Override
+    public Optional<User> findByIdForUpdate(UUID userId) {
+        return findById(userId);
+    }
+
+    @Override
     public Optional<User> findByEmailForUpdate(String email) {
         return findByEmail(email);
     }

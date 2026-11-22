@@ -329,7 +329,8 @@ class UserServiceTest {
             var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
             var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
                     consentRepository, notificationSettingsRepository, userId -> { },
-                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort());
+                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort(),
+                    new com.example.metame_backend.domain.user.support.FakeUserRepository());
             userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
                     notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
             notificationSettingsRepository.save(com.example.metame_backend.domain.user.domain.NotificationSettings.defaultFor(userId)
@@ -356,7 +357,8 @@ class UserServiceTest {
             var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
             var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
                     consentRepository, notificationSettingsRepository, userId -> { },
-                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort());
+                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort(),
+                    new com.example.metame_backend.domain.user.support.FakeUserRepository());
             userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
                     notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
 

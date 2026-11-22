@@ -38,7 +38,7 @@ class SensitiveInfoConsentTest {
         consentRepository = new FakeConsentRepository();
         schedulePort = new FakeSensitiveDeletionSchedulePort();
         consentService = new ConsentService(consentRepository, new FakeNotificationSettingsRepository(),
-                erasedUsers::add, schedulePort);
+                erasedUsers::add, schedulePort, new com.example.metame_backend.domain.user.support.FakeUserRepository());
         // 가입 상태: 필수 동의 + 민감정보 동의
         consentService.recordSignupConsents(userId, List.of(
                 new ConsentAgreement(ConsentType.SERVICE, true),

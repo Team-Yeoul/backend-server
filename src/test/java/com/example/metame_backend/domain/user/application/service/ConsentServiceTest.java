@@ -36,7 +36,8 @@ class ConsentServiceTest {
         consentRepository = new FakeConsentRepository();
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
         consentService = new ConsentService(consentRepository, notificationSettingsRepository, erasedUsers::add,
-                new FakeSensitiveDeletionSchedulePort());
+                new FakeSensitiveDeletionSchedulePort(),
+                new com.example.metame_backend.domain.user.support.FakeUserRepository());
     }
 
     // 파기 호출 기록 (민감정보 파기 포트의 테스트 대역)

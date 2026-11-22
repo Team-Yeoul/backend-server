@@ -464,7 +464,8 @@ class AuthServiceTest {
             given(redisTemplate.opsForValue()).willReturn(valueOperations);
             given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
             given(valueOperations.increment(attemptKey)).willReturn(1L, 2L, 3L, 4L, 5L);
-            given(valueOperations.decrement(attemptKey)).willReturn(4L);
+            given(redisTemplate.execute(org.mockito.ArgumentMatchers.any(org.springframework.data.redis.core.script.RedisScript.class),
+                    org.mockito.ArgumentMatchers.anyList())).willReturn(4L);
 
             for (int i = 0; i < 4; i++) {
                 assertThatThrownBy(() -> authService.verifyPasswordResetCode(
@@ -475,7 +476,9 @@ class AuthServiceTest {
             authService.confirmPasswordReset(
                     new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!"));
 
-            verify(valueOperations, org.mockito.Mockito.times(2)).decrement(attemptKey);
+            verify(redisTemplate, org.mockito.Mockito.times(2)).execute(
+                    org.mockito.ArgumentMatchers.any(org.springframework.data.redis.core.script.RedisScript.class),
+                    org.mockito.ArgumentMatchers.anyList());
         }
     }
 

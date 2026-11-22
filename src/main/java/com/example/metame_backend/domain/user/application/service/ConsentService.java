@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.user.application.port.out.ConsentReposi
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.SensitiveDataErasurePort;
 import com.example.metame_backend.domain.user.application.port.out.SensitiveDeletionSchedulePort;
+import com.example.metame_backend.domain.user.application.port.out.UserRepositoryPort;
 import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import com.example.metame_backend.domain.user.domain.SensitiveDeletionMode;
@@ -47,6 +48,7 @@ public class ConsentService implements ConsentUseCase {
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
     private final SensitiveDataErasurePort sensitiveDataErasure;
     private final SensitiveDeletionSchedulePort deletionSchedulePort;
+    private final UserRepositoryPort userRepository;
 
     @Override
     public ConsentsResponse getMyConsents(UUID userId) {
@@ -193,9 +195,9 @@ public class ConsentService implements ConsentUseCase {
         }
     }
 
-    // 알림 설정 행은 가입 때 항상 만들어지므로 사용자별 잠금 지점으로 쓴다(PESSIMISTIC_WRITE). 삭제 예약 행은 없을 수 있어 잠글 수 없다.
+    // 사용자 행을 잠가 동의 변경과 파기 실행을 직렬화한다. 행은 계정마다 항상 있으므로 설정 행 유무와 무관하게 잠긴다.
     private void lockUserConsentState(UUID userId) {
-        notificationSettingsRepository.findByUserIdForUpdate(userId);
+        userRepository.findByIdForUpdate(userId);
     }
 
     // 동의하면 예약 삭제를 취소한다. 보관 중이던 데이터는 그대로 남는다.

@@ -58,6 +58,11 @@ public class AuthService implements AuthUseCase {
                     + "else return 0 end",
             Long.class);
 
+    /** 맞은 확인의 횟수 차감과, 0 이하가 되면 카운터 삭제를 한 번에 수행한다(동시 실패 증가와 경쟁하지 않도록). */
+    private static final RedisScript<Long> REFUND_RESET_ATTEMPT = RedisScript.of(
+            "local n = redis.call('DECR', KEYS[1]) if n <= 0 then redis.call('DEL', KEYS[1]) end return n",
+            Long.class);
+
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
@@ -309,10 +314,7 @@ public class AuthService implements AuthUseCase {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
         // 맞은 확인은 횟수에서 뺀다. 틀린 시도만 세고, confirm이 같은 코드로 한 번 더 확인해도 잠기지 않게 한다.
-        Long remaining = redisTemplate.opsForValue().decrement(attemptKey);
-        if (remaining != null && remaining <= 0) {
-            redisTemplate.delete(attemptKey);
-        }
+        redisTemplate.execute(REFUND_RESET_ATTEMPT, List.of(attemptKey));
     }
 
     private void recordLoginFailure(String loginFailKey) {
