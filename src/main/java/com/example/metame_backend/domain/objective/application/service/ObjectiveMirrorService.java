@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.objective.application.service;
 
+import com.example.metame_backend.domain.notification.application.port.in.NotificationUseCase;
+import com.example.metame_backend.domain.notification.domain.NotificationType;
 import com.example.metame_backend.domain.diary.application.port.out.DailyRecordRepositoryPort;
 import com.example.metame_backend.domain.objective.application.port.in.ObjectiveMirrorUseCase;
 import com.example.metame_backend.domain.objective.application.port.out.MirrorMonsterDetectionRepositoryPort;
@@ -47,6 +49,7 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
     private final ObjectiveAIPort objectiveAIPort;
     private final DailyRecordRepositoryPort dailyRecordRepository;
     private final TransactionTemplate transactionTemplate;
+    private final NotificationUseCase notificationUseCase;
 
     /**
      * 객관화 미러를 만든다. AI 분석은 트랜잭션 밖에서 먼저 수행하고, 미러 저장과 몬스터 판정만 한 트랜잭션에서 한다.
@@ -138,6 +141,10 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
                 existing == null ? 0 : existing.getMonsterCount(),
                 monster);
         userMonsterRepository.save(updated);
+        if (existing == null) {
+            notificationUseCase.record(userId, NotificationType.COGNI_FOUND,
+                    "새로운 코그니를 발견했어요", "객관화 기록에서 새 코그니가 나타났어요.", monster.getMonsterId().toString());
+        }
     }
 
     private MirrorMonster findMonster(UUID monsterId) {

@@ -21,6 +21,8 @@ public interface JpaUserNotificationSettingsRepository extends JpaRepository<Use
 
     Optional<UserNotificationSettingsEntity> findByUserId(UUID userId);
 
+    java.util.List<UserNotificationSettingsEntity> findAllByPushEnabledTrue();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from UserNotificationSettingsEntity s where s.userId = :userId")
     Optional<UserNotificationSettingsEntity> findForUpdateByUserId(@Param("userId") UUID userId);

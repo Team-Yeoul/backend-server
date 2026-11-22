@@ -19,4 +19,10 @@ public interface ConsentRepositoryPort {
 
     /** 현재 상태를 갱신하고 변경 이력을 한 건 추가한다. */
     void save(UserConsent consent);
+
+    /**
+     * 철회 상태(agreed=false)로 cutoff 이전에 변경된 이력과 현재 상태를 지운다.
+     * 현재 동의 중인 종류의 이력은 지우지 않는다. 지운 행 수를 돌려준다.
+     */
+    int purgeWithdrawnBefore(java.time.LocalDateTime cutoff);
 }

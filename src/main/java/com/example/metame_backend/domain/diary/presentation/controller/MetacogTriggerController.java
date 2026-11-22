@@ -46,6 +46,8 @@ public class MetacogTriggerController {
         return ResponseEntity.ok(response);
     }
 
+    // AI로 인사이트를 만드는 조회이므로 GET이라도 민감정보 동의를 확인한다
+    @SensitiveConsentRequired(reads = true)
     @GetMapping("/{triggerId}/report")
     public ResponseEntity<MetacogTriggerReportResponse> getMetacogTriggerReport(
             @PathVariable UUID triggerId,

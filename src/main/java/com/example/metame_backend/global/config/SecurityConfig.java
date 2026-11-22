@@ -39,6 +39,7 @@ public class SecurityConfig {
             "/v1/auth/google",
             "/v1/auth/token/refresh",
             "/v1/auth/password-reset",
+            "/v1/auth/password-reset/verify",
             "/v1/auth/password-reset/confirm",
             // 헬스체크만 공개한다. 나머지 actuator 경로는 아래에서 거부한다.
             "/actuator/health"

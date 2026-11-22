@@ -9,6 +9,7 @@ import com.example.metame_backend.domain.user.domain.User;
 import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetVerifyRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
@@ -408,6 +409,76 @@ class AuthServiceTest {
                             .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
 
             verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+    }
+
+    @Nested
+    @DisplayName("비밀번호 재설정 인증번호 확인")
+    class VerifyPasswordReset {
+
+        @Test
+        @DisplayName("맞는 인증번호면 통과하고, 코드를 사용 처리하지 않아 confirm에서 다시 쓸 수 있다")
+        void correctCode_passesWithoutConsumingOtp() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+
+            authService.verifyPasswordResetCode(new PasswordResetVerifyRequest("test@example.com", "123456"));
+
+            verify(redisTemplate, org.mockito.Mockito.never())
+                    .delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+
+        @Test
+        @DisplayName("틀린 인증번호면 AUTH_PASSWORD_RESET_TOKEN_INVALID")
+        void wrongCode_throws() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+
+            assertThatThrownBy(() -> authService.verifyPasswordResetCode(
+                    new PasswordResetVerifyRequest("test@example.com", "999999")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID));
+        }
+
+        @Test
+        @DisplayName("시도 횟수를 넘으면 인증번호를 무효화하고 TOO_MANY_REQUESTS")
+        void tooManyAttempts_invalidatesOtp() {
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.increment(RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + "test@example.com"))
+                    .willReturn(6L);
+
+            assertThatThrownBy(() -> authService.verifyPasswordResetCode(
+                    new PasswordResetVerifyRequest("test@example.com", "123456")))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
+            verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
+        }
+
+        @Test
+        @DisplayName("틀린 확인 4번 뒤의 맞는 확인은 횟수를 쓰지 않아, 같은 코드로 confirm이 통과한다")
+        void successfulChecksDoNotConsumeAttempts() {
+            savedUser("test@example.com", "oldPassword");
+            String attemptKey = RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + "test@example.com";
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+            given(valueOperations.increment(attemptKey)).willReturn(1L, 2L, 3L, 4L, 5L);
+            given(redisTemplate.execute(org.mockito.ArgumentMatchers.any(org.springframework.data.redis.core.script.RedisScript.class),
+                    org.mockito.ArgumentMatchers.anyList())).willReturn(4L);
+
+            for (int i = 0; i < 4; i++) {
+                assertThatThrownBy(() -> authService.verifyPasswordResetCode(
+                        new PasswordResetVerifyRequest("test@example.com", "000000")))
+                        .isInstanceOf(BusinessException.class);
+            }
+            authService.verifyPasswordResetCode(new PasswordResetVerifyRequest("test@example.com", "123456"));
+            authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!"));
+
+            verify(redisTemplate, org.mockito.Mockito.times(2)).execute(
+                    org.mockito.ArgumentMatchers.any(org.springframework.data.redis.core.script.RedisScript.class),
+                    org.mockito.ArgumentMatchers.anyList());
         }
     }
 

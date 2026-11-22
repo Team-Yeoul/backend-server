@@ -10,7 +10,7 @@ import java.util.UUID;
  * 온보딩 요청. 두 경로 중 하나로 제출한다.
  * <ul>
  *   <li>한 문장 소개 가능: {@code my_one_sentence}(10자 이상), {@code self_strength}, {@code others_feedback}, {@code favorite_thing}</li>
- *   <li>소개 불가능: {@code answers}(밸런스 게임 8문항)</li>
+ *   <li>답변: {@code answers}. 키 "1"~"10"이면 온보딩 v3 10문항, "1"~"8"이면 밸런스 게임 8문항</li>
  * </ul>
  * 필수 여부와 형식은 서비스에서 검증한다.
  */

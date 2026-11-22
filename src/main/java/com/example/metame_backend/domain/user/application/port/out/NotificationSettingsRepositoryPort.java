@@ -17,5 +17,8 @@ public interface NotificationSettingsRepositoryPort {
 
     NotificationSettings save(NotificationSettings settings);
 
+    /** 푸시가 켜진 모든 사용자의 알림 설정. 기록 리마인더 배치가 쓴다. */
+    java.util.List<NotificationSettings> findAllPushEnabled();
+
     void deleteByUserId(UUID userId);
 }

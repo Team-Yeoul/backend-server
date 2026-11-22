@@ -72,4 +72,21 @@ class ConsentPostgresIntegrationTest {
                 "select count(*) from user_consent_histories where user_id = ?", Integer.class, userId);
         assertThat(historyCount).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("최근에 철회했다면 그 이전의 동의 이력은 3년이 지나도 지우지 않는다")
+    void recentWithdrawalKeepsOlderGrantHistory() {
+        UUID userId = UUID.randomUUID();
+        jdbc.update("insert into users (user_id, email, password_hash) values (?, ?, ?)",
+                userId, userId + "@test.local", "x");
+        LocalDateTime now = LocalDateTime.now();
+
+        consents.save(UserConsent.of(userId, ConsentType.SENSITIVE, true, "2026.05.10", now.minusYears(4)));
+        consents.save(UserConsent.of(userId, ConsentType.SENSITIVE, false, "2026.05.10", now.minusDays(1)));
+        consents.purgeWithdrawnBefore(now.minusYears(3));
+
+        Integer historyCount = jdbc.queryForObject(
+                "select count(*) from user_consent_histories where user_id = ?", Integer.class, userId);
+        assertThat(historyCount).isEqualTo(2);
+    }
 }

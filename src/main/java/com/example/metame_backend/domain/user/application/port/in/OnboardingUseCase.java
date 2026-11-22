@@ -12,5 +12,8 @@ public interface OnboardingUseCase {
 
     OnboardingResultResponse submitOnboarding(UUID userId, OnboardingRequest request);
 
+    /** 온보딩 다시 하기. 새 답변으로 기존 온보딩 결과를 바꾼다. */
+    OnboardingResultResponse restartOnboarding(UUID userId, OnboardingRequest request);
+
     OnboardingResultResponse getOnboardingResult(UUID userId);
 }

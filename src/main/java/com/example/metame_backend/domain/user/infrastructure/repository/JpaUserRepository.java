@@ -19,6 +19,10 @@ public interface JpaUserRepository extends JpaRepository<UserEntity, UUID> {
     @Query("select u from UserEntity u where u.email = :email")
     Optional<UserEntity> findByEmailForUpdate(@Param("email") String email);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from UserEntity u where u.userId = :userId")
+    Optional<UserEntity> findByIdForUpdate(@Param("userId") UUID userId);
+
     Optional<UserEntity> findByGoogleSubAndDeletedAtIsNull(String googleSub);
 
     boolean existsByEmail(String email);

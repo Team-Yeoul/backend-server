@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.diary.application.port.in.MetacogBettin
 import com.example.metame_backend.domain.diary.presentation.dto.request.CreateMetacogBettingRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.request.SubmitMetacogBettingResultRequest;
 import com.example.metame_backend.domain.diary.presentation.dto.response.MetacogBettingResponse;
+import com.example.metame_backend.global.consent.SensitiveConsentRequired;
 import com.example.metame_backend.global.security.CustomUserDetails;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/v1/metacog-bettings")
+@SensitiveConsentRequired
 @RequiredArgsConstructor
 public class MetacogBettingController {
 

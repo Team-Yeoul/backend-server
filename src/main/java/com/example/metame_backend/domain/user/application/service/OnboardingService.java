@@ -15,6 +15,7 @@ import com.example.metame_backend.domain.user.domain.AccuracyLog;
 import com.example.metame_backend.domain.user.domain.BalanceGame;
 import com.example.metame_backend.domain.user.domain.CogniKeywordMatcher;
 import com.example.metame_backend.domain.user.domain.CogniKeywords;
+import com.example.metame_backend.domain.user.domain.OnboardingQuestionnaire;
 import com.example.metame_backend.domain.user.domain.OnboardingStyle;
 import com.example.metame_backend.domain.user.domain.CogniSelector;
 import com.example.metame_backend.domain.user.domain.ScoreBasis;
@@ -66,43 +67,41 @@ public class OnboardingService implements OnboardingUseCase {
         if (userProfileRepository.existsByUserId(userId)) {
             throw new BusinessException(ErrorCode.ONBOARDING_ALREADY_SUBMITTED);
         }
-        String profileText = validateAndBuildProfileText(request);
-
-        String aiFirstSentence = generateFirstSentence(userId, request, profileText);
-        CogniAssignment assignment = assignFirstCogni(userId, profileText);
-        MirrorMonster firstCogni = assignment.monster();
-
-        OnboardingStyle style = resolveStyle(userId, request, profileText);
-
-        UserProfile profile = request.toDomain(userId)
-                .withAiFirstSentence(aiFirstSentence)
-                .withFirstMonsterId(firstCogni.getMonsterId())
-                .withFirstCogniFeatures(assignment.reasons())
-                .withSpeechLevel(style.speechLevel())
-                .withFeedbackStyle(style.feedbackStyle());
-        userProfileRepository.save(profile);
-
-        AccuracyLog accuracyLog = AccuracyLog.builder()
-                .userId(userId)
-                .accuracyPercent(INITIAL_ACCURACY_PERCENT)
-                .xpDelta(0.0)
-                .maeDelta(0.0)
-                .scoreBasis(ScoreBasis.RECORD_DEPTH)
-                .build();
-        accuracyLogRepository.save(accuracyLog);
-
-        captureMonster(userId, firstCogni);
-
-        log.info("Onboarding submitted: userId={}, firstCogni={}", userId, firstCogni.getMonsterCode());
-        return OnboardingResultResponse.of(
-                INITIAL_ACCURACY_PERCENT, aiFirstSentence, FirstCogniResponse.from(firstCogni, assignment.reasons()));
+        return complete(userId, prepare(request), true);
     }
 
-    // 두 경로 중 하나로 제출해야 한다. 밸런스 게임 답변이 있으면 그 경로, 없으면 한 문장 소개 경로다.
-    private String validateAndBuildProfileText(OnboardingRequest request) {
+    /**
+     * 온보딩 다시 하기. 답변이 검증된 뒤에만 기존 프로필을 지우고 새 답으로 바꾼다.
+     * 검증이 실패하면 기존 온보딩 결과는 그대로 남는다. 정확도 기록은 이어서 쓴다.
+     */
+    @Override
+    @Transactional
+    public OnboardingResultResponse restartOnboarding(UUID userId, OnboardingRequest request) {
+        if (!userRepository.existsById(userId)) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        Submission submission = prepare(request);
+        userProfileRepository.deleteByUserId(userId);
+        return complete(userId, submission, false);
+    }
+
+    // 답변을 프로필 텍스트와 필드로 정리한다. 두 경로(한 문장 소개, 밸런스 게임)와 v3 답변 중 하나로 제출해야 한다.
+    private Submission prepare(OnboardingRequest request) {
         if (request.hasAnswers()) {
+            if (request.answers().size() == OnboardingQuestionnaire.QUESTION_COUNT) {
+                OnboardingQuestionnaire.validate(request.answers());
+                return new Submission(
+                        OnboardingQuestionnaire.toAnalysisText(request.answers()),
+                        OnboardingQuestionnaire.sentence(request.answers()),
+                        OnboardingQuestionnaire.selfStrength(request.answers()),
+                        OnboardingQuestionnaire.othersFeedback(request.answers()),
+                        null,
+                        OnboardingQuestionnaire.style(request.answers()));
+            }
             BalanceGame.validate(request.answers());
-            return BalanceGame.toAnalysisText(request.answers());
+            return new Submission(
+                    BalanceGame.toAnalysisText(request.answers()), null, null, null, null,
+                    OnboardingStyle.fromBalanceAnswers(request.answers()));
         }
         requireText(request.myOneSentence(), "한 문장 소개");
         if (request.myOneSentence().strip().length() < MIN_ONBOARDING_SENTENCE_LENGTH) {
@@ -112,13 +111,15 @@ public class OnboardingService implements OnboardingUseCase {
         requireText(request.selfStrength(), "자신이 생각하는 강점");
         requireText(request.othersFeedback(), "다른 사람이 생각하는 나");
         requireText(request.favoriteThing(), "내가 좋아하는 것");
-        return Stream.of(
+        String profileText = Stream.of(
                         request.myOneSentence(),
                         request.selfStrength(),
                         request.othersFeedback(),
                         request.favoriteThing())
                 .map(String::strip)
                 .collect(Collectors.joining("\n"));
+        return new Submission(profileText, request.myOneSentence(), request.selfStrength(),
+                request.othersFeedback(), request.favoriteThing(), null);
     }
 
     private void requireText(String value, String fieldName) {
@@ -127,11 +128,58 @@ public class OnboardingService implements OnboardingUseCase {
         }
     }
 
-    // 밸런스 게임 경로는 말투 답변을 그대로 쓰고, 한 문장 소개 경로는 AI가 추측한다. 추측이 실패하면 기본값을 쓴다.
-    private OnboardingStyle resolveStyle(UUID userId, OnboardingRequest request, String profileText) {
-        if (request.hasAnswers()) {
-            return OnboardingStyle.fromBalanceAnswers(request.answers());
+    // 첫 제출과 다시 하기가 같은 경로를 탄다. firstSubmission이면 정확도 기록을 처음 만든다.
+    private OnboardingResultResponse complete(UUID userId, Submission submission, boolean firstSubmission) {
+        String aiFirstSentence = generateFirstSentence(userId, submission);
+        CogniAssignment assignment = assignFirstCogni(userId, submission.profileText());
+        MirrorMonster firstCogni = assignment.monster();
+
+        OnboardingStyle style = submission.fixedStyle() != null
+                ? submission.fixedStyle()
+                : resolveStyle(userId, submission.profileText());
+
+        UserProfile profile = UserProfile.builder()
+                .userId(userId)
+                .userFirstSentence(submission.myOneSentence())
+                .selfStrength(submission.selfStrength())
+                .othersFeedback(submission.othersFeedback())
+                .favoriteThing(submission.favoriteThing())
+                .build()
+                .withAiFirstSentence(aiFirstSentence)
+                .withFirstMonsterId(firstCogni.getMonsterId())
+                .withFirstCogniFeatures(assignment.reasons())
+                .withSpeechLevel(style.speechLevel())
+                .withFeedbackStyle(style.feedbackStyle());
+        userProfileRepository.save(profile);
+
+        BigDecimal accuracy = INITIAL_ACCURACY_PERCENT;
+        if (firstSubmission) {
+            accuracyLogRepository.save(AccuracyLog.builder()
+                    .userId(userId)
+                    .accuracyPercent(INITIAL_ACCURACY_PERCENT)
+                    .xpDelta(0.0)
+                    .maeDelta(0.0)
+                    .scoreBasis(ScoreBasis.RECORD_DEPTH)
+                    .build());
+        } else {
+            accuracy = accuracyLogRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
+                    .map(AccuracyLog::getAccuracyPercent)
+                    .orElse(INITIAL_ACCURACY_PERCENT);
         }
+
+        // 다시 하기는 새 포획을 주지 않는다. 다시 하기를 반복해 몬스터 횟수나 단계를 올리는 것을 막는다.
+        if (firstSubmission) {
+            captureMonster(userId, firstCogni);
+        }
+
+        log.info("Onboarding {}: userId={}, firstCogni={}", firstSubmission ? "submitted" : "restarted",
+                userId, firstCogni.getMonsterCode());
+        return OnboardingResultResponse.of(
+                accuracy, aiFirstSentence, FirstCogniResponse.from(firstCogni, assignment.reasons()));
+    }
+
+    // 밸런스 게임과 v3 경로는 답변에서 말투를 정하고, 한 문장 소개 경로는 AI가 추측한다. 추측이 실패하면 기본값을 쓴다.
+    private OnboardingStyle resolveStyle(UUID userId, String profileText) {
         try {
             OnboardingStyle guessed = aiGenerationPort.inferStyle(profileText);
             return OnboardingStyle.normalize(guessed.speechLevel(), guessed.feedbackStyle());
@@ -142,10 +190,11 @@ public class OnboardingService implements OnboardingUseCase {
     }
 
     // AI 장애로 온보딩 자체가 롤백되면 사용자는 결과 조회에서 404만 받게 되므로, 실패 시 대체 문장으로 저장한다
-    private String generateFirstSentence(UUID userId, OnboardingRequest request, String profileText) {
+    private String generateFirstSentence(UUID userId, Submission submission) {
         try {
             String sentence = aiGenerationPort.generateFirstSentence(new FirstSentenceInput(
-                    profileText, request.selfStrength(), request.othersFeedback(), request.favoriteThing()));
+                    submission.profileText(), submission.selfStrength(), submission.othersFeedback(),
+                    submission.favoriteThing()));
             if (sentence != null && !sentence.isBlank()) {
                 return sentence.strip();
             }
@@ -153,8 +202,8 @@ public class OnboardingService implements OnboardingUseCase {
         } catch (RuntimeException e) {
             log.error("Onboarding AI generation failed, using fallback: userId={}", userId, e);
         }
-        if (request.selfStrength() != null && !request.selfStrength().isBlank()) {
-            return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(request.selfStrength().strip());
+        if (submission.selfStrength() != null && !submission.selfStrength().isBlank()) {
+            return "나는 %s(을)를 강점으로 지닌 사람이다.".formatted(submission.selfStrength().strip());
         }
         return "나는 나를 알아가고 있는 사람이다.";
     }
@@ -198,6 +247,17 @@ public class OnboardingService implements OnboardingUseCase {
 
         MirrorMonster monster = CogniSelector.select(Map.of(), catalog, random);
         return new CogniAssignment(monster, List.of());
+    }
+
+    /** 제출 답변을 정리한 값. fixedStyle이 null이면 말투는 AI가 추측한다. */
+    private record Submission(
+            String profileText,
+            String myOneSentence,
+            String selfStrength,
+            String othersFeedback,
+            String favoriteThing,
+            OnboardingStyle fixedStyle
+    ) {
     }
 
     private record CogniAssignment(MirrorMonster monster, List<String> reasons) {

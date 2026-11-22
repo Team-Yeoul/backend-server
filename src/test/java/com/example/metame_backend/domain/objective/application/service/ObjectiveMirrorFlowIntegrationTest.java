@@ -82,7 +82,8 @@ class ObjectiveMirrorFlowIntegrationTest {
                 bedrockClaudeClient, MAPPER, bedrockFlowClient, true, "A34MVR82SN", "WVMYD4YU9M");
         service = new ObjectiveMirrorService(mirrors, monsters, detections,
                 new FakeUserMonsterRepository(monsters), ai, records,
-                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)),
+                new com.example.metame_backend.domain.notification.support.FakeNotificationUseCase());
     }
 
     private DailyRecord recordOf(UUID userId) {

@@ -3,6 +3,8 @@ package com.example.metame_backend.domain.feedback.application.service;
 import com.example.metame_backend.domain.feedback.application.port.out.PeerFeedbackRepositoryPort;
 import com.example.metame_backend.domain.feedback.domain.PeerFeedback;
 import com.example.metame_backend.domain.feedback.domain.PeerFeedback.Invitation;
+import com.example.metame_backend.domain.notification.application.port.in.NotificationUseCase;
+import com.example.metame_backend.domain.notification.domain.NotificationType;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,14 +19,15 @@ import java.util.*;
 public class PeerFeedbackService {
     private final PeerFeedbackRepositoryPort repository;
     private final Clock clock;
+    private final NotificationUseCase notificationUseCase;
     private final String frontendUrl;
     private final SecureRandom random = new SecureRandom();
     public record InvitationResponse(UUID invitationId, String inviteUrl, Instant expiresAt) {}
     public record FeedbackPage(List<PeerFeedback> feedbacks, long totalElements, int page, int size) {}
 
-    public PeerFeedbackService(PeerFeedbackRepositoryPort repository, Clock clock,
+    public PeerFeedbackService(PeerFeedbackRepositoryPort repository, Clock clock, NotificationUseCase notificationUseCase,
                               @Value("${metame.frontend-url:https://metame.kro.kr}") String frontendUrl) {
-        this.repository = repository; this.clock = clock;
+        this.repository = repository; this.clock = clock; this.notificationUseCase = notificationUseCase;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
     }
 
@@ -45,8 +48,12 @@ public class PeerFeedbackService {
         Invitation invitation = available(token);
         Instant now = clock.instant();
         if (!repository.claim(invitation.invitationId(), now)) throw new BusinessException(ErrorCode.FEEDBACK_INVITATION_UNAVAILABLE);
-        repository.saveFeedback(new PeerFeedback(UUID.randomUUID(), invitation.invitationId(), strengths.strip(),
+        UUID feedbackId = UUID.randomUUID();
+        repository.saveFeedback(new PeerFeedback(feedbackId, invitation.invitationId(), strengths.strip(),
                 growthAreas.strip(), impression.strip(), now));
+        // 초대한 사용자에게 친구 평가가 도착했음을 알린다.
+        notificationUseCase.record(invitation.userId(), NotificationType.FRIEND_RESPONSE,
+                "친구 평가가 도착했어요", "친구가 나에 대한 평가를 남겼어요.", feedbackId.toString());
     }
 
     public FeedbackPage list(UUID userId, int page, int size) {

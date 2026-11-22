@@ -15,6 +15,7 @@ public class FakeConsentRepository implements ConsentRepositoryPort {
 
     private final Map<String, UserConsent> current = new LinkedHashMap<>();
     private final List<UserConsent> history = new ArrayList<>();
+    private java.time.LocalDateTime purgedBefore;
 
     @Override
     public List<UserConsent> findAllByUserId(UUID userId) {
@@ -30,6 +31,17 @@ public class FakeConsentRepository implements ConsentRepositoryPort {
     public void save(UserConsent consent) {
         current.put(key(consent.getUserId(), consent.getType()), consent);
         history.add(consent);
+    }
+
+    @Override
+    public int purgeWithdrawnBefore(java.time.LocalDateTime cutoff) {
+        purgedBefore = cutoff;
+        return 0;
+    }
+
+    /** 마지막 정리 호출의 기준 시각 (테스트 검증용). */
+    public java.time.LocalDateTime purgedBefore() {
+        return purgedBefore;
     }
 
     public List<UserConsent> history() {

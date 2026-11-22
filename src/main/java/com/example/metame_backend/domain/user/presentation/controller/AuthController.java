@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.user.presentation.dto.request.GoogleLog
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetVerifyRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.dto.MessageResponse;
@@ -57,6 +58,12 @@ public class AuthController {
     @PostMapping("/password-reset")
     public ResponseEntity<MessageResponse> requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
         authUseCase.requestPasswordReset(request);
+        return ResponseEntity.ok(MessageResponse.success());
+    }
+
+    @PostMapping("/password-reset/verify")
+    public ResponseEntity<MessageResponse> verifyPasswordReset(@Valid @RequestBody PasswordResetVerifyRequest request) {
+        authUseCase.verifyPasswordResetCode(request);
         return ResponseEntity.ok(MessageResponse.success());
     }
 

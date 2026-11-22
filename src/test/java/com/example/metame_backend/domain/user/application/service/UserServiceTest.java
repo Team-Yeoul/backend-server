@@ -328,7 +328,9 @@ class UserServiceTest {
         void notificationOnlyUpdate_doesNotRenewStaleMarketingConsent() {
             var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
             var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
-                    consentRepository, notificationSettingsRepository);
+                    consentRepository, notificationSettingsRepository, userId -> { },
+                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort(),
+                    new com.example.metame_backend.domain.user.support.FakeUserRepository());
             userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
                     notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
             notificationSettingsRepository.save(com.example.metame_backend.domain.user.domain.NotificationSettings.defaultFor(userId)
@@ -354,7 +356,9 @@ class UserServiceTest {
         void turningMarketingOn_recordsCurrentVersion() {
             var consentRepository = new com.example.metame_backend.domain.user.support.FakeConsentRepository();
             var consentService = new com.example.metame_backend.domain.user.application.service.ConsentService(
-                    consentRepository, notificationSettingsRepository);
+                    consentRepository, notificationSettingsRepository, userId -> { },
+                    new com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort(),
+                    new com.example.metame_backend.domain.user.support.FakeUserRepository());
             userService = new UserService(userRepository, userProfileRepository, accuracyLogRepository,
                     notificationSettingsRepository, redisTemplate, jwtProvider, consentService);
 
