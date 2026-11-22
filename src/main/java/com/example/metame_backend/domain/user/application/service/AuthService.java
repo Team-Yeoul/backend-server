@@ -14,6 +14,7 @@ import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAg
 import com.example.metame_backend.domain.user.presentation.dto.request.LoginRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetConfirmRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetRequest;
+import com.example.metame_backend.domain.user.presentation.dto.request.PasswordResetVerifyRequest;
 import com.example.metame_backend.domain.user.presentation.dto.request.SignUpRequest;
 import com.example.metame_backend.domain.user.presentation.dto.response.AuthResponse;
 import com.example.metame_backend.global.exception.BusinessException;
@@ -266,20 +267,7 @@ public class AuthService implements AuthUseCase {
     public void confirmPasswordReset(PasswordResetConfirmRequest request) {
         String otpKey = RedisKeyConstants.PASSWORD_RESET_PREFIX + request.email();
         String attemptKey = RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + request.email();
-
-        Long attempts = redisTemplate.opsForValue().increment(attemptKey);
-        if (attempts != null && attempts == 1L) {
-            redisTemplate.expire(attemptKey, PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES, TimeUnit.MINUTES);
-        }
-        if (attempts != null && attempts > PASSWORD_RESET_MAX_ATTEMPTS) {
-            redisTemplate.delete(otpKey);
-            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
-        }
-
-        String storedOtp = redisTemplate.opsForValue().get(otpKey);
-        if (storedOtp == null || !storedOtp.equals(request.code())) {
-            throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
-        }
+        checkResetCode(request.email(), request.code());
 
         // 로그인과 같은 행 잠금을 먼저 잡는다. 진행 중인 로그인은 끝날 때까지 기다리고, 끝난 뒤에는 세션을 지운다.
         User user = userRepository.findByEmailForUpdate(request.email())
@@ -292,6 +280,34 @@ public class AuthService implements AuthUseCase {
         redisTemplate.delete(RedisKeyConstants.REFRESH_TOKEN_PREFIX + user.getUserId());
 
         log.info("Password reset confirmed for userId={}", user.getUserId());
+    }
+
+    @Override
+    public void verifyPasswordResetCode(PasswordResetVerifyRequest request) {
+        checkResetCode(request.email(), request.code());
+    }
+
+    /**
+     * 재설정 인증번호를 확인한다. 확인과 재설정이 같은 시도 횟수(PRA)를 함께 쓰므로 합쳐서 제한된다.
+     * 맞아도 OTP를 지우지 않는다. 지우는 일은 비밀번호를 바꿀 때(confirm) 한다.
+     */
+    private void checkResetCode(String email, String code) {
+        String otpKey = RedisKeyConstants.PASSWORD_RESET_PREFIX + email;
+        String attemptKey = RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + email;
+
+        Long attempts = redisTemplate.opsForValue().increment(attemptKey);
+        if (attempts != null && attempts == 1L) {
+            redisTemplate.expire(attemptKey, PASSWORD_RESET_ATTEMPT_WINDOW_MINUTES, TimeUnit.MINUTES);
+        }
+        if (attempts != null && attempts > PASSWORD_RESET_MAX_ATTEMPTS) {
+            redisTemplate.delete(otpKey);
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+
+        String storedOtp = redisTemplate.opsForValue().get(otpKey);
+        if (storedOtp == null || !storedOtp.equals(code)) {
+            throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
+        }
     }
 
     private void recordLoginFailure(String loginFailKey) {
