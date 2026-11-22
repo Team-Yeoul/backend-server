@@ -32,8 +32,11 @@ class ConsentServiceTest {
     void setUp() {
         consentRepository = new FakeConsentRepository();
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
-        consentService = new ConsentService(consentRepository, notificationSettingsRepository);
+        consentService = new ConsentService(consentRepository, notificationSettingsRepository, erasedUsers::add);
     }
+
+    // 파기 호출 기록 (민감정보 파기 포트의 테스트 대역)
+    private final List<UUID> erasedUsers = new java.util.ArrayList<>();
 
     private static ConsentAgreement agree(ConsentType type, boolean agreed) {
         return new ConsentAgreement(type, agreed);
@@ -160,6 +163,48 @@ class ConsentServiceTest {
 
             NotificationSettings settings = notificationSettingsRepository.findByUserId(userId).orElseThrow();
             assertThat(settings.isMarketingConsent()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("민감정보 동의 철회와 보관 기간")
+    class SensitiveWithdrawalAndRetention {
+
+        @Test
+        @DisplayName("민감정보 동의를 철회하면 기록·AI 데이터를 즉시 파기한다")
+        void withdrawingSensitiveErasesImmediately() {
+            UUID userId = UUID.randomUUID();
+            consentService.recordSignupConsents(userId, List.of(
+                    agree(ConsentType.SERVICE, true), agree(ConsentType.PRIVACY, true),
+                    agree(ConsentType.SENSITIVE, true)));
+            erasedUsers.clear();
+
+            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, false)));
+
+            assertThat(erasedUsers).containsExactly(userId);
+        }
+
+        @Test
+        @DisplayName("민감정보 동의를 하거나 다른 동의만 바꾸면 파기하지 않는다")
+        void agreeingOrOtherChangesDoNotErase() {
+            UUID userId = UUID.randomUUID();
+            consentService.recordSignupConsents(userId, requiredAgreements());
+            erasedUsers.clear();
+
+            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, true)));
+            consentService.updateMyConsents(userId, List.of(agree(ConsentType.MARKETING, false)));
+
+            assertThat(erasedUsers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("철회 이력 정리는 현재 시각에서 3년 전을 기준으로 한다")
+        void purgeUsesThreeYearCutoff() {
+            java.time.LocalDateTime now = java.time.LocalDateTime.of(2026, 11, 22, 4, 30);
+
+            consentService.purgeExpiredWithdrawals(now);
+
+            assertThat(consentRepository.purgedBefore()).isEqualTo(now.minusYears(3));
         }
     }
 }

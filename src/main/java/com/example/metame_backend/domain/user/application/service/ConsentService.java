@@ -3,6 +3,7 @@ package com.example.metame_backend.domain.user.application.service;
 import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase;
 import com.example.metame_backend.domain.user.application.port.out.ConsentRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
+import com.example.metame_backend.domain.user.application.port.out.SensitiveDataErasurePort;
 import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import com.example.metame_backend.domain.user.domain.UserConsent;
@@ -30,8 +31,12 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class ConsentService implements ConsentUseCase {
 
+    /** 철회된 동의의 이력을 보관하는 기간(년). 동의를 증명할 수 있도록 철회 후 3년 동안만 남기고 지운다. */
+    public static final int WITHDRAWN_RETENTION_YEARS = 3;
+
     private final ConsentRepositoryPort consentRepository;
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
+    private final SensitiveDataErasurePort sensitiveDataErasure;
 
     @Override
     public ConsentsResponse getMyConsents(UUID userId) {
@@ -60,6 +65,10 @@ public class ConsentService implements ConsentUseCase {
                 save(userId, type, agreed, now);
             }
         });
+        if (Boolean.FALSE.equals(requested.get(ConsentType.SENSITIVE))) {
+            // 민감정보 동의를 철회하면 기록·AI 분석·AI 대화를 즉시 파기한다(개인정보 보호법 제37조 제3항: 지체 없이 파기).
+            sensitiveDataErasure.eraseSensitiveData(userId);
+        }
         return getMyConsents(userId);
     }
 
@@ -78,6 +87,12 @@ public class ConsentService implements ConsentUseCase {
         }
         LocalDateTime now = LocalDateTime.now();
         requested.forEach((type, agreed) -> save(userId, type, agreed, now));
+    }
+
+    /** 철회 후 보관 기간이 지난 동의 이력과 현재 상태를 지운다. 기준 시각은 호출한 쪽이 정한다. */
+    @Transactional
+    public int purgeExpiredWithdrawals(LocalDateTime now) {
+        return consentRepository.purgeWithdrawnBefore(now.minusYears(WITHDRAWN_RETENTION_YEARS));
     }
 
     @Override

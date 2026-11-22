@@ -28,7 +28,10 @@ public class SensitiveConsentInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod handlerMethod) || !isGated(handlerMethod)) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(request.getMethod()) || "DELETE".equalsIgnoreCase(request.getMethod())) {
+        if ("DELETE".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+        if ("GET".equalsIgnoreCase(request.getMethod()) && !readsGated(handlerMethod)) {
             return true;
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -38,6 +41,12 @@ public class SensitiveConsentInterceptor implements HandlerInterceptor {
         }
         consentUseCase.getObject().requireSensitiveConsent(userDetails.getUserId());
         return true;
+    }
+
+    // AI를 호출하는 조회(메서드에 reads = true)만 GET을 검사한다
+    private boolean readsGated(HandlerMethod handlerMethod) {
+        SensitiveConsentRequired annotation = handlerMethod.getMethodAnnotation(SensitiveConsentRequired.class);
+        return annotation != null && annotation.reads();
     }
 
     private boolean isGated(HandlerMethod handlerMethod) {
