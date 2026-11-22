@@ -1,12 +1,15 @@
 package com.example.metame_backend.domain.user.application.service;
 
+import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase.SensitiveInfoChange;
 import com.example.metame_backend.domain.user.domain.ConsentType;
+import com.example.metame_backend.domain.user.domain.SensitiveDeletionMode;
 import com.example.metame_backend.domain.user.domain.NotificationSettings;
 import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.response.ConsentsResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.TermsResponse;
 import com.example.metame_backend.domain.user.support.FakeConsentRepository;
 import com.example.metame_backend.domain.user.support.FakeNotificationSettingsRepository;
+import com.example.metame_backend.domain.user.support.FakeSensitiveDeletionSchedulePort;
 import com.example.metame_backend.global.exception.BusinessException;
 import com.example.metame_backend.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +35,8 @@ class ConsentServiceTest {
     void setUp() {
         consentRepository = new FakeConsentRepository();
         notificationSettingsRepository = new FakeNotificationSettingsRepository();
-        consentService = new ConsentService(consentRepository, notificationSettingsRepository, erasedUsers::add);
+        consentService = new ConsentService(consentRepository, notificationSettingsRepository, erasedUsers::add,
+                new FakeSensitiveDeletionSchedulePort());
     }
 
     // 파기 호출 기록 (민감정보 파기 포트의 테스트 대역)
@@ -104,7 +108,7 @@ class ConsentServiceTest {
             int before = consentRepository.history().size();
 
             assertThatThrownBy(() -> consentService.updateMyConsents(userId, List.of(
-                    agree(ConsentType.SENSITIVE, true),
+                    agree(ConsentType.MARKETING, true),
                     agree(ConsentType.SERVICE, false))))
                     .isInstanceOfSatisfying(BusinessException.class,
                             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONSENT_WITHDRAW_NOT_ALLOWED));
@@ -130,7 +134,8 @@ class ConsentServiceTest {
                     agree(ConsentType.SENSITIVE, true)));
             consentService.requireSensitiveConsent(userId);
 
-            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, false)));
+            consentService.updateSensitiveInfo(userId, new SensitiveInfoChange(
+                    false, TermsResponse.CURRENT_VERSION, SensitiveDeletionMode.IMMEDIATE, false));
 
             assertThatThrownBy(() -> consentService.requireSensitiveConsent(userId))
                     .isInstanceOfSatisfying(BusinessException.class,
@@ -148,10 +153,10 @@ class ConsentServiceTest {
         @Test
         @DisplayName("같은 값을 다시 보내면 이력을 추가하지 않는다")
         void unchangedValueDoesNotAppendHistory() {
-            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, true)));
+            consentService.updateMyConsents(userId, List.of(agree(ConsentType.MARKETING, true)));
             int before = consentRepository.history().size();
 
-            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, true)));
+            consentService.updateMyConsents(userId, List.of(agree(ConsentType.MARKETING, true)));
 
             assertThat(consentRepository.history()).hasSize(before);
         }
@@ -179,7 +184,8 @@ class ConsentServiceTest {
                     agree(ConsentType.SENSITIVE, true)));
             erasedUsers.clear();
 
-            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, false)));
+            consentService.updateSensitiveInfo(userId, new SensitiveInfoChange(
+                    false, TermsResponse.CURRENT_VERSION, SensitiveDeletionMode.IMMEDIATE, false));
 
             assertThat(erasedUsers).containsExactly(userId);
         }
@@ -191,7 +197,8 @@ class ConsentServiceTest {
             consentService.recordSignupConsents(userId, requiredAgreements());
             erasedUsers.clear();
 
-            consentService.updateMyConsents(userId, List.of(agree(ConsentType.SENSITIVE, true)));
+            consentService.updateSensitiveInfo(userId, new SensitiveInfoChange(
+                    true, TermsResponse.CURRENT_VERSION, null, false));
             consentService.updateMyConsents(userId, List.of(agree(ConsentType.MARKETING, false)));
 
             assertThat(erasedUsers).isEmpty();

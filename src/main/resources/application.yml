@@ -83,6 +83,13 @@ metame:
     allowed-origin-patterns: https://metame.kro.kr,${METAME_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://localhost:5173,http://10.150.149.46:3000}
   email:
     enabled: true
+  push:
+    # noop(기본, 발송 안 함) | fcm. fcm이면 project-id와 credentials-file이 필요하다.
+    provider: ${PUSH_PROVIDER:noop}
+    fcm:
+      project-id: ${FCM_PROJECT_ID:}
+      # 서비스 계정 JSON 파일 경로(배포 환경에서 시크릿으로 마운트)
+      credentials-file: ${FCM_CREDENTIALS_FILE:}
   assets:
     # 몬스터 이미지 등 정적 에셋의 CDN 주소 (CloudFront, 예: https://dxxxx.cloudfront.net). DB의 키 앞에 붙는다.
     base-url: ${METAME_ASSETS_BASE_URL:}

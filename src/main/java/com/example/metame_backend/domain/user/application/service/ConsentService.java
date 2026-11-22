@@ -4,8 +4,11 @@ import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase
 import com.example.metame_backend.domain.user.application.port.out.ConsentRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.NotificationSettingsRepositoryPort;
 import com.example.metame_backend.domain.user.application.port.out.SensitiveDataErasurePort;
+import com.example.metame_backend.domain.user.application.port.out.SensitiveDeletionSchedulePort;
 import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.NotificationSettings;
+import com.example.metame_backend.domain.user.domain.SensitiveDeletionMode;
+import com.example.metame_backend.domain.user.domain.SensitiveDeletionSchedule;
 import com.example.metame_backend.domain.user.domain.UserConsent;
 import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.response.ConsentsResponse;
@@ -34,19 +37,33 @@ public class ConsentService implements ConsentUseCase {
     /** 철회된 동의의 이력을 보관하는 기간(년). 동의를 증명할 수 있도록 철회 후 3년 동안만 남기고 지운다. */
     public static final int WITHDRAWN_RETENTION_YEARS = 3;
 
+    /** 민감정보를 삭제 유예(보관 후 삭제)로 철회했을 때 보관하는 기간(개월). */
+    public static final int DELAYED_DELETION_MONTHS = 1;
+
+    /** 민감정보 동의 API로만 바꿀 수 있는 종류. 일반 동의 변경 API에서는 거부한다. */
+    private static final Set<ConsentType> SENSITIVE_ONLY_TYPES = EnumSet.of(ConsentType.SENSITIVE, ConsentType.DELAYED_DELETION);
+
     private final ConsentRepositoryPort consentRepository;
     private final NotificationSettingsRepositoryPort notificationSettingsRepository;
     private final SensitiveDataErasurePort sensitiveDataErasure;
+    private final SensitiveDeletionSchedulePort deletionSchedulePort;
 
     @Override
     public ConsentsResponse getMyConsents(UUID userId) {
-        return ConsentsResponse.of(TermsResponse.CURRENT_VERSION, consentRepository.findAllByUserId(userId));
+        LocalDateTime scheduledAt = deletionSchedulePort.findByUserId(userId)
+                .map(SensitiveDeletionSchedule::executeAt)
+                .orElse(null);
+        return ConsentsResponse.of(TermsResponse.CURRENT_VERSION, consentRepository.findAllByUserId(userId), scheduledAt);
     }
 
     @Override
     @Transactional
     public ConsentsResponse updateMyConsents(UUID userId, List<ConsentAgreement> consents) {
         Map<ConsentType, Boolean> requested = toRequestedMap(consents);
+        if (requested.keySet().stream().anyMatch(SENSITIVE_ONLY_TYPES::contains)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "민감정보 동의는 /v1/users/me/consents/sensitive-info로 변경해 주세요.");
+        }
         // 필수 동의는 철회할 수 없다. 검사를 모두 마친 뒤에 저장해 일부만 바뀌는 일을 막는다.
         for (Map.Entry<ConsentType, Boolean> entry : requested.entrySet()) {
             if (!entry.getValue() && entry.getKey().isRequiredForAccount()) {
@@ -65,17 +82,77 @@ public class ConsentService implements ConsentUseCase {
                 save(userId, type, agreed, now);
             }
         });
-        if (Boolean.FALSE.equals(requested.get(ConsentType.SENSITIVE))) {
-            // 민감정보 동의를 철회하면 기록·AI 분석·AI 대화를 즉시 파기한다(개인정보 보호법 제37조 제3항: 지체 없이 파기).
+        return getMyConsents(userId);
+    }
+
+    /**
+     * 민감정보 동의를 동의하거나 철회한다. 철회는 즉시 파기(IMMEDIATE)와 1개월 보관 후 파기(DELAYED) 중 하나다.
+     * 철회하는 동안에는 기록·AI 기능이 서버에서 403으로 막힌다(SENSITIVE 동의가 없으므로).
+     */
+    @Override
+    @Transactional
+    public ConsentsResponse updateSensitiveInfo(UUID userId, SensitiveInfoChange change) {
+        if (!TermsResponse.CURRENT_VERSION.equals(change.version())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "약관 버전이 현재 버전(%s)과 다릅니다.".formatted(TermsResponse.CURRENT_VERSION));
+        }
+        LocalDateTime now = LocalDateTime.now();
+
+        if (change.agreed()) {
+            save(userId, ConsentType.SENSITIVE, true, now);
+            cancelDelayedDeletion(userId, now);
+            return getMyConsents(userId);
+        }
+
+        if (change.deletionMode() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "철회 방식(IMMEDIATE 또는 DELAYED)을 골라 주세요.");
+        }
+        if (change.deletionMode() == SensitiveDeletionMode.IMMEDIATE) {
+            save(userId, ConsentType.SENSITIVE, false, now);
+            cancelDelayedDeletion(userId, now);
             sensitiveDataErasure.eraseSensitiveData(userId);
+            return getMyConsents(userId);
+        }
+
+        // DELAYED: 보관 동의가 있어야 예약 삭제를 건다.
+        if (!change.delayedDeletionConsent()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "보관 후 삭제를 고르려면 %d개월 보관에 동의해야 합니다.".formatted(DELAYED_DELETION_MONTHS));
+        }
+        save(userId, ConsentType.SENSITIVE, false, now);
+        save(userId, ConsentType.DELAYED_DELETION, true, now);
+        // 이미 예약이 있으면 처음 예약한 시각을 유지한다. 철회를 반복해서 보관 기간을 늘릴 수 없게 한다.
+        if (deletionSchedulePort.findByUserId(userId).isEmpty()) {
+            deletionSchedulePort.save(new SensitiveDeletionSchedule(
+                    userId, now, now.plusMonths(DELAYED_DELETION_MONTHS)));
         }
         return getMyConsents(userId);
+    }
+
+    /** 보관 기간이 끝난 예약 민감정보를 사용자 한 명 단위로 파기한다. 실행했으면 true. */
+    @Transactional
+    public boolean executeDueSensitiveDeletion(UUID userId, LocalDateTime now) {
+        Optional<SensitiveDeletionSchedule> schedule = deletionSchedulePort.findByUserId(userId);
+        if (schedule.isEmpty() || schedule.get().executeAt().isAfter(now)) {
+            return false;
+        }
+        sensitiveDataErasure.eraseSensitiveData(userId);
+        deletionSchedulePort.deleteByUserId(userId);
+        save(userId, ConsentType.DELAYED_DELETION, false, now);
+        return true;
+    }
+
+    public List<UUID> findDueSensitiveDeletionUserIds(LocalDateTime now) {
+        return deletionSchedulePort.findUserIdsDueBefore(now);
     }
 
     @Override
     @Transactional
     public void recordSignupConsents(UUID userId, List<ConsentAgreement> consents) {
         Map<ConsentType, Boolean> requested = toRequestedMap(consents);
+        if (requested.containsKey(ConsentType.DELAYED_DELETION)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "보관 동의는 가입 시 보낼 수 없습니다.");
+        }
         Set<ConsentType> missing = EnumSet.noneOf(ConsentType.class);
         for (ConsentType type : ConsentType.values()) {
             if (type.isRequiredForAccount() && !Boolean.TRUE.equals(requested.get(type))) {
@@ -89,19 +166,35 @@ public class ConsentService implements ConsentUseCase {
         requested.forEach((type, agreed) -> save(userId, type, agreed, now));
     }
 
-    /** 철회 후 보관 기간이 지난 동의 이력과 현재 상태를 지운다. 기준 시각은 호출한 쪽이 정한다. */
+    /** 철회된 동의 이력과 현재 상태 중 보관 기간이 지난 것을 지운다. 기준 시각은 호출한 쪽이 정한다. */
     @Transactional
     public int purgeExpiredWithdrawals(LocalDateTime now) {
         return consentRepository.purgeWithdrawnBefore(now.minusYears(WITHDRAWN_RETENTION_YEARS));
     }
 
     @Override
-    public void requireSensitiveConsent(UUID userId) {
-        boolean agreed = consentRepository.findByUserIdAndType(userId, ConsentType.SENSITIVE)
+    public boolean hasSensitiveConsent(UUID userId) {
+        return consentRepository.findByUserIdAndType(userId, ConsentType.SENSITIVE)
                 .map(UserConsent::isAgreed)
                 .orElse(false);
-        if (!agreed) {
+    }
+
+    @Override
+    public void requireSensitiveConsent(UUID userId) {
+        if (!hasSensitiveConsent(userId)) {
             throw new BusinessException(ErrorCode.SENSITIVE_CONSENT_REQUIRED);
+        }
+    }
+
+    // 동의하면 예약 삭제를 취소한다. 보관 중이던 데이터는 그대로 남는다.
+    private void cancelDelayedDeletion(UUID userId, LocalDateTime now) {
+        boolean scheduled = deletionSchedulePort.findByUserId(userId).isPresent();
+        if (scheduled) {
+            deletionSchedulePort.deleteByUserId(userId);
+        }
+        Optional<UserConsent> delayed = consentRepository.findByUserIdAndType(userId, ConsentType.DELAYED_DELETION);
+        if (delayed.isPresent() && delayed.get().isAgreed()) {
+            save(userId, ConsentType.DELAYED_DELETION, false, now);
         }
     }
 

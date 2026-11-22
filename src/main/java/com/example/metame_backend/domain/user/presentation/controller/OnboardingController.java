@@ -26,6 +26,14 @@ public class OnboardingController {
         return ResponseEntity.ok(onboardingUseCase.submitOnboarding(userDetails.getUserId(), request));
     }
 
+    /** 온보딩 다시 하기. 같은 본문 형식이며, 성공하면 기존 온보딩 결과를 새 답으로 바꾼다. */
+    @PostMapping("/restart")
+    public ResponseEntity<OnboardingResultResponse> restartOnboarding(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody OnboardingRequest request) {
+        return ResponseEntity.ok(onboardingUseCase.restartOnboarding(userDetails.getUserId(), request));
+    }
+
     @GetMapping("/result")
     public ResponseEntity<OnboardingResultResponse> getOnboardingResult(
             @AuthenticationPrincipal CustomUserDetails userDetails) {

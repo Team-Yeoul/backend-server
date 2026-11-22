@@ -82,7 +82,8 @@ class ReportServiceTest {
         reportRepository = new RecordingReportRepository();
         reportService = new ReportService(
                 reportRepository, reportAIPort, metacognitionAnalysisService, objectiveCatalogPolicy,
-                CLOCK, new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
+                CLOCK, new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)),
+                new com.example.metame_backend.domain.notification.support.FakeNotificationUseCase());
     }
 
     private Report savedReport(UUID userId, ReportType reportType, LocalDate periodStart, LocalDate periodEnd,

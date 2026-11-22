@@ -68,7 +68,8 @@ class ObjectiveMirrorServiceTest {
                 userMonsterRepository,
                 objectiveAIPort,
                 dailyRecordRepository,
-                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(org.mockito.Mockito.mock(PlatformTransactionManager.class)),
+                new com.example.metame_backend.domain.notification.support.FakeNotificationUseCase());
     }
 
     private DailyRecord savedRecord(UUID ownerId) {

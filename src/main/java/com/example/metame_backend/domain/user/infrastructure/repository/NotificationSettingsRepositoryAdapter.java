@@ -31,6 +31,13 @@ public class NotificationSettingsRepositoryAdapter implements NotificationSettin
     }
 
     @Override
+    public java.util.List<NotificationSettings> findAllPushEnabled() {
+        return jpaUserNotificationSettingsRepository.findAllByPushEnabledTrue().stream()
+                .map(UserNotificationSettingsEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public void deleteByUserId(UUID userId) {
         jpaUserNotificationSettingsRepository.deleteByUserId(userId);
     }

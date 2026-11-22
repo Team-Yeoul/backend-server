@@ -33,7 +33,8 @@ public class SensitiveDataEraserAdapter implements SensitiveDataErasurePort {
             "DELETE FROM metacog_triggers WHERE user_id = :userId",
             "DELETE FROM daily_records WHERE user_id = :userId",
             "DELETE FROM diary_drafts WHERE user_id = :userId",
-            "DELETE FROM reports WHERE user_id = :userId"
+            "DELETE FROM reports WHERE user_id = :userId",
+            "DELETE FROM mood_records WHERE user_id = :userId"
     );
 
     @PersistenceContext

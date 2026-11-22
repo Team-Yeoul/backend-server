@@ -39,6 +39,11 @@ public class FakeNotificationSettingsRepository implements NotificationSettingsR
     }
 
     @Override
+    public java.util.List<NotificationSettings> findAllPushEnabled() {
+        return store.values().stream().filter(NotificationSettings::isPushEnabled).toList();
+    }
+
+    @Override
     public void deleteByUserId(UUID userId) {
         store.remove(userId);
     }

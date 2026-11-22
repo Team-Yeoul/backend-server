@@ -1,5 +1,7 @@
 package com.example.metame_backend.domain.report.application.service;
 
+import com.example.metame_backend.domain.notification.application.port.in.NotificationUseCase;
+import com.example.metame_backend.domain.notification.domain.NotificationType;
 import com.example.metame_backend.domain.report.application.port.in.ReportUseCase;
 import com.example.metame_backend.domain.report.application.port.out.ReportAIPort;
 import com.example.metame_backend.domain.report.application.port.out.ReportRepositoryPort;
@@ -59,6 +61,7 @@ public class ReportService implements ReportUseCase {
     private final ObjectiveCatalogPolicy objectiveCatalogPolicy;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final NotificationUseCase notificationUseCase;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -91,6 +94,8 @@ public class ReportService implements ReportUseCase {
         // 생성 시각과 일 단위 판정은 잠금을 얻은 뒤 한 번 캡처한 순간에서 함께 계산한다(saveWithinLock).
         Report saved = transactionTemplate.execute(status -> saveWithinLock(userId, request, content));
         log.info("Report created: userId={}, reportId={}", userId, saved.getReportId());
+        notificationUseCase.record(userId, NotificationType.REPORT_READY,
+                "리포트가 준비됐어요", "새 리포트를 확인해 보세요.", saved.getReportId().toString());
         return ReportResponse.of(saved);
     }
 
