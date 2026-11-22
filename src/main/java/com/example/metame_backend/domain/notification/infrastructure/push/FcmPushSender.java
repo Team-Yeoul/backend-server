@@ -18,6 +18,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -63,7 +65,7 @@ public class FcmPushSender implements PushSenderPort {
             throw new IllegalStateException("metame.push.fcm.credentials-file이 비어 있습니다. 서비스 계정 JSON 경로를 설정하세요.");
         }
         this.projectId = projectId;
-        this.fcmBaseUrl = fcmBaseUrl.replaceAll("/+$", "");
+        this.fcmBaseUrl = requireSecureUrl(fcmBaseUrl.replaceAll("/+$", ""), "metame.push.fcm.base-url");
         this.account = ServiceAccount.load(Path.of(credentialsFile), objectMapper);
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
@@ -102,6 +104,25 @@ public class FcmPushSender implements PushSenderPort {
         }
         return (status == 404 && responseBody.contains("UNREGISTERED"))
                 || (status == 400 && responseBody.contains("registration token"));
+    }
+
+    /**
+     * 액세스 토큰과 서명된 JWT가 평문 네트워크로 나가지 않도록 https만 허용한다.
+     * 예외는 같은 머신의 루프백 주소(localhost, 127.0.0.1, [::1])뿐이다. 외부 주소의 http는 설정 오류로 본다.
+     */
+    static String requireSecureUrl(String url, String setting) {
+        URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException(setting + " 값이 올바른 URL이 아닙니다.", e);
+        }
+        String host = uri.getHost();
+        boolean loopback = host != null && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]"));
+        if ("https".equalsIgnoreCase(uri.getScheme()) || ("http".equalsIgnoreCase(uri.getScheme()) && loopback)) {
+            return url;
+        }
+        throw new IllegalStateException(setting + "은 https 주소여야 합니다.");
     }
 
     synchronized String accessToken() {
@@ -151,6 +172,7 @@ public class FcmPushSender implements PushSenderPort {
                 String email = requiredText(json, "client_email");
                 String pem = requiredText(json, "private_key");
                 String tokenUri = json.hasNonNull("token_uri") ? json.get("token_uri").asText() : DEFAULT_TOKEN_URI;
+                requireSecureUrl(tokenUri, "token_uri");
                 return new ServiceAccount(email, parsePrivateKey(pem), tokenUri);
             } catch (IOException | GeneralSecurityException e) {
                 throw new IllegalStateException("FCM 서비스 계정 파일을 읽을 수 없습니다.", e);

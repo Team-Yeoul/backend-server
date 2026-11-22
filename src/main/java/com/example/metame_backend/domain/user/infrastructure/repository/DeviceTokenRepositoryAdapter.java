@@ -19,16 +19,7 @@ public class DeviceTokenRepositoryAdapter implements DeviceTokenRepositoryPort {
     @Override
     @Transactional
     public void upsert(UUID userId, String token, String platform, LocalDateTime now) {
-        UUID id = jpaDeviceTokenRepository.findByToken(token)
-                .map(DeviceTokenEntity::getDeviceTokenId)
-                .orElse(null);
-        jpaDeviceTokenRepository.save(DeviceTokenEntity.builder()
-                .deviceTokenId(id)
-                .userId(userId)
-                .token(token)
-                .platform(platform)
-                .lastUsedAt(now)
-                .build());
+        jpaDeviceTokenRepository.upsert(userId, token, platform, now);
     }
 
     @Override

@@ -455,6 +455,28 @@ class AuthServiceTest {
                             .isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
             verify(redisTemplate).delete(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com");
         }
+
+        @Test
+        @DisplayName("틀린 확인 4번 뒤의 맞는 확인은 횟수를 쓰지 않아, 같은 코드로 confirm이 통과한다")
+        void successfulChecksDoNotConsumeAttempts() {
+            savedUser("test@example.com", "oldPassword");
+            String attemptKey = RedisKeyConstants.PASSWORD_RESET_ATTEMPT_PREFIX + "test@example.com";
+            given(redisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.get(RedisKeyConstants.PASSWORD_RESET_PREFIX + "test@example.com")).willReturn("123456");
+            given(valueOperations.increment(attemptKey)).willReturn(1L, 2L, 3L, 4L, 5L);
+            given(valueOperations.decrement(attemptKey)).willReturn(4L);
+
+            for (int i = 0; i < 4; i++) {
+                assertThatThrownBy(() -> authService.verifyPasswordResetCode(
+                        new PasswordResetVerifyRequest("test@example.com", "000000")))
+                        .isInstanceOf(BusinessException.class);
+            }
+            authService.verifyPasswordResetCode(new PasswordResetVerifyRequest("test@example.com", "123456"));
+            authService.confirmPasswordReset(
+                    new PasswordResetConfirmRequest("test@example.com", "123456", "newPassword123!"));
+
+            verify(valueOperations, org.mockito.Mockito.times(2)).decrement(attemptKey);
+        }
     }
 
     @Nested

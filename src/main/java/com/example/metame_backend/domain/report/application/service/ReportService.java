@@ -92,10 +92,14 @@ public class ReportService implements ReportUseCase {
                 objectiveCatalog
         );
         // 생성 시각과 일 단위 판정은 잠금을 얻은 뒤 한 번 캡처한 순간에서 함께 계산한다(saveWithinLock).
-        Report saved = transactionTemplate.execute(status -> saveWithinLock(userId, request, content));
+        // 리포트와 알림을 같은 트랜잭션에서 저장한다. 둘 중 하나만 남는 일이 없다. 푸시는 커밋 뒤에 나간다.
+        Report saved = transactionTemplate.execute(status -> {
+            Report report = saveWithinLock(userId, request, content);
+            notificationUseCase.record(userId, NotificationType.REPORT_READY,
+                    "리포트가 준비됐어요", "새 리포트를 확인해 보세요.", report.getReportId().toString());
+            return report;
+        });
         log.info("Report created: userId={}, reportId={}", userId, saved.getReportId());
-        notificationUseCase.record(userId, NotificationType.REPORT_READY,
-                "리포트가 준비됐어요", "새 리포트를 확인해 보세요.", saved.getReportId().toString());
         return ReportResponse.of(saved);
     }
 

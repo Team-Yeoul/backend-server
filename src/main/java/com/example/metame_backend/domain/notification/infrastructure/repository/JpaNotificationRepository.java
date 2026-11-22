@@ -15,7 +15,16 @@ import java.util.UUID;
 
 public interface JpaNotificationRepository extends JpaRepository<NotificationEntity, UUID> {
 
-    boolean existsByUserIdAndTypeAndDedupeKey(UUID userId, NotificationType type, String dedupeKey);
+    /** 같은 (사용자, 종류, dedupe_key)가 있으면 아무것도 넣지 않는다. 바뀐 행 수(0 또는 1)를 돌려준다. */
+    @Modifying
+    @Query(value = "INSERT INTO notifications (notification_id, user_id, type, title, body, target_id, dedupe_key, created_at, read_at) "
+            + "VALUES (CAST(:id AS uuid), CAST(:userId AS uuid), :type, :title, :body, "
+            + "CAST(:targetId AS varchar), CAST(:dedupeKey AS varchar), :createdAt, CAST(:readAt AS timestamp)) "
+            + "ON CONFLICT DO NOTHING", nativeQuery = true)
+    int insertIgnoringConflicts(@Param("id") UUID id, @Param("userId") UUID userId, @Param("type") String type,
+                                @Param("title") String title, @Param("body") String body,
+                                @Param("targetId") String targetId, @Param("dedupeKey") String dedupeKey,
+                                @Param("createdAt") LocalDateTime createdAt, @Param("readAt") LocalDateTime readAt);
 
     @Query("SELECT n FROM NotificationEntity n WHERE n.userId = :userId "
             + "AND (:includeReport = TRUE OR n.type <> :reportType) "

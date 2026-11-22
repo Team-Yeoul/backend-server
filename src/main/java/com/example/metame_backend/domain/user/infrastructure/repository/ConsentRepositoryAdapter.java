@@ -9,6 +9,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,12 +40,13 @@ public class ConsentRepositoryAdapter implements ConsentRepositoryPort {
     }
 
     @Override
+    @Transactional
     public int purgeWithdrawnBefore(LocalDateTime cutoff) {
         // 이력을 먼저 지운다. 현재 상태가 철회인지 판단하려면 현재 상태 행이 남아 있어야 한다.
         int histories = entityManager.createNativeQuery(
                         "DELETE FROM user_consent_histories h WHERE h.changed_at < :cutoff AND EXISTS "
                                 + "(SELECT 1 FROM user_consents c WHERE c.user_id = h.user_id "
-                                + "AND c.consent_type = h.consent_type AND c.agreed = FALSE)")
+                                + "AND c.consent_type = h.consent_type AND c.agreed = FALSE AND c.changed_at < :cutoff)")
                 .setParameter("cutoff", cutoff)
                 .executeUpdate();
         int current = entityManager.createNativeQuery(

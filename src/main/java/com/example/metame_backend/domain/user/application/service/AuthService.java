@@ -308,6 +308,11 @@ public class AuthService implements AuthUseCase {
         if (storedOtp == null || !storedOtp.equals(code)) {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_RESET_TOKEN_INVALID);
         }
+        // 맞은 확인은 횟수에서 뺀다. 틀린 시도만 세고, confirm이 같은 코드로 한 번 더 확인해도 잠기지 않게 한다.
+        Long remaining = redisTemplate.opsForValue().decrement(attemptKey);
+        if (remaining != null && remaining <= 0) {
+            redisTemplate.delete(attemptKey);
+        }
     }
 
     private void recordLoginFailure(String loginFailKey) {

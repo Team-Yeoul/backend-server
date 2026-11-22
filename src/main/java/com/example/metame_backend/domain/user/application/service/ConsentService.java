@@ -92,6 +92,7 @@ public class ConsentService implements ConsentUseCase {
     @Override
     @Transactional
     public ConsentsResponse updateSensitiveInfo(UUID userId, SensitiveInfoChange change) {
+        lockUserConsentState(userId);
         if (!TermsResponse.CURRENT_VERSION.equals(change.version())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                     "약관 버전이 현재 버전(%s)과 다릅니다.".formatted(TermsResponse.CURRENT_VERSION));
@@ -132,8 +133,14 @@ public class ConsentService implements ConsentUseCase {
     /** 보관 기간이 끝난 예약 민감정보를 사용자 한 명 단위로 파기한다. 실행했으면 true. */
     @Transactional
     public boolean executeDueSensitiveDeletion(UUID userId, LocalDateTime now) {
+        // 재동의와 같은 잠금을 잡고 다시 확인한다. 잠금 전에 본 상태로 파기하면 재동의 직후 데이터를 지울 수 있다.
+        lockUserConsentState(userId);
         Optional<SensitiveDeletionSchedule> schedule = deletionSchedulePort.findByUserId(userId);
         if (schedule.isEmpty() || schedule.get().executeAt().isAfter(now)) {
+            return false;
+        }
+        if (hasSensitiveConsent(userId)) {
+            deletionSchedulePort.deleteByUserId(userId);
             return false;
         }
         sensitiveDataErasure.eraseSensitiveData(userId);
@@ -184,6 +191,11 @@ public class ConsentService implements ConsentUseCase {
         if (!hasSensitiveConsent(userId)) {
             throw new BusinessException(ErrorCode.SENSITIVE_CONSENT_REQUIRED);
         }
+    }
+
+    // 알림 설정 행은 가입 때 항상 만들어지므로 사용자별 잠금 지점으로 쓴다(PESSIMISTIC_WRITE). 삭제 예약 행은 없을 수 있어 잠글 수 없다.
+    private void lockUserConsentState(UUID userId) {
+        notificationSettingsRepository.findByUserIdForUpdate(userId);
     }
 
     // 동의하면 예약 삭제를 취소한다. 보관 중이던 데이터는 그대로 남는다.

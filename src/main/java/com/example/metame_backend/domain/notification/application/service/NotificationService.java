@@ -40,10 +40,12 @@ public class NotificationService implements NotificationUseCase {
     @Transactional
     public boolean recordOnce(UUID userId, NotificationType type, String title, String body, String targetId,
                               String dedupeKey) {
-        if (notificationRepository.existsByUserIdAndTypeAndDedupeKey(userId, type, dedupeKey)) {
+        // 중복 확인과 저장을 한 번의 INSERT ... ON CONFLICT DO NOTHING으로 한다. 같은 키가 동시에 와도 한쪽만 저장된다.
+        Notification notification = newNotification(userId, type, title, body, targetId, dedupeKey);
+        if (!notificationRepository.insertIfAbsent(notification)) {
             return false;
         }
-        publish(notificationRepository.save(newNotification(userId, type, title, body, targetId, dedupeKey)));
+        publish(notification);
         return true;
     }
 

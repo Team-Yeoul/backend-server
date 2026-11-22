@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.diary.domain.MoodRecord;
 import com.example.metame_backend.domain.diary.infrastructure.entity.MoodRecordEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -26,7 +27,8 @@ public class MoodRecordRepositoryAdapter implements MoodRecordRepositoryPort {
     }
 
     @Override
+    @Transactional
     public void save(MoodRecord record) {
-        jpaMoodRecordRepository.save(MoodRecordEntity.fromDomain(record));
+        jpaMoodRecordRepository.upsert(record.userId(), record.date(), record.mood().name(), record.updatedAt());
     }
 }

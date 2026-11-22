@@ -2,15 +2,16 @@ package com.example.metame_backend.domain.notification.infrastructure.repository
 
 import com.example.metame_backend.domain.notification.application.port.out.NotificationRepositoryPort;
 import com.example.metame_backend.domain.notification.domain.Notification;
-import com.example.metame_backend.domain.notification.domain.NotificationType;
 import com.example.metame_backend.domain.notification.infrastructure.entity.NotificationEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import com.example.metame_backend.domain.notification.domain.NotificationType;
 
 @Repository
 @RequiredArgsConstructor
@@ -24,8 +25,12 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
     }
 
     @Override
-    public boolean existsByUserIdAndTypeAndDedupeKey(UUID userId, NotificationType type, String dedupeKey) {
-        return jpaNotificationRepository.existsByUserIdAndTypeAndDedupeKey(userId, type, dedupeKey);
+    @Transactional
+    public boolean insertIfAbsent(Notification notification) {
+        return jpaNotificationRepository.insertIgnoringConflicts(
+                notification.notificationId(), notification.userId(), notification.type().name(),
+                notification.title(), notification.body(), notification.targetId(), notification.dedupeKey(),
+                notification.createdAt(), notification.readAt()) == 1;
     }
 
     @Override
@@ -50,6 +55,7 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
     }
 
     @Override
+    @Transactional
     public int markRead(UUID userId, List<UUID> ids, LocalDateTime readAt) {
         return ids == null
                 ? jpaNotificationRepository.markAllRead(userId, readAt)

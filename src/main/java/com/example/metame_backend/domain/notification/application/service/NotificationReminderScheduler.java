@@ -66,7 +66,10 @@ public class NotificationReminderScheduler {
             return false;
         }
         UUID userId = settings.getUserId();
-        LocalDate date = local.toLocalDate();
+        // 마지막으로 지나간 설정 시각의 날짜를 쓴다. 자정을 넘긴 직후에는 전날의 설정 시각이 대상이다.
+        LocalDate date = local.toLocalTime().isBefore(settings.getDailyQuestionTime())
+                ? local.toLocalDate().minusDays(1)
+                : local.toLocalDate();
         if (dailyRecordRepository.existsByUserIdAndCreatedAtDate(userId, date)) {
             return false;
         }

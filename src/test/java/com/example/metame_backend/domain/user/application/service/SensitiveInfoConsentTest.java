@@ -4,6 +4,7 @@ import com.example.metame_backend.domain.user.application.port.in.ConsentUseCase
 import com.example.metame_backend.domain.user.domain.ConsentType;
 import com.example.metame_backend.domain.user.domain.SensitiveDeletionMode;
 import com.example.metame_backend.domain.user.domain.SensitiveDeletionSchedule;
+import com.example.metame_backend.domain.user.domain.UserConsent;
 import com.example.metame_backend.domain.user.presentation.dto.request.ConsentAgreement;
 import com.example.metame_backend.domain.user.presentation.dto.response.ConsentsResponse;
 import com.example.metame_backend.domain.user.presentation.dto.response.TermsResponse;
@@ -146,6 +147,20 @@ class SensitiveInfoConsentTest {
                 List.of(new ConsentAgreement(ConsentType.SENSITIVE, false))))
                 .isInstanceOf(BusinessException.class);
         assertThat(erasedUsers).isEmpty();
+    }
+
+    @Test
+    @DisplayName("파기 실행 직전에 다시 동의했다면 파기하지 않고 예약만 지운다")
+    void reAgreementBeforeExecutionPreventsErasure() {
+        consentService.updateSensitiveInfo(userId, withdraw(SensitiveDeletionMode.DELAYED, true));
+        LocalDateTime executeAt = schedulePort.findByUserId(userId).orElseThrow().executeAt();
+        // 재동의가 먼저 저장된 상황(취소 전 경쟁)을 흉내 낸다
+        consentRepository.save(UserConsent.of(userId, ConsentType.SENSITIVE, true,
+                TermsResponse.CURRENT_VERSION, executeAt.minusDays(2)));
+
+        assertThat(consentService.executeDueSensitiveDeletion(userId, executeAt)).isFalse();
+        assertThat(erasedUsers).isEmpty();
+        assertThat(schedulePort.findByUserId(userId)).isEmpty();
     }
 
     @Test

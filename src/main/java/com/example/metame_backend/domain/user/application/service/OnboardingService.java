@@ -167,7 +167,10 @@ public class OnboardingService implements OnboardingUseCase {
                     .orElse(INITIAL_ACCURACY_PERCENT);
         }
 
-        captureMonster(userId, firstCogni);
+        // 다시 하기는 새 포획을 주지 않는다. 다시 하기를 반복해 몬스터 횟수나 단계를 올리는 것을 막는다.
+        if (firstSubmission) {
+            captureMonster(userId, firstCogni);
+        }
 
         log.info("Onboarding {}: userId={}, firstCogni={}", firstSubmission ? "submitted" : "restarted",
                 userId, firstCogni.getMonsterCode());

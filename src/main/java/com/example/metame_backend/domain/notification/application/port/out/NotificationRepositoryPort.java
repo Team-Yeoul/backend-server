@@ -1,7 +1,6 @@
 package com.example.metame_backend.domain.notification.application.port.out;
 
 import com.example.metame_backend.domain.notification.domain.Notification;
-import com.example.metame_backend.domain.notification.domain.NotificationType;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -11,7 +10,11 @@ public interface NotificationRepositoryPort {
 
     Notification save(Notification notification);
 
-    boolean existsByUserIdAndTypeAndDedupeKey(UUID userId, NotificationType type, String dedupeKey);
+    /**
+     * 저장한다. dedupeKey가 있고 같은 (사용자, 종류, 키)가 이미 있으면 저장하지 않고 false를 돌려준다.
+     * 동시 삽입에서도 예외 없이 한쪽만 성공한다.
+     */
+    boolean insertIfAbsent(Notification notification);
 
     /** 최신순 첫 페이지. includeReport가 false면 리포트 알림을 뺀다(민감정보 동의 철회 사용자). */
     List<Notification> findFirstPage(UUID userId, boolean includeReport, int limit);

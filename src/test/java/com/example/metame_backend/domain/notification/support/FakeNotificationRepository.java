@@ -25,9 +25,15 @@ public class FakeNotificationRepository implements NotificationRepositoryPort {
     }
 
     @Override
-    public boolean existsByUserIdAndTypeAndDedupeKey(UUID userId, NotificationType type, String dedupeKey) {
-        return store.stream().anyMatch(n -> n.userId().equals(userId) && n.type() == type
-                && dedupeKey != null && dedupeKey.equals(n.dedupeKey()));
+    public boolean insertIfAbsent(Notification notification) {
+        boolean duplicate = notification.dedupeKey() != null && store.stream().anyMatch(n ->
+                n.userId().equals(notification.userId()) && n.type() == notification.type()
+                        && notification.dedupeKey().equals(n.dedupeKey()));
+        if (duplicate) {
+            return false;
+        }
+        store.add(notification);
+        return true;
     }
 
     @Override
