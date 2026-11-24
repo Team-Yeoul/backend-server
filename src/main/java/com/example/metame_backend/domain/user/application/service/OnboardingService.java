@@ -130,8 +130,10 @@ public class OnboardingService implements OnboardingUseCase {
 
     // 첫 제출과 다시 하기가 같은 경로를 탄다. firstSubmission이면 정확도 기록을 처음 만든다.
     private OnboardingResultResponse complete(UUID userId, Submission submission, boolean firstSubmission) {
+        // 배정할 몬스터가 없으면 AI 호출(문장 생성·패턴 분석) 전에 바로 실패시킨다.
+        List<MirrorMonster> catalog = iconCatalog(userId);
         String aiFirstSentence = generateFirstSentence(userId, submission);
-        CogniAssignment assignment = assignFirstCogni(userId, submission.profileText());
+        CogniAssignment assignment = assignFirstCogni(userId, submission.profileText(), catalog);
         MirrorMonster firstCogni = assignment.monster();
 
         OnboardingStyle style = submission.fixedStyle() != null
@@ -210,12 +212,7 @@ public class OnboardingService implements OnboardingUseCase {
 
     // 첫 코그니는 카탈로그 몬스터 중 하나로 항상 배정된다. AI 분석이 실패하거나 결과가 없으면 COMMON 중 무작위로 배정한다.
     // 후보는 아이콘 이미지가 있는 몬스터로 좁힌다(AI 분석 대상 목록도 같이 좁혀진다).
-    private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
-        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
-        if (catalog.isEmpty()) {
-            // 그림 없는 몬스터로 대신 배정하지 않는다. mirror_monsters.icon_url이 비어 있는지 확인해야 한다.
-            log.error("Onboarding cogni assignment failed: no mirror monster has an icon. userId={}", userId);
-        }
+    private CogniAssignment assignFirstCogni(UUID userId, String analysisText, List<MirrorMonster> catalog) {
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,
@@ -252,6 +249,17 @@ public class OnboardingService implements OnboardingUseCase {
 
         MirrorMonster monster = CogniSelector.select(Map.of(), catalog, random);
         return new CogniAssignment(monster, List.of());
+    }
+
+    // 첫 코그니 후보: 아이콘 이미지가 있는 카탈로그 몬스터. 하나도 없으면 그림 없는 몬스터로 대신하지 않고 실패한다.
+    private List<MirrorMonster> iconCatalog(UUID userId) {
+        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+        if (catalog.isEmpty()) {
+            // mirror_monsters.icon_url이 비어 있는지 확인해야 한다.
+            log.error("Onboarding cogni assignment failed: no mirror monster has an icon. userId={}", userId);
+            throw new BusinessException(ErrorCode.MIRROR_MONSTER_NOT_FOUND);
+        }
+        return catalog;
     }
 
     /** 제출 답변을 정리한 값. fixedStyle이 null이면 말투는 AI가 추측한다. */

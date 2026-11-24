@@ -187,6 +187,20 @@ class OnboardingServiceTest {
         }
 
         @Test
+        @DisplayName("아이콘 이미지가 있는 몬스터가 하나도 없으면 AI를 부르지 않고 MIRROR_MONSTER_NOT_FOUND로 실패한다")
+        void noMonsterWithIcon_failsBeforeAi() {
+            registerUser(testUserId);
+            mirrorMonsterRepository.findAll().forEach(m -> mirrorMonsterRepository.save(m.toBuilder().iconUrl(" ").build()));
+
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, testRequest))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.MIRROR_MONSTER_NOT_FOUND));
+            assertThat(cogniAi.calls).isZero();
+            assertThat(userProfileRepository.existsByUserId(testUserId)).isFalse();
+        }
+
+        @Test
         @DisplayName("AI 분석이 실패해도 첫 코그니가 배정되어 제출이 성공한다")
         void cogniAnalysisFailure_stillAssignsCogni() {
             registerUser(testUserId);
@@ -518,9 +532,11 @@ class OnboardingServiceTest {
         private String lastText;
         private OnboardingStyle style = OnboardingStyle.defaults();
         private boolean failStyle;
+        private int calls;
 
         @Override
         public String generateFirstSentence(FirstSentenceInput input) {
+            calls++;
             if (failSentence) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
@@ -529,6 +545,7 @@ class OnboardingServiceTest {
 
         @Override
         public OnboardingStyle inferStyle(String profileText) {
+            calls++;
             if (failStyle) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
@@ -537,6 +554,7 @@ class OnboardingServiceTest {
 
         @Override
         public List<PatternDetection> detectPatterns(String text, Map<String, String> catalog) {
+            calls++;
             lastText = text;
             if (fail) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
