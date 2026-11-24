@@ -123,6 +123,44 @@ class AuthControllerTest {
     }
 
     @Nested
+    @DisplayName("POST /v1/auth/google/link")
+    class GoogleLink {
+
+        @Test
+        @DisplayName("로그인 없이 호출할 수 있고, id_token과 비밀번호를 넘겨 200과 토큰을 반환한다")
+        void success() throws Exception {
+            given(authUseCase.linkGoogleWithPassword("idToken", "password123")).willReturn(mockAuthResponse());
+
+            mockMvc.perform(post("/v1/auth/google/link")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"id_token\":\"idToken\",\"password\":\"password123\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.access_token").value("accessToken"));
+        }
+
+        @Test
+        @DisplayName("비밀번호가 틀리면 401을 반환한다")
+        void wrongPassword_returns401() throws Exception {
+            given(authUseCase.linkGoogleWithPassword(anyString(), anyString()))
+                    .willThrow(new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
+
+            mockMvc.perform(post("/v1/auth/google/link")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"id_token\":\"idToken\",\"password\":\"wrongPassword\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("비밀번호가 비어 있으면 400을 반환한다")
+        void blankPassword_returns400() throws Exception {
+            mockMvc.perform(post("/v1/auth/google/link")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"id_token\":\"idToken\",\"password\":\"\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
     @DisplayName("POST /v1/auth/logout")
     class Logout {
 

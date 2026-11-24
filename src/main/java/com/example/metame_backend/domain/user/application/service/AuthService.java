@@ -111,10 +111,7 @@ public class AuthService implements AuthUseCase {
     @Transactional
     public AuthResponse login(LoginRequest request) {
         String loginFailKey = RedisKeyConstants.LOGIN_FAIL_PREFIX + request.email();
-        String failCount = redisTemplate.opsForValue().get(loginFailKey);
-        if (failCount != null && Integer.parseInt(failCount) >= LOGIN_MAX_ATTEMPTS) {
-            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
-        }
+        checkLoginLockout(loginFailKey);
 
         // 행을 잠근 뒤 비밀번호를 확인하고 세션을 쓴다. 재설정이 같은 행을 잠그므로 두 흐름이 겹치지 않는다.
         Optional<User> userOpt = userRepository.findByEmailForUpdate(request.email());
@@ -149,22 +146,69 @@ public class AuthService implements AuthUseCase {
     public AuthResponse googleLogin(String idToken, List<ConsentAgreement> consents) {
         GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
 
-        User user = userRepository.findByGoogleSub(identity.sub())
-                .or(() -> userRepository.findByEmail(identity.email())
-                        .map(existing -> linkGoogleAccount(existing, identity.sub())))
-                .orElseGet(() -> createGoogleUser(identity, consents));
+        Optional<User> linked = userRepository.findByGoogleSub(identity.sub());
+        if (linked.isPresent()) {
+            return issueTokens(linked.get());
+        }
 
-        return issueTokens(user);
+        // 비밀번호 로그인·연결과 같은 행 잠금을 잡아, 같은 계정에 대한 동시 연결이 서로 끼어들지 않게 한다
+        Optional<User> sameEmail = userRepository.findByEmailForUpdate(identity.email());
+        if (sameEmail.isEmpty()) {
+            return issueTokens(createGoogleUser(identity, consents));
+        }
+        User existing = sameEmail.get();
+        rejectIfOtherGoogleLinked(existing);
+        if (existing.getPasswordHash() != null) {
+            // 이메일 가입은 이메일 인증을 하지 않으므로, 비밀번호 계정은 누군가 피해자 이메일로 미리 만들어 둔 계정일 수 있다.
+            // 자동으로 연결하지 않고, 그 계정의 비밀번호를 확인하는 연결(POST /v1/auth/google/link)로 보낸다.
+            log.info("Google login needs password confirmation to link userId={}", existing.getUserId());
+            throw new BusinessException(ErrorCode.AUTH_GOOGLE_LINK_REJECTED);
+        }
+        // 비밀번호가 없는 계정은 Google로 만든 계정뿐이라, 같은 이메일이면 연결한다
+        return issueTokens(linkGoogleAccount(existing, identity.sub()));
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse linkGoogleWithPassword(String idToken, String password) {
+        GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
+
+        // 이미 연결된 Google 계정이면(연결 요청을 두 번 보낸 경우 등) 그대로 로그인한다
+        Optional<User> linked = userRepository.findByGoogleSub(identity.sub());
+        if (linked.isPresent()) {
+            return issueTokens(linked.get());
+        }
+
+        // 비밀번호 로그인과 같은 실패 카운터를 써서, 이 API로 비밀번호를 대입해 보는 것도 함께 막는다
+        String loginFailKey = RedisKeyConstants.LOGIN_FAIL_PREFIX + identity.email();
+        checkLoginLockout(loginFailKey);
+
+        User existing = userRepository.findByEmailForUpdate(identity.email())
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        rejectIfOtherGoogleLinked(existing);
+        if (existing.getPasswordHash() != null) {
+            if (!passwordEncoder.matches(password, existing.getPasswordHash())) {
+                recordLoginFailure(loginFailKey);
+                throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
+            }
+            redisTemplate.delete(loginFailKey);
+        }
+        return issueTokens(linkGoogleAccount(existing, identity.sub()));
+    }
+
+    /**
+     * 같은 이메일 계정에 이미 다른 Google 계정이 연결되어 있으면 덮어쓰지 않는다.
+     * (회사·학교 계정처럼 같은 이메일이 다른 사람의 Google 계정에 다시 배정될 수 있다)
+     * 이 메서드는 Google 계정 ID로 찾지 못한 뒤에만 부르므로, 연결된 ID가 있으면 곧 다른 Google 계정이다.
+     */
+    private void rejectIfOtherGoogleLinked(User existing) {
+        if (existing.getGoogleSub() != null) {
+            log.warn("Google login rejected: email is linked to another Google account userId={}", existing.getUserId());
+            throw new BusinessException(ErrorCode.AUTH_GOOGLE_ACCOUNT_CONFLICT);
+        }
     }
 
     private User linkGoogleAccount(User existing, String googleSub) {
-        // 이메일 가입은 이메일 인증을 하지 않으므로, 비밀번호로 만들어진 계정은 누군가 피해자 이메일로 미리 만들어 둔 계정일 수 있다.
-        // 이런 계정에 Google 로그인을 자동 연결하면 공격자가 계정을 통제하게 되므로 연결하지 않는다.
-        // 비밀번호가 없는 계정(Google로 만든 계정)만 같은 이메일로 연결한다.
-        if (existing.getPasswordHash() != null) {
-            log.warn("Google login rejected: email matches a password account userId={}", existing.getUserId());
-            throw new BusinessException(ErrorCode.AUTH_GOOGLE_LINK_REJECTED);
-        }
         log.info("Linking Google account to existing userId={}", existing.getUserId());
         return userRepository.save(existing.withGoogleSub(googleSub));
     }
@@ -315,6 +359,13 @@ public class AuthService implements AuthUseCase {
         }
         // 맞은 확인은 횟수에서 뺀다. 틀린 시도만 세고, confirm이 같은 코드로 한 번 더 확인해도 잠기지 않게 한다.
         redisTemplate.execute(REFUND_RESET_ATTEMPT, List.of(attemptKey));
+    }
+
+    private void checkLoginLockout(String loginFailKey) {
+        String failCount = redisTemplate.opsForValue().get(loginFailKey);
+        if (failCount != null && Integer.parseInt(failCount) >= LOGIN_MAX_ATTEMPTS) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
     }
 
     private void recordLoginFailure(String loginFailKey) {

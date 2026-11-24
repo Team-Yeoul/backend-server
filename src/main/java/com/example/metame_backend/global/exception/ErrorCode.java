@@ -23,7 +23,9 @@ public enum ErrorCode {
     AUTH_PASSWORD_RESET_TOKEN_INVALID(400, "비밀번호 재설정 토큰이 잘못되었습니다."),
     AUTH_PASSWORD_RESET_TOKEN_EXPIRED(400, "비밀번호 재설정 토큰이 만료되었습니다."),
     AUTH_INVALID_GOOGLE_TOKEN(401, "유효하지 않은 Google 토큰입니다."),
-    AUTH_GOOGLE_LINK_REJECTED(409, "이미 이메일과 비밀번호로 가입된 계정이라 Google 계정을 자동으로 연결할 수 없습니다. 이메일로 로그인해 주세요."),
+    // 같은 이메일의 비밀번호 계정이 있어 비밀번호 확인 후 연결(POST /v1/auth/google/link)이 필요하다
+    AUTH_GOOGLE_LINK_REJECTED(409, "이미 이메일과 비밀번호로 가입된 계정입니다. 비밀번호를 확인하면 Google 계정을 연결할 수 있습니다."),
+    AUTH_GOOGLE_ACCOUNT_CONFLICT(409, "이 이메일의 계정에는 다른 Google 계정이 연결되어 있습니다."),
     // 보호된 API 인증 실패 사유 (AuthorizationFilter가 기록하고 AuthErrorResponses가 응답)
     AUTH_ACCESS_TOKEN_EXPIRED(401, "Access Token이 만료되었습니다."),
     AUTH_ACCESS_TOKEN_INVALID(401, "유효하지 않은 Access Token입니다."),
