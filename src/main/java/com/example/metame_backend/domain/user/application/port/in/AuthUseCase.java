@@ -25,6 +25,9 @@ public interface AuthUseCase {
 
     AuthResponse googleLogin(String idToken, List<ConsentAgreement> consents);
 
+    /** 같은 이메일의 비밀번호 계정에 그 비밀번호를 확인한 뒤 Google 계정을 연결하고 로그인한다. */
+    AuthResponse linkGoogleWithPassword(String idToken, String password);
+
     AuthResponse refreshToken(String refreshToken);
 
     void requestPasswordReset(PasswordResetRequest request);
