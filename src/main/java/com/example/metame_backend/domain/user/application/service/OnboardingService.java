@@ -209,8 +209,9 @@ public class OnboardingService implements OnboardingUseCase {
     }
 
     // 첫 코그니는 카탈로그 몬스터 중 하나로 항상 배정된다. AI 분석이 실패하거나 결과가 없으면 COMMON 중 무작위로 배정한다.
+    // 후보는 아이콘 이미지가 있는 몬스터로 좁힌다(AI 분석 대상 목록도 같이 좁혀진다).
     private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
-        List<MirrorMonster> catalog = mirrorMonsterRepository.findAll();
+        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,
