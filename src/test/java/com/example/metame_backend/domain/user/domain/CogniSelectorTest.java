@@ -91,6 +91,29 @@ class CogniSelectorTest {
                         .isEqualTo(ErrorCode.MIRROR_MONSTER_NOT_FOUND));
     }
 
+    @Test
+    @DisplayName("첫 코그니 후보는 아이콘 이미지가 있는 몬스터만 남긴다")
+    void withIcon_keepsOnlyMonstersWithIcon() {
+        List<MirrorMonster> catalog = List.of(
+                withIconUrl(MonsterCode.EXTERNAL_BLAME, "monsters/png/EXTERNAL_BLAME/0.png"),
+                withIconUrl(MonsterCode.SELF_BLAME, null),
+                withIconUrl(MonsterCode.PROCRASTINATION, " "));
+
+        assertThat(CogniSelector.withIcon(catalog))
+                .extracting(MirrorMonster::getMonsterCode)
+                .containsExactly(MonsterCode.EXTERNAL_BLAME);
+    }
+
+    @Test
+    @DisplayName("아이콘이 있는 몬스터가 하나도 없으면 카탈로그를 그대로 쓴다")
+    void withIcon_noneHasIcon_keepsCatalog() {
+        assertThat(CogniSelector.withIcon(CATALOG)).isEqualTo(CATALOG);
+    }
+
+    private static MirrorMonster withIconUrl(MonsterCode code, String iconUrl) {
+        return monster(code).toBuilder().iconUrl(iconUrl).build();
+    }
+
     private static MirrorMonster monster(MonsterCode code) {
         return monster(code, MonsterRarity.COMMON);
     }

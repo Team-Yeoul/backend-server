@@ -172,6 +172,21 @@ class OnboardingServiceTest {
         }
 
         @Test
+        @DisplayName("아이콘 이미지가 없는 몬스터는 가장 많이 드러나도 첫 코그니로 배정하지 않는다")
+        void monsterWithoutIcon_isNotAssigned() {
+            registerUser(testUserId);
+            mirrorMonsterRepository.save(monster(MonsterCode.ANGER_IGNITER).toBuilder().iconUrl(null).build());
+            cogniAi.detections = List.of(
+                    new PatternDetection("ANGER_IGNITER", "근거 1"),
+                    new PatternDetection("ANGER_IGNITER", "근거 2"));
+
+            OnboardingResultResponse response = onboardingService.submitOnboarding(testUserId, testRequest);
+
+            assertThat(response.firstCogni().monsterCode()).isNotEqualTo("ANGER_IGNITER");
+            assertThat(response.firstCogni().iconUrl()).isNotBlank();
+        }
+
+        @Test
         @DisplayName("AI 분석이 실패해도 첫 코그니가 배정되어 제출이 성공한다")
         void cogniAnalysisFailure_stillAssignsCogni() {
             registerUser(testUserId);
