@@ -288,6 +288,7 @@ public class OnboardingService implements OnboardingUseCase {
     }
 
     @Override
+    @Transactional
     public OnboardingResultResponse getOnboardingResult(UUID userId) {
         UserProfile profile = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ONBOARDING_NOT_FOUND));
@@ -298,8 +299,36 @@ public class OnboardingService implements OnboardingUseCase {
         BigDecimal accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
         FirstCogniResponse firstCogni = Optional.ofNullable(profile.getFirstMonsterId())
                 .flatMap(mirrorMonsterRepository::findById)
-                .map(monster -> FirstCogniResponse.from(monster, profile.getFirstCogniFeatures()))
+                .map(monster -> CogniSelector.hasIcon(monster)
+                        ? FirstCogniResponse.from(monster, profile.getFirstCogniFeatures())
+                        : reassignFirstCogni(profile, monster))
                 .orElse(null);
         return OnboardingResultResponse.of(accuracy, profile.getAiFirstSentence(), firstCogni);
+    }
+
+    /**
+     * 아이콘 없는 몬스터가 첫 코그니로 배정된 기존 계정(아이콘 있는 몬스터만 배정하기 전에 온보딩한 계정)을 고친다.
+     * 같은 분류에서 아이콘 있는 몬스터를 고르고(없으면 전체에서), 프로필을 바꾸고 도감에도 넣는다.
+     * 같은 계정은 언제 조회해도 같은 몬스터를 고르도록 userId로 정한 난수를 쓴다(동시에 조회해도 둘로 갈리지 않는다).
+     * 근거 문구는 이전 몬스터에 대한 것이므로 비운다. 아이콘 있는 몬스터가 하나도 없으면 바꾸지 않는다.
+     */
+    private FirstCogniResponse reassignFirstCogni(UserProfile profile, MirrorMonster previous) {
+        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+        if (catalog.isEmpty()) {
+            log.error("First cogni has no icon and no replacement exists: userId={}, monster={}",
+                    profile.getUserId(), previous.getMonsterCode());
+            return FirstCogniResponse.from(previous, profile.getFirstCogniFeatures());
+        }
+        List<MirrorMonster> sameCategory = catalog.stream()
+                .filter(monster -> monster.getCategory() == previous.getCategory())
+                .toList();
+        MirrorMonster replacement = CogniSelector.select(
+                Map.of(), sameCategory.isEmpty() ? catalog : sameCategory, new Random(profile.getUserId().hashCode()));
+
+        userProfileRepository.save(profile.withFirstMonsterId(replacement.getMonsterId()).withFirstCogniFeatures(List.of()));
+        captureMonster(profile.getUserId(), replacement);
+        log.info("First cogni reassigned (previous had no icon): userId={}, {} -> {}",
+                profile.getUserId(), previous.getMonsterCode(), replacement.getMonsterCode());
+        return FirstCogniResponse.from(replacement, List.of());
     }
 }

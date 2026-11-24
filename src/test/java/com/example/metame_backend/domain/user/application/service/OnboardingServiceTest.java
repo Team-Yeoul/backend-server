@@ -326,6 +326,42 @@ class OnboardingServiceTest {
         }
 
         @Test
+        @DisplayName("아이콘 없는 몬스터가 첫 코그니면 같은 분류의 아이콘 있는 몬스터로 다시 배정하고 도감에 넣는다")
+        void firstCogniWithoutIcon_reassigned() {
+            MirrorMonster iconless = mirrorMonsterRepository.save(MirrorMonster.builder()
+                    .monsterCode(MonsterCode.INNER_SAGE)
+                    .stageTitles(Map.of("1", "내면 현자"))
+                    .monsterDescription("설명")
+                    .category(MonsterCategory.COGNITIVE)
+                    .awarenessLevel((short) 1).activeness((short) 0).universality((short) 2).maturity((short) 0)
+                    .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
+                    .conditionType(ConditionType.PATTERN_COUNT)
+                    .conditionValue(Map.of("tags", List.of("INNER_SAGE"), "min_count", 1))
+                    .build());
+            userProfileRepository.save(UserProfile.builder()
+                    .userId(testUserId)
+                    .selfStrength("문제 해결 능력")
+                    .othersFeedback("침착하다")
+                    .favoriteThing("코딩")
+                    .aiFirstSentence("나는 문제를 해결하는 사람이다.")
+                    .firstMonsterId(iconless.getMonsterId())
+                    .firstCogniFeatures(List.of("이전 근거"))
+                    .build());
+
+            OnboardingResultResponse first = onboardingService.getOnboardingResult(testUserId);
+
+            assertThat(first.firstCogni().monsterId()).isNotEqualTo(iconless.getMonsterId());
+            assertThat(first.firstCogni().iconUrl()).isNotBlank();
+            assertThat(first.firstCogni().features()).isEmpty();
+            assertThat(userProfileRepository.findByUserId(testUserId).orElseThrow().getFirstMonsterId())
+                    .isEqualTo(first.firstCogni().monsterId());
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(testUserId, first.firstCogni().monsterId())).isPresent();
+            // 다시 조회해도 같은 몬스터를 준다.
+            assertThat(onboardingService.getOnboardingResult(testUserId).firstCogni().monsterId())
+                    .isEqualTo(first.firstCogni().monsterId());
+        }
+
+        @Test
         @DisplayName("첫 코그니가 없는 프로필(기존 계정)은 first_cogni가 null이다")
         void profileWithoutCogni_returnsNull() {
             userProfileRepository.save(UserProfile.builder()

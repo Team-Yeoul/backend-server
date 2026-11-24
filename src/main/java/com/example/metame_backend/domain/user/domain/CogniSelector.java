@@ -44,8 +44,13 @@ public final class CogniSelector {
      */
     public static List<MirrorMonster> withIcon(List<MirrorMonster> catalog) {
         return catalog.stream()
-                .filter(monster -> monster.getIconUrl() != null && !monster.getIconUrl().isBlank())
+                .filter(CogniSelector::hasIcon)
                 .toList();
+    }
+
+    /** 아이콘 이미지가 있는 몬스터인지. */
+    public static boolean hasIcon(MirrorMonster monster) {
+        return monster.getIconUrl() != null && !monster.getIconUrl().isBlank();
     }
 
     private static List<MirrorMonster> commonOrAll(List<MirrorMonster> catalog) {
