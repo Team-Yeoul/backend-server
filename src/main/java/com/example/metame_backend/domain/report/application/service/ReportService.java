@@ -32,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,9 @@ import java.util.UUID;
 public class ReportService implements ReportUseCase {
 
     /** V14에서 만든 리포트 유니크 인덱스 이름. 중복 저장 위반을 식별할 때 쓴다. */
+    /** 리포트 기간 최대 길이(일). LIFETIME 리포트가 가입 이후 전체를 담을 수 있는 10년으로 둔다. */
+    private static final long MAX_PERIOD_DAYS = 3650;
+
     private static final String PERIOD_START_UNIQUE_INDEX = "uk_reports_user_type_period_start";
 
     private final ReportRepositoryPort reportRepository;
@@ -68,6 +72,9 @@ public class ReportService implements ReportUseCase {
     public ReportResponse createReport(UUID userId, GenerateReportRequest request) {
         if (request.periodEnd().isBefore(request.periodStart())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        if (ChronoUnit.DAYS.between(request.periodStart(), request.periodEnd()) > MAX_PERIOD_DAYS) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "리포트 기간은 최대 10년입니다.");
         }
         // AI 호출 전에 거절한다. 최종 확인은 아래 saveWithinLock에서 잠금 뒤에 다시 한다.
         LocalDate today = KstTime.today(clock);

@@ -9,6 +9,7 @@ import java.util.List;
 
 public record MessageFeedbackRequest(
         @NotNull FeedbackRating rating,
+        @Size(max = 20)
         List<FeedbackReason> reasonTags,
         @Size(max = 1000) String text
 ) {}
