@@ -94,6 +94,7 @@ class ObjectiveMirrorServiceTest {
                 .baseRarity(MonsterRarity.COMMON)
                 .conditionType(ConditionType.PATTERN_COUNT)
                 .conditionValue(Map.of("tags", List.of(code.name()), "min_count", minCount))
+                .iconUrl("monsters/png/" + code.name() + "/1.png")
                 .build());
     }
 
@@ -132,6 +133,21 @@ class ObjectiveMirrorServiceTest {
                     new CreateObjectiveMirrorRequest(record.getRecordId(), "text"));
 
             assertThat(response.unlockedMonsters()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("아이콘 이미지가 없는 몬스터는 조건을 만족해도 감지·포획하지 않는다")
+        void monsterWithoutIcon_notDetected() {
+            DailyRecord record = savedRecord(userId);
+            MirrorMonster monster = mirrorMonsterRepository.save(
+                    savedMonster(MonsterCode.EXTERNAL_BLAME, 1).toBuilder().iconUrl(null).build());
+            given(objectiveAIPort.analyze(any())).willReturn(new ObjectiveAnalysisResult("fact", Map.of(MonsterCode.EXTERNAL_BLAME, 2)));
+
+            ObjectiveMirrorResponse response = service.createObjectiveMirror(userId,
+                    new CreateObjectiveMirrorRequest(record.getRecordId(), "text"));
+
+            assertThat(response.unlockedMonsters()).isEmpty();
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(userId, monster.getMonsterId())).isEmpty();
         }
 
         @Test

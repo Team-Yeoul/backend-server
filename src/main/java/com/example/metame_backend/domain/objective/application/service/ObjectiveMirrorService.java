@@ -112,6 +112,10 @@ public class ObjectiveMirrorService implements ObjectiveMirrorUseCase {
 
         List<MirrorMonsterDetectionDto> unlocked = new ArrayList<>();
         for (MirrorMonster monster : mirrorMonsterRepository.findAllByConditionType(ConditionType.PATTERN_COUNT)) {
+            // 아이콘 이미지가 없는 몬스터(아직 그림이 없는 종)는 감지·포획하지 않는다. 앱에 그림 없이 보이면 안 된다.
+            if (monster.getIconUrl() == null || monster.getIconUrl().isBlank()) {
+                continue;
+            }
             int matchedCount = monster.getConditionTags().stream()
                     .mapToInt(tag -> tagOccurrences.getOrDefault(tag, 0))
                     .max()

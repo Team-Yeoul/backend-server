@@ -72,6 +72,7 @@ class OnboardingFlowFallbackTest {
                 .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
                 .conditionType(ConditionType.PATTERN_COUNT)
                 .conditionValue(Map.of("tags", List.of("PROCRASTINATION"), "min_count", 1))
+                .iconUrl("monsters/png/PROCRASTINATION/1.png")
                 .build());
 
         BedrockAIGenerationClient ai = new BedrockAIGenerationClient(bedrockClaudeClient, bedrockFlowClient);
