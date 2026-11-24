@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,8 +131,10 @@ public class OnboardingService implements OnboardingUseCase {
 
     // 첫 제출과 다시 하기가 같은 경로를 탄다. firstSubmission이면 정확도 기록을 처음 만든다.
     private OnboardingResultResponse complete(UUID userId, Submission submission, boolean firstSubmission) {
+        // 배정할 몬스터가 없으면 AI 호출(문장 생성·패턴 분석) 전에 바로 실패시킨다.
+        List<MirrorMonster> catalog = iconCatalog(userId);
         String aiFirstSentence = generateFirstSentence(userId, submission);
-        CogniAssignment assignment = assignFirstCogni(userId, submission.profileText());
+        CogniAssignment assignment = assignFirstCogni(userId, submission.profileText(), catalog);
         MirrorMonster firstCogni = assignment.monster();
 
         OnboardingStyle style = submission.fixedStyle() != null
@@ -210,8 +213,7 @@ public class OnboardingService implements OnboardingUseCase {
 
     // 첫 코그니는 카탈로그 몬스터 중 하나로 항상 배정된다. AI 분석이 실패하거나 결과가 없으면 COMMON 중 무작위로 배정한다.
     // 후보는 아이콘 이미지가 있는 몬스터로 좁힌다(AI 분석 대상 목록도 같이 좁혀진다).
-    private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
-        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+    private CogniAssignment assignFirstCogni(UUID userId, String analysisText, List<MirrorMonster> catalog) {
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,
@@ -250,6 +252,17 @@ public class OnboardingService implements OnboardingUseCase {
         return new CogniAssignment(monster, List.of());
     }
 
+    // 첫 코그니 후보: 아이콘 이미지가 있는 카탈로그 몬스터. 하나도 없으면 그림 없는 몬스터로 대신하지 않고 실패한다.
+    private List<MirrorMonster> iconCatalog(UUID userId) {
+        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+        if (catalog.isEmpty()) {
+            // mirror_monsters.icon_url이 비어 있는지 확인해야 한다.
+            log.error("Onboarding cogni assignment failed: no mirror monster has an icon. userId={}", userId);
+            throw new BusinessException(ErrorCode.MIRROR_MONSTER_NOT_FOUND);
+        }
+        return catalog;
+    }
+
     /** 제출 답변을 정리한 값. fixedStyle이 null이면 말투는 AI가 추측한다. */
     private record Submission(
             String profileText,
@@ -276,6 +289,7 @@ public class OnboardingService implements OnboardingUseCase {
     }
 
     @Override
+    @Transactional
     public OnboardingResultResponse getOnboardingResult(UUID userId) {
         UserProfile profile = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ONBOARDING_NOT_FOUND));
@@ -286,8 +300,51 @@ public class OnboardingService implements OnboardingUseCase {
         BigDecimal accuracy = latestLog != null ? latestLog.getAccuracyPercent() : INITIAL_ACCURACY_PERCENT;
         FirstCogniResponse firstCogni = Optional.ofNullable(profile.getFirstMonsterId())
                 .flatMap(mirrorMonsterRepository::findById)
-                .map(monster -> FirstCogniResponse.from(monster, profile.getFirstCogniFeatures()))
+                .map(monster -> CogniSelector.hasIcon(monster)
+                        ? FirstCogniResponse.from(monster, profile.getFirstCogniFeatures())
+                        : reassignFirstCogni(profile, monster))
                 .orElse(null);
         return OnboardingResultResponse.of(accuracy, profile.getAiFirstSentence(), firstCogni);
+    }
+
+    /**
+     * 아이콘 없는 몬스터가 첫 코그니로 배정된 기존 계정(아이콘 있는 몬스터만 배정하기 전에 온보딩한 계정)을 고친다.
+     * 같은 분류에서 아이콘 있는 몬스터를 고르고(없으면 전체에서), 프로필을 바꾸고 도감에도 넣는다.
+     * 같은 계정은 언제 조회해도 같은 몬스터를 고르도록 후보를 monsterId 순으로 정렬하고 userId로 정한 난수를 쓴다.
+     * 동시에 조회해도 한 번만 바꾸고 한 번만 포획하도록 프로필을 잠그고 다시 읽은 뒤, 이미 바뀌었으면 그대로 돌려준다.
+     * 근거 문구는 이전 몬스터에 대한 것이므로 비운다. 아이콘 있는 몬스터가 하나도 없으면 바꾸지 않는다.
+     */
+    private FirstCogniResponse reassignFirstCogni(UserProfile unlockedProfile, MirrorMonster previous) {
+        UserProfile profile = userProfileRepository.findByUserIdForUpdate(unlockedProfile.getUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.ONBOARDING_NOT_FOUND));
+        if (!previous.getMonsterId().equals(profile.getFirstMonsterId())) {
+            // 잠금을 기다리는 동안 다른 요청이 이미 다시 배정했다. 포획을 또 하지 않는다.
+            return Optional.ofNullable(profile.getFirstMonsterId())
+                    .flatMap(mirrorMonsterRepository::findById)
+                    .map(monster -> FirstCogniResponse.from(monster, profile.getFirstCogniFeatures()))
+                    .orElse(null);
+        }
+
+        List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+        if (catalog.isEmpty()) {
+            log.error("First cogni has no icon and no replacement exists: userId={}, monster={}",
+                    profile.getUserId(), previous.getMonsterCode());
+            return FirstCogniResponse.from(previous, profile.getFirstCogniFeatures());
+        }
+        List<MirrorMonster> sameCategory = catalog.stream()
+                .filter(monster -> monster.getCategory() == previous.getCategory())
+                .toList();
+        // findAll()은 순서를 보장하지 않으므로 정렬해야 같은 난수로 같은 몬스터가 골라진다.
+        List<MirrorMonster> candidates = (sameCategory.isEmpty() ? catalog : sameCategory).stream()
+                .sorted(Comparator.comparing(MirrorMonster::getMonsterId))
+                .toList();
+        MirrorMonster replacement = CogniSelector.select(
+                Map.of(), candidates, new Random(profile.getUserId().hashCode()));
+
+        userProfileRepository.save(profile.withFirstMonsterId(replacement.getMonsterId()).withFirstCogniFeatures(List.of()));
+        captureMonster(profile.getUserId(), replacement);
+        log.info("First cogni reassigned (previous had no icon): userId={}, {} -> {}",
+                profile.getUserId(), previous.getMonsterCode(), replacement.getMonsterCode());
+        return FirstCogniResponse.from(replacement, List.of());
     }
 }

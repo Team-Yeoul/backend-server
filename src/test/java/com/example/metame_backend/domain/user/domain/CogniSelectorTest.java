@@ -105,9 +105,9 @@ class CogniSelectorTest {
     }
 
     @Test
-    @DisplayName("아이콘이 있는 몬스터가 하나도 없으면 카탈로그를 그대로 쓴다")
-    void withIcon_noneHasIcon_keepsCatalog() {
-        assertThat(CogniSelector.withIcon(CATALOG)).isEqualTo(CATALOG);
+    @DisplayName("아이콘이 있는 몬스터가 하나도 없으면 아이콘 없는 몬스터로 대신하지 않는다")
+    void withIcon_noneHasIcon_returnsEmpty() {
+        assertThat(CogniSelector.withIcon(CATALOG)).isEmpty();
     }
 
     private static MirrorMonster withIconUrl(MonsterCode code, String iconUrl) {

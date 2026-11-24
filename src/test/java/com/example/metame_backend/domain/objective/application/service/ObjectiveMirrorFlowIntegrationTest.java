@@ -77,6 +77,7 @@ class ObjectiveMirrorFlowIntegrationTest {
                 .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
                 .conditionType(ConditionType.PATTERN_COUNT)
                 .conditionValue(Map.of("tags", List.of("EXTERNAL_BLAME"), "min_count", 2))
+                .iconUrl("monsters/png/EXTERNAL_BLAME/1.png")
                 .build());
         BedrockObjectiveAIClient ai = new BedrockObjectiveAIClient(
                 bedrockClaudeClient, MAPPER, bedrockFlowClient, true, "A34MVR82SN", "WVMYD4YU9M");

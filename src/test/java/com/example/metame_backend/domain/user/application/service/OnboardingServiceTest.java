@@ -32,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,6 +112,28 @@ class OnboardingServiceTest {
                 .build();
     }
 
+    private MirrorMonster iconlessMonster() {
+        return MirrorMonster.builder()
+                .monsterCode(MonsterCode.INNER_SAGE)
+                .stageTitles(Map.of("1", "내면 현자"))
+                .monsterDescription("설명")
+                .category(MonsterCategory.COGNITIVE)
+                .awarenessLevel((short) 1).activeness((short) 0).universality((short) 2).maturity((short) 0)
+                .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
+                .conditionType(ConditionType.PATTERN_COUNT)
+                .conditionValue(Map.of("tags", List.of("INNER_SAGE"), "min_count", 1))
+                .build();
+    }
+
+    private UserProfile profileWithFirstMonster(MirrorMonster monster) {
+        return UserProfile.builder()
+                .userId(testUserId)
+                .aiFirstSentence("나는 문제를 해결하는 사람이다.")
+                .firstMonsterId(monster.getMonsterId())
+                .firstCogniFeatures(List.of("이전 근거"))
+                .build();
+    }
+
     private void registerUser(UUID userId) {
         userRepository.save(User.builder()
                 .userId(userId)
@@ -184,6 +207,20 @@ class OnboardingServiceTest {
 
             assertThat(response.firstCogni().monsterCode()).isNotEqualTo("ANGER_IGNITER");
             assertThat(response.firstCogni().iconUrl()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("아이콘 이미지가 있는 몬스터가 하나도 없으면 AI를 부르지 않고 MIRROR_MONSTER_NOT_FOUND로 실패한다")
+        void noMonsterWithIcon_failsBeforeAi() {
+            registerUser(testUserId);
+            mirrorMonsterRepository.findAll().forEach(m -> mirrorMonsterRepository.save(m.toBuilder().iconUrl(" ").build()));
+
+            assertThatThrownBy(() -> onboardingService.submitOnboarding(testUserId, testRequest))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ErrorCode.MIRROR_MONSTER_NOT_FOUND));
+            assertThat(cogniAi.calls).isZero();
+            assertThat(userProfileRepository.existsByUserId(testUserId)).isFalse();
         }
 
         @Test
@@ -309,6 +346,93 @@ class OnboardingServiceTest {
             assertThat(response.accuracyPercent()).isEqualTo(BigDecimal.valueOf(45));
             assertThat(response.aiFirstSentence()).isEqualTo("나는 문제를 해결하는 사람이다.");
             assertThat(response.firstCogni().monsterId()).isEqualTo(assigned.getMonsterId());
+        }
+
+        @Test
+        @DisplayName("아이콘 없는 몬스터가 첫 코그니면 같은 분류의 아이콘 있는 몬스터로 다시 배정하고 도감에 넣는다")
+        void firstCogniWithoutIcon_reassigned() {
+            MirrorMonster iconless = mirrorMonsterRepository.save(MirrorMonster.builder()
+                    .monsterCode(MonsterCode.INNER_SAGE)
+                    .stageTitles(Map.of("1", "내면 현자"))
+                    .monsterDescription("설명")
+                    .category(MonsterCategory.COGNITIVE)
+                    .awarenessLevel((short) 1).activeness((short) 0).universality((short) 2).maturity((short) 0)
+                    .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
+                    .conditionType(ConditionType.PATTERN_COUNT)
+                    .conditionValue(Map.of("tags", List.of("INNER_SAGE"), "min_count", 1))
+                    .build());
+            userProfileRepository.save(UserProfile.builder()
+                    .userId(testUserId)
+                    .selfStrength("문제 해결 능력")
+                    .othersFeedback("침착하다")
+                    .favoriteThing("코딩")
+                    .aiFirstSentence("나는 문제를 해결하는 사람이다.")
+                    .firstMonsterId(iconless.getMonsterId())
+                    .firstCogniFeatures(List.of("이전 근거"))
+                    .build());
+
+            OnboardingResultResponse first = onboardingService.getOnboardingResult(testUserId);
+
+            assertThat(first.firstCogni().monsterId()).isNotEqualTo(iconless.getMonsterId());
+            assertThat(first.firstCogni().iconUrl()).isNotBlank();
+            assertThat(first.firstCogni().features()).isEmpty();
+            assertThat(userProfileRepository.findByUserId(testUserId).orElseThrow().getFirstMonsterId())
+                    .isEqualTo(first.firstCogni().monsterId());
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(testUserId, first.firstCogni().monsterId())).isPresent();
+            // 다시 조회해도 같은 몬스터를 준다.
+            assertThat(onboardingService.getOnboardingResult(testUserId).firstCogni().monsterId())
+                    .isEqualTo(first.firstCogni().monsterId());
+        }
+
+        @Test
+        @DisplayName("잠금을 기다리는 동안 다른 요청이 이미 다시 배정했으면 또 바꾸거나 포획하지 않는다")
+        void firstCogniWithoutIcon_alreadyReassignedByConcurrentRequest_doesNotCaptureAgain() {
+            MirrorMonster iconless = mirrorMonsterRepository.save(iconlessMonster());
+            MirrorMonster alreadyAssigned = mirrorMonsterRepository.findAll().stream()
+                    .filter(monster -> monster.getIconUrl() != null)
+                    .findFirst().orElseThrow();
+            // 첫 조회는 아이콘 없는 프로필을 보지만, 잠근 뒤 다시 읽으면 다른 요청이 이미 바꿔 둔 상태다.
+            FakeUserProfileRepository racingProfiles = new FakeUserProfileRepository() {
+                @Override
+                public Optional<UserProfile> findByUserIdForUpdate(UUID userId) {
+                    save(super.findByUserId(userId).orElseThrow()
+                            .withFirstMonsterId(alreadyAssigned.getMonsterId()).withFirstCogniFeatures(List.of()));
+                    return super.findByUserIdForUpdate(userId);
+                }
+            };
+            racingProfiles.save(profileWithFirstMonster(iconless));
+            OnboardingService service = new OnboardingService(
+                    userRepository, racingProfiles, accuracyLogRepository, cogniAi,
+                    mirrorMonsterRepository, userMonsterRepository);
+
+            OnboardingResultResponse response = service.getOnboardingResult(testUserId);
+
+            assertThat(response.firstCogni().monsterId()).isEqualTo(alreadyAssigned.getMonsterId());
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(testUserId, alreadyAssigned.getMonsterId())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("카탈로그를 읽어 오는 순서가 달라도 같은 계정은 같은 몬스터로 다시 배정된다")
+        void firstCogniWithoutIcon_reassignmentIgnoresCatalogOrder() {
+            List<MirrorMonster> withIcon = mirrorMonsterRepository.findAll();
+            MirrorMonster iconless = mirrorMonsterRepository.save(iconlessMonster());
+
+            FakeMirrorMonsterRepository reversed = new FakeMirrorMonsterRepository();
+            reversed.save(iconless);
+            for (int i = withIcon.size() - 1; i >= 0; i--) {
+                reversed.save(withIcon.get(i));
+            }
+            FakeUserProfileRepository otherProfiles = new FakeUserProfileRepository();
+            otherProfiles.save(profileWithFirstMonster(iconless));
+            OnboardingService reversedService = new OnboardingService(
+                    userRepository, otherProfiles, accuracyLogRepository, cogniAi,
+                    reversed, new FakeUserMonsterRepository(reversed));
+            userProfileRepository.save(profileWithFirstMonster(iconless));
+
+            UUID inOrder = onboardingService.getOnboardingResult(testUserId).firstCogni().monsterId();
+            UUID inReverse = reversedService.getOnboardingResult(testUserId).firstCogni().monsterId();
+
+            assertThat(inReverse).isEqualTo(inOrder);
         }
 
         @Test
@@ -518,9 +642,11 @@ class OnboardingServiceTest {
         private String lastText;
         private OnboardingStyle style = OnboardingStyle.defaults();
         private boolean failStyle;
+        private int calls;
 
         @Override
         public String generateFirstSentence(FirstSentenceInput input) {
+            calls++;
             if (failSentence) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
@@ -529,6 +655,7 @@ class OnboardingServiceTest {
 
         @Override
         public OnboardingStyle inferStyle(String profileText) {
+            calls++;
             if (failStyle) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
             }
@@ -537,6 +664,7 @@ class OnboardingServiceTest {
 
         @Override
         public List<PatternDetection> detectPatterns(String text, Map<String, String> catalog) {
+            calls++;
             lastText = text;
             if (fail) {
                 throw new BusinessException(ErrorCode.EXTERNAL_LLM_FAILED);
