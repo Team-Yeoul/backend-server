@@ -18,6 +18,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,23 +53,31 @@ class MirrorMonsterJpaRepositoryTest {
     }
 
     @Test
-    @DisplayName("아이콘이 null이거나 공백인 몬스터는 빼고, 전체 개수도 아이콘 있는 몬스터만 센다")
+    @DisplayName("아이콘이 null이거나 공백·탭·줄바꿈뿐인 몬스터는 빼고, 전체 개수도 아이콘 있는 몬스터만 센다")
     void findAllWithIcon_excludesNullAndBlankIcons() {
-        UUID blanked = jdbc.queryForObject(
-                "select monster_id from mirror_monsters where icon_url is not null and btrim(icon_url) <> '' limit 1",
-                UUID.class);
-        UUID nulled = jdbc.queryForObject(
+        List<UUID> withIcon = jdbc.queryForList(
                 "select monster_id from mirror_monsters where icon_url is not null and btrim(icon_url) <> '' "
-                        + "and monster_id <> ? limit 1", UUID.class, blanked);
-        jdbc.update("update mirror_monsters set icon_url = '   ' where monster_id = ?", blanked);
+                        + "order by monster_id limit 5", UUID.class);
+        assertThat(withIcon).hasSize(5);
+        long before = countWithIconInDb();
+        UUID spaces = withIcon.get(0);
+        UUID nulled = withIcon.get(1);
+        UUID tab = withIcon.get(2);
+        UUID newline = withIcon.get(3);
+        UUID kept = withIcon.get(4);
+        jdbc.update("update mirror_monsters set icon_url = '   ' where monster_id = ?", spaces);
         jdbc.update("update mirror_monsters set icon_url = null where monster_id = ?", nulled);
-        long expected = countWithIconInDb();
+        jdbc.update("update mirror_monsters set icon_url = E'\\t' where monster_id = ?", tab);
+        jdbc.update("update mirror_monsters set icon_url = E' \\n\\r ' where monster_id = ?", newline);
+        long expected = before - 4;
 
         var all = repository.findAllWithIcon(PageRequest.of(0, 1000));
         var firstPage = repository.findAllWithIcon(PageRequest.of(0, 1));
 
         assertThat(all.getTotalElements()).isEqualTo(expected);
-        assertThat(all.getContent()).extracting(MirrorMonsterEntity::getMonsterId).doesNotContain(blanked, nulled);
+        assertThat(all.getContent()).extracting(MirrorMonsterEntity::getMonsterId)
+                .doesNotContain(spaces, nulled, tab, newline)
+                .contains(kept);
         assertThat(all.getContent()).allSatisfy(monster -> assertThat(monster.getIconUrl()).isNotBlank());
         assertThat(firstPage.getContent()).hasSize(1);
         assertThat(firstPage.getTotalElements()).isEqualTo(expected);

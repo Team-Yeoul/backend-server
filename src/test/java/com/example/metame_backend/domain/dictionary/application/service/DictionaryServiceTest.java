@@ -1,6 +1,8 @@
 package com.example.metame_backend.domain.dictionary.application.service;
 
 import com.example.metame_backend.domain.dictionary.domain.MonsterSortType;
+import com.example.metame_backend.domain.objective.presentation.dto.base.MirrorMonsterDto;
+import com.example.metame_backend.domain.dictionary.presentation.dto.base.UserMonsterDto;
 import com.example.metame_backend.domain.dictionary.presentation.dto.response.MonsterListResponse;
 import com.example.metame_backend.domain.dictionary.presentation.dto.response.UserMonsterListResponse;
 import com.example.metame_backend.domain.objective.domain.ConditionType;
@@ -103,13 +105,15 @@ class DictionaryServiceTest {
         @DisplayName("아이콘 이미지가 없는 몬스터는 목록과 전체 개수에서 빠진다")
         void monsterWithoutIcon_isHidden() {
             MonsterCode[] codes = MonsterCode.values();
-            savedMonster(codes[0], MonsterCategory.COGNITIVE, MonsterRarity.COMMON);
-            savedIconlessMonster(codes[1]);
-            savedMonster(codes[2], MonsterCategory.COGNITIVE, MonsterRarity.COMMON);
+            MirrorMonster first = savedMonster(codes[0], MonsterCategory.COGNITIVE, MonsterRarity.COMMON);
+            MirrorMonster iconless = savedIconlessMonster(codes[1]);
+            MirrorMonster third = savedMonster(codes[2], MonsterCategory.COGNITIVE, MonsterRarity.COMMON);
 
             MonsterListResponse response = service.listMirrorMonsters(1, 20);
 
-            assertThat(response.monsters()).hasSize(2);
+            assertThat(response.monsters()).extracting(MirrorMonsterDto::monsterId)
+                    .containsExactlyInAnyOrder(first.getMonsterId(), third.getMonsterId())
+                    .doesNotContain(iconless.getMonsterId());
             assertThat(response.totalCount()).isEqualTo(2);
             assertThat(response.pageInfo().totalElements()).isEqualTo(2);
         }
@@ -202,7 +206,8 @@ class DictionaryServiceTest {
 
             UserMonsterListResponse response = service.listMyMonsters(userId, 1, 20, null, MonsterSortType.COUNT_DESC);
 
-            assertThat(response.monsters()).hasSize(1);
+            assertThat(response.monsters()).extracting(UserMonsterDto::monsterId)
+                    .containsExactly(withIcon.getMonsterId());
             assertThat(response.totalCount()).isEqualTo(1);
             assertThat(response.pageInfo().totalElements()).isEqualTo(1);
         }
