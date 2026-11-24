@@ -18,6 +18,11 @@ public class FakeUserProfileRepository implements UserProfileRepositoryPort {
     }
 
     @Override
+    public Optional<UserProfile> findByUserIdForUpdate(UUID userId) {
+        return findByUserId(userId);
+    }
+
+    @Override
     public boolean existsByUserId(UUID userId) {
         return store.containsKey(userId);
     }

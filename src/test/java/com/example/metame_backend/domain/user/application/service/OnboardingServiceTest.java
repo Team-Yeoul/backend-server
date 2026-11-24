@@ -32,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,6 +109,28 @@ class OnboardingServiceTest {
                 .conditionType(ConditionType.PATTERN_COUNT)
                 .conditionValue(Map.of("tags", List.of(code.name()), "min_count", 1))
                 .iconUrl("https://cdn.example.com/" + code.name() + ".png")
+                .build();
+    }
+
+    private MirrorMonster iconlessMonster() {
+        return MirrorMonster.builder()
+                .monsterCode(MonsterCode.INNER_SAGE)
+                .stageTitles(Map.of("1", "내면 현자"))
+                .monsterDescription("설명")
+                .category(MonsterCategory.COGNITIVE)
+                .awarenessLevel((short) 1).activeness((short) 0).universality((short) 2).maturity((short) 0)
+                .baseRarityScore((short) 1).baseRarity(MonsterRarity.COMMON)
+                .conditionType(ConditionType.PATTERN_COUNT)
+                .conditionValue(Map.of("tags", List.of("INNER_SAGE"), "min_count", 1))
+                .build();
+    }
+
+    private UserProfile profileWithFirstMonster(MirrorMonster monster) {
+        return UserProfile.builder()
+                .userId(testUserId)
+                .aiFirstSentence("나는 문제를 해결하는 사람이다.")
+                .firstMonsterId(monster.getMonsterId())
+                .firstCogniFeatures(List.of("이전 근거"))
                 .build();
     }
 
@@ -359,6 +382,57 @@ class OnboardingServiceTest {
             // 다시 조회해도 같은 몬스터를 준다.
             assertThat(onboardingService.getOnboardingResult(testUserId).firstCogni().monsterId())
                     .isEqualTo(first.firstCogni().monsterId());
+        }
+
+        @Test
+        @DisplayName("잠금을 기다리는 동안 다른 요청이 이미 다시 배정했으면 또 바꾸거나 포획하지 않는다")
+        void firstCogniWithoutIcon_alreadyReassignedByConcurrentRequest_doesNotCaptureAgain() {
+            MirrorMonster iconless = mirrorMonsterRepository.save(iconlessMonster());
+            MirrorMonster alreadyAssigned = mirrorMonsterRepository.findAll().stream()
+                    .filter(monster -> monster.getIconUrl() != null)
+                    .findFirst().orElseThrow();
+            // 첫 조회는 아이콘 없는 프로필을 보지만, 잠근 뒤 다시 읽으면 다른 요청이 이미 바꿔 둔 상태다.
+            FakeUserProfileRepository racingProfiles = new FakeUserProfileRepository() {
+                @Override
+                public Optional<UserProfile> findByUserIdForUpdate(UUID userId) {
+                    save(super.findByUserId(userId).orElseThrow()
+                            .withFirstMonsterId(alreadyAssigned.getMonsterId()).withFirstCogniFeatures(List.of()));
+                    return super.findByUserIdForUpdate(userId);
+                }
+            };
+            racingProfiles.save(profileWithFirstMonster(iconless));
+            OnboardingService service = new OnboardingService(
+                    userRepository, racingProfiles, accuracyLogRepository, cogniAi,
+                    mirrorMonsterRepository, userMonsterRepository);
+
+            OnboardingResultResponse response = service.getOnboardingResult(testUserId);
+
+            assertThat(response.firstCogni().monsterId()).isEqualTo(alreadyAssigned.getMonsterId());
+            assertThat(userMonsterRepository.findByUserIdAndMonsterId(testUserId, alreadyAssigned.getMonsterId())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("카탈로그를 읽어 오는 순서가 달라도 같은 계정은 같은 몬스터로 다시 배정된다")
+        void firstCogniWithoutIcon_reassignmentIgnoresCatalogOrder() {
+            List<MirrorMonster> withIcon = mirrorMonsterRepository.findAll();
+            MirrorMonster iconless = mirrorMonsterRepository.save(iconlessMonster());
+
+            FakeMirrorMonsterRepository reversed = new FakeMirrorMonsterRepository();
+            reversed.save(iconless);
+            for (int i = withIcon.size() - 1; i >= 0; i--) {
+                reversed.save(withIcon.get(i));
+            }
+            FakeUserProfileRepository otherProfiles = new FakeUserProfileRepository();
+            otherProfiles.save(profileWithFirstMonster(iconless));
+            OnboardingService reversedService = new OnboardingService(
+                    userRepository, otherProfiles, accuracyLogRepository, cogniAi,
+                    reversed, new FakeUserMonsterRepository(reversed));
+            userProfileRepository.save(profileWithFirstMonster(iconless));
+
+            UUID inOrder = onboardingService.getOnboardingResult(testUserId).firstCogni().monsterId();
+            UUID inReverse = reversedService.getOnboardingResult(testUserId).firstCogni().monsterId();
+
+            assertThat(inReverse).isEqualTo(inOrder);
         }
 
         @Test
