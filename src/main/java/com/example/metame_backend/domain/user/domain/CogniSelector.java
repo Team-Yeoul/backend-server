@@ -40,13 +40,12 @@ public final class CogniSelector {
     /**
      * 첫 코그니 후보: 아이콘 이미지가 있는 몬스터만 남긴다.
      * 아이콘이 없는 몬스터(아직 그림이 없는 종)를 배정하면 앱이 기본 그림을 보여 줘 이름과 그림이 맞지 않는다.
-     * 아이콘이 있는 몬스터가 하나도 없으면 카탈로그를 그대로 쓴다.
+     * 아이콘이 있는 몬스터가 하나도 없어도 아이콘 없는 몬스터로 대신하지 않는다(빈 목록이면 {@link #select}가 MIRROR_MONSTER_NOT_FOUND).
      */
     public static List<MirrorMonster> withIcon(List<MirrorMonster> catalog) {
-        List<MirrorMonster> withIcon = catalog.stream()
+        return catalog.stream()
                 .filter(monster -> monster.getIconUrl() != null && !monster.getIconUrl().isBlank())
                 .toList();
-        return withIcon.isEmpty() ? catalog : withIcon;
     }
 
     private static List<MirrorMonster> commonOrAll(List<MirrorMonster> catalog) {

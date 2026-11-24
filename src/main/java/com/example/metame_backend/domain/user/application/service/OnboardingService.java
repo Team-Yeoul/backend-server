@@ -212,6 +212,10 @@ public class OnboardingService implements OnboardingUseCase {
     // 후보는 아이콘 이미지가 있는 몬스터로 좁힌다(AI 분석 대상 목록도 같이 좁혀진다).
     private CogniAssignment assignFirstCogni(UUID userId, String analysisText) {
         List<MirrorMonster> catalog = CogniSelector.withIcon(mirrorMonsterRepository.findAll());
+        if (catalog.isEmpty()) {
+            // 그림 없는 몬스터로 대신 배정하지 않는다. mirror_monsters.icon_url이 비어 있는지 확인해야 한다.
+            log.error("Onboarding cogni assignment failed: no mirror monster has an icon. userId={}", userId);
+        }
         Map<String, String> catalogDescriptions = catalog.stream().collect(Collectors.toMap(
                 monster -> monster.getMonsterCode().name(),
                 MirrorMonster::getMonsterDescription,
