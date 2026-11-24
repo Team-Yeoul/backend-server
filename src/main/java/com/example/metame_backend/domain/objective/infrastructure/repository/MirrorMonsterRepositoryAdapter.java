@@ -34,6 +34,11 @@ public class MirrorMonsterRepositoryAdapter implements MirrorMonsterRepositoryPo
     }
 
     @Override
+    public Page<MirrorMonster> findAllWithIcon(Pageable pageable) {
+        return mirrorMonsterJpaRepository.findAllWithIcon(pageable).map(this::toDomain);
+    }
+
+    @Override
     public List<MirrorMonster> findAllByConditionType(ConditionType conditionType) {
         return mirrorMonsterJpaRepository.findAllByConditionType(conditionType.name()).stream()
                 .map(this::toDomain)

@@ -31,6 +31,11 @@ public class MirrorMonster {
      * DB(jsonb)에는 아직 이 앱의 {@link MonsterCode}에 없는 코드(STEP2용 등)가 들어있을 수 있으므로
      * 알 수 없는 값은 조용히 걸러낸다.
      */
+    /** 아이콘 이미지가 있는 몬스터인지. 아이콘 없는 몬스터는 배정·포획·도감에서 모두 뺀다. */
+    public boolean hasIcon() {
+        return iconUrl != null && !iconUrl.isBlank();
+    }
+
     public List<MonsterCode> getConditionTags() {
         Object tags = conditionValue == null ? null : conditionValue.get("tags");
         if (!(tags instanceof List<?> list)) {

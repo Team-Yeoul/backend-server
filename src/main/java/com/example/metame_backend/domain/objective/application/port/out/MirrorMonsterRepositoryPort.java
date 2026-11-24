@@ -15,6 +15,9 @@ public interface MirrorMonsterRepositoryPort {
 
     List<MirrorMonster> findAll();
 
+    /** 아이콘 이미지가 있는 몬스터만 페이지로 조회한다(도감 목록용). */
+    Page<MirrorMonster> findAllWithIcon(Pageable pageable);
+
     List<MirrorMonster> findAllByConditionType(ConditionType conditionType);
 
     Optional<MirrorMonster> findById(UUID monsterId);
