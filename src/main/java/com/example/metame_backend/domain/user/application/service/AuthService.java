@@ -157,6 +157,10 @@ public class AuthService implements AuthUseCase {
             return issueTokens(createGoogleUser(identity, consents));
         }
         User existing = sameEmail.get();
+        // 잠금 전 조회 이후 동시 요청이 같은 Google 계정을 먼저 연결했으면 그대로 로그인한다
+        if (identity.sub().equals(existing.getGoogleSub())) {
+            return issueTokens(existing);
+        }
         rejectIfOtherGoogleLinked(existing);
         if (existing.getPasswordHash() != null) {
             // 이메일 가입은 이메일 인증을 하지 않으므로, 비밀번호 계정은 누군가 피해자 이메일로 미리 만들어 둔 계정일 수 있다.
@@ -179,12 +183,17 @@ public class AuthService implements AuthUseCase {
             return issueTokens(linked.get());
         }
 
-        // 비밀번호 로그인과 같은 실패 카운터를 써서, 이 API로 비밀번호를 대입해 보는 것도 함께 막는다
-        String loginFailKey = RedisKeyConstants.LOGIN_FAIL_PREFIX + identity.email();
-        checkLoginLockout(loginFailKey);
-
         User existing = userRepository.findByEmailForUpdate(identity.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        // 잠금 전 조회 이후 동시 요청이 같은 Google 계정을 먼저 연결했으면 그대로 로그인한다
+        if (identity.sub().equals(existing.getGoogleSub())) {
+            return issueTokens(existing);
+        }
+
+        // 비밀번호 로그인과 같은 실패 카운터를 써서, 이 API로 비밀번호를 대입해 보는 것도 함께 막는다.
+        // 행 잠금을 잡은 뒤에 확인해야, 동시에 몰린 요청도 앞선 요청이 기록한 실패 횟수를 보고 막힌다.
+        String loginFailKey = RedisKeyConstants.LOGIN_FAIL_PREFIX + identity.email();
+        checkLoginLockout(loginFailKey);
         rejectIfOtherGoogleLinked(existing);
         if (existing.getPasswordHash() != null) {
             if (!passwordEncoder.matches(password, existing.getPasswordHash())) {
@@ -199,7 +208,7 @@ public class AuthService implements AuthUseCase {
     /**
      * 같은 이메일 계정에 이미 다른 Google 계정이 연결되어 있으면 덮어쓰지 않는다.
      * (회사·학교 계정처럼 같은 이메일이 다른 사람의 Google 계정에 다시 배정될 수 있다)
-     * 이 메서드는 Google 계정 ID로 찾지 못한 뒤에만 부르므로, 연결된 ID가 있으면 곧 다른 Google 계정이다.
+     * 이 메서드는 연결된 ID가 요청한 Google 계정 ID와 같은 경우를 걸러 낸 뒤에만 부르므로, 연결된 ID가 있으면 곧 다른 Google 계정이다.
      */
     private void rejectIfOtherGoogleLinked(User existing) {
         if (existing.getGoogleSub() != null) {

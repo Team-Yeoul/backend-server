@@ -34,6 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -717,7 +718,6 @@ class AuthServiceTest {
         @Test
         @DisplayName("같은 이메일의 계정이 없으면 USER_NOT_FOUND로 거부한다")
         void noAccount_rejects() {
-            given(redisTemplate.opsForValue()).willReturn(valueOperations);
             given(googleIdTokenVerifier.verify("idToken"))
                     .willReturn(new GoogleIdentity("google-sub-7", "nobody@gmail.com", null));
 
@@ -725,6 +725,46 @@ class AuthServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ErrorCode.USER_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("잠금 전 조회 뒤 동시 요청이 같은 Google 계정을 먼저 연결했으면 비밀번호를 보지 않고 그대로 로그인한다")
+        void sameSubLinkedConcurrently_logsIn() {
+            useRepositoryMissingGoogleSub();
+            stubTokens();
+            User existing = userRepository.save(savedUser("member@gmail.com", "password123").withGoogleSub("google-sub-7"));
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-7", "member@gmail.com", null));
+
+            AuthResponse response = authService.linkGoogleWithPassword("idToken", "anything");
+
+            assertThat(response.userId()).isEqualTo(existing.getUserId());
+        }
+
+        @Test
+        @DisplayName("Google 로그인도 잠금 전 조회 뒤 같은 Google 계정이 먼저 연결됐으면 그대로 로그인한다")
+        void googleLogin_sameSubLinkedConcurrently_logsIn() {
+            useRepositoryMissingGoogleSub();
+            stubTokens();
+            User existing = userRepository.save(savedUser("member@gmail.com", "password123").withGoogleSub("google-sub-7"));
+            given(googleIdTokenVerifier.verify("idToken"))
+                    .willReturn(new GoogleIdentity("google-sub-7", "member@gmail.com", null));
+
+            AuthResponse response = authService.googleLogin("idToken");
+
+            assertThat(response.userId()).isEqualTo(existing.getUserId());
+        }
+
+        /** 잠금 없는 Google 계정 ID 조회가 동시 요청의 연결을 아직 보지 못한 상황을 흉내 낸다. */
+        private void useRepositoryMissingGoogleSub() {
+            userRepository = new FakeUserRepository() {
+                @Override
+                public Optional<User> findByGoogleSub(String googleSub) {
+                    return Optional.empty();
+                }
+            };
+            authService = new AuthService(userRepository, passwordEncoder, jwtProvider, redisTemplate, emailPort,
+                    googleIdTokenVerifier, consentUseCase, notificationSettingsRepository);
         }
     }
 
