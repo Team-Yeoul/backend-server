@@ -1,6 +1,9 @@
 package com.example.metame_backend.global.exception;
 
 import com.example.metame_backend.global.dto.ErrorResponse;
+import com.example.metame_backend.global.config.RequestBodySizeLimitFilter.RequestBodyTooLargeException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -50,6 +54,12 @@ public class GlobalExceptionHandler {
     // 요청 바디의 타입이 잘못됐거나(JSON 파싱 실패) 형식이 잘못된 경우 — 예: UUID 필드에 문자열 이름을 넣은 경우
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
+        if (causedBy(e, RequestBodyTooLargeException.class)) {
+            log.warn("Request body too large (streamed)");
+            return ResponseEntity
+                    .status(ErrorCode.PAYLOAD_TOO_LARGE.getStatus())
+                    .body(ErrorResponse.of(ErrorCode.PAYLOAD_TOO_LARGE));
+        }
         log.warn("HttpMessageNotReadableException: {}", e.getMessage());
         return ResponseEntity
                 .status(ErrorCode.INVALID_REQUEST.getStatus())
@@ -99,6 +109,35 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ErrorCode.INVALID_REQUEST.getStatus())
                 .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, "요청한 데이터가 다른 데이터와 충돌하거나 참조할 수 없습니다."));
+    }
+
+    // @Validated 컨트롤러의 경로·쿼리 파라미터 검증 실패(예: cursor 길이 초과) — 500이 아니라 400으로 응답한다.
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolationException(ConstraintViolationException e) {
+        String details = e.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.joining(", "));
+        log.warn("ConstraintViolationException: {}", details);
+        return ResponseEntity
+                .status(ErrorCode.VALIDATION_FAILED.getStatus())
+                .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, details));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleHandlerMethodValidationException(HandlerMethodValidationException e) {
+        log.warn("HandlerMethodValidationException: {}", e.getMessage());
+        return ResponseEntity
+                .status(ErrorCode.VALIDATION_FAILED.getStatus())
+                .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, "요청 값 검증에 실패했습니다."));
+    }
+
+    private static boolean causedBy(Throwable error, Class<? extends Throwable> type) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(Exception.class)

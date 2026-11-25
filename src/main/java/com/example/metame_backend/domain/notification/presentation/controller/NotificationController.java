@@ -5,6 +5,7 @@ import com.example.metame_backend.domain.notification.presentation.dto.request.N
 import com.example.metame_backend.domain.notification.presentation.dto.response.NotificationReadResponse;
 import com.example.metame_backend.domain.notification.presentation.dto.response.NotificationResponse;
 import com.example.metame_backend.global.security.CustomUserDetails;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -41,7 +42,7 @@ public class NotificationController {
     @PostMapping("/read")
     public ResponseEntity<NotificationReadResponse> markRead(
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestBody(required = false) NotificationReadRequest request) {
+            @Valid @RequestBody(required = false) NotificationReadRequest request) {
         int count = notificationUseCase.markRead(userDetails.getUserId(),
                 request == null ? null : request.ids());
         return ResponseEntity.ok(new NotificationReadResponse(count));

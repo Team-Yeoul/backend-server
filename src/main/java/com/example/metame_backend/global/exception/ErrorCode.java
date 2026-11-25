@@ -9,6 +9,8 @@ public enum ErrorCode {
 
     // Common
     INVALID_REQUEST(400, "잘못된 요청입니다."),
+    PAYLOAD_TOO_LARGE(413, "요청 본문이 너무 큽니다."),
+    UNSUPPORTED_MEDIA_TYPE(415, "지원하지 않는 요청 형식입니다."),
     VALIDATION_FAILED(400, "요청 값 검증에 실패했습니다."),
     UNAUTHORIZED(401, "인증이 필요합니다. Access Token을 확인해주세요."),
     FORBIDDEN(403, "접근 권한이 없습니다."),
