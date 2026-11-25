@@ -2,6 +2,7 @@ package com.example.metame_backend.domain.user.presentation.dto.request;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
@@ -12,9 +13,11 @@ import java.util.List;
  */
 public record GoogleLoginRequest(
         @NotBlank
+        @Size(max = 4096)
         String idToken,
 
         @Valid
+        @Size(max = 10)
         List<@NotNull ConsentAgreement> consents
 ) {
 }

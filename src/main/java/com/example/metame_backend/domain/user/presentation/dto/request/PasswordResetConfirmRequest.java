@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
  */
 public record PasswordResetConfirmRequest(
         @NotBlank @Email
+        @Size(max = 255)
         String email,
 
         @NotBlank @Size(min = 6, max = 6)

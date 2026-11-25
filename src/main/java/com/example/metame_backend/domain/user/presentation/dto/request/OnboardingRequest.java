@@ -27,6 +27,7 @@ public record OnboardingRequest(
         @Size(max = 200)
         String favoriteThing,
 
+        @Size(max = 10)
         Map<String, Object> answers
 ) {
     public UserProfile toDomain(UUID userId) {

@@ -11,7 +11,8 @@ public record CreateDailyRecordRequest(
         @Size(max = 2000)
         String userAnswer,
 
-        List<String> userAnswerTags,
+        @Size(max = 20)
+        List<@Size(max = 50) String> userAnswerTags,
 
         @Size(max = 50)
         String emotionTag,
