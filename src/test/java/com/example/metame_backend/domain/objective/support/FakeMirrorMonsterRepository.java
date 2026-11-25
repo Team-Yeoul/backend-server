@@ -49,6 +49,14 @@ public class FakeMirrorMonsterRepository implements MirrorMonsterRepositoryPort 
     }
 
     @Override
+    public Page<MirrorMonster> findAllWithIcon(Pageable pageable) {
+        List<MirrorMonster> all = store.values().stream().filter(MirrorMonster::hasIcon).toList();
+        int from = Math.min((int) pageable.getOffset(), all.size());
+        int to = Math.min(from + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(from, to), pageable, all.size());
+    }
+
+    @Override
     public List<MirrorMonster> findAll() {
         return List.copyOf(store.values());
     }

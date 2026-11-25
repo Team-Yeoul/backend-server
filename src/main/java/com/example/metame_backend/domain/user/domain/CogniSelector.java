@@ -50,7 +50,7 @@ public final class CogniSelector {
 
     /** 아이콘 이미지가 있는 몬스터인지. */
     public static boolean hasIcon(MirrorMonster monster) {
-        return monster.getIconUrl() != null && !monster.getIconUrl().isBlank();
+        return monster.hasIcon();
     }
 
     private static List<MirrorMonster> commonOrAll(List<MirrorMonster> catalog) {
